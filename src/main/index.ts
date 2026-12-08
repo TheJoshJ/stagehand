@@ -545,6 +545,9 @@ function registerIpcHandlers(): void {
     pluginManager.setEnabled(pluginId, enabled)
   )
   ipcMain.handle(IPC.PLUGINS_RELOAD, (_evt, pluginId: string) => pluginManager.reload(pluginId))
+  ipcMain.handle(IPC.PLUGINS_OPEN_SETUP, (_evt, pluginId: string) =>
+    pluginManager.openSetupWindow(pluginId)
+  )
   ipcMain.handle(
     IPC.PLUGINS_SAVE_SETTINGS,
     (

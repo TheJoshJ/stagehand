@@ -9,7 +9,8 @@ import {
   IconPlus,
   IconPuzzle,
   IconRefresh,
-  IconTrash
+  IconTrash,
+  IconWand
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
@@ -41,6 +42,16 @@ function reloadApp(app: LeftAppItem): void {
     return
   }
   void api.apps.reload(app.id)
+}
+
+/** Opens a plugin's dedicated setup window (`manifest.setupUi`). */
+function openPluginSetup(pluginId: string, name: string): void {
+  void window.stagehand.plugins
+    .openSetup(pluginId)
+    .then((r) => {
+      if (!r.ok) toast.error(`Could not open ${name} setup`, r.error)
+    })
+    .catch((err: unknown) => toast.error(`Could not open ${name} setup`, errText(err)))
 }
 
 /**
@@ -81,7 +92,7 @@ function PaneIconButton({
 
 /** Right-side dock header controls for an `app:*` pane. */
 export function AppPanelActions({ appId }: { appId: string }) {
-  const { apps, setApps } = useDashboard()
+  const { apps, setApps, plugins } = useDashboard()
   const { openEditApp, openPluginSettingsIds, togglePluginSettings } = useShell()
   const app = apps.apps.find((a) => a.id === appId) ?? null
   const loading = apps.loadingAppId === appId
@@ -99,6 +110,8 @@ export function AppPanelActions({ appId }: { appId: string }) {
   const pluginId = app.source === 'plugin' ? app.pluginId : undefined
   const isWeb = /^https?:\/\//i.test(app.url)
   const isSettingsOpen = pluginId !== undefined && openPluginSettingsIds.has(pluginId)
+  const pluginRecord = pluginId ? plugins.plugins.find((p) => p.id === pluginId) : undefined
+  const hasSetup = Boolean(pluginRecord?.enabled && pluginRecord.manifest.setupUi)
 
   const remove = async () => {
     if (app.source !== 'custom' || removing) return
@@ -135,6 +148,11 @@ export function AppPanelActions({ appId }: { appId: string }) {
           className={cn(isSettingsOpen && 'bg-[#242422] text-foreground hover:bg-[#2a2927]')}
         >
           <IconAdjustmentsHorizontal />
+        </PaneIconButton>
+      )}
+      {pluginId && hasSetup && (
+        <PaneIconButton label="Open Setup" onClick={() => openPluginSetup(pluginId, app.name)}>
+          <IconWand />
         </PaneIconButton>
       )}
       {app.source === 'custom' && (
@@ -260,6 +278,17 @@ function PluginSettingsSurface({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {plugin?.enabled && plugin.manifest.setupUi && (
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => openPluginSetup(plugin.id, name)}
+              title="Open this plugin's setup window"
+            >
+              <IconWand />
+              Open Setup
+            </Button>
+          )}
           {plugin && (
             <div role="tablist" aria-label="Plugin view" className="flex rounded-md border border-border bg-[#0d0d0c] p-0.5">
               {(['settings', 'logs'] as const).map((key) => (

@@ -115,6 +115,7 @@ export class PluginManager {
   private stagedUpdateZips = new Map<string, { zipBuffer: Buffer; rootPrefix: string }>()
 
   private workerWindows = new Map<string, BrowserWindow>()
+  private setupWindows = new Map<string, BrowserWindow>()
   private workerReady = new Map<
     string,
     { win: BrowserWindow; promise: Promise<void>; resolve: () => void }
@@ -215,6 +216,9 @@ export class PluginManager {
     }
     for (const [id] of this.workerWindows) {
       this.stopPluginWorker(id)
+    }
+    for (const [id] of this.setupWindows) {
+      this.closeSetupWindow(id)
     }
     for (const [, pending] of this.pendingRpcs) {
       clearTimeout(pending.timer)
@@ -499,6 +503,74 @@ export class PluginManager {
     this.runtimeStatus.set(pluginId, { status: 'stopped' })
   }
 
+  private closeSetupWindow(pluginId: string): void {
+    const win = this.setupWindows.get(pluginId)
+    if (!win) return
+    this.setupWindows.delete(pluginId)
+    if (!win.isDestroyed()) {
+      win.close()
+    }
+  }
+
+  openSetupWindow(pluginId: string): ActionResult {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec) return { ok: false, error: 'Plugin not found.' }
+    if (!rec.enabled) return { ok: false, error: 'Enable this plugin before opening Setup.' }
+    if (!rec.manifest.setupUi) {
+      return { ok: false, error: 'This plugin does not provide a dedicated Setup window.' }
+    }
+
+    const existing = this.setupWindows.get(pluginId)
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore()
+      existing.focus()
+      return { ok: true }
+    }
+
+    const partition = this.ensurePartitionLocked(pluginId)
+    const setupPath = rec.manifest.setupUi.replace(/^\/+/, '')
+    const win = new BrowserWindow({
+      width: 960,
+      height: 680,
+      minWidth: 700,
+      minHeight: 480,
+      title: `${rec.manifest.name} — Setup`,
+      backgroundColor: '#0c0c0b',
+      autoHideMenuBar: true,
+      show: false,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        partition,
+        preload: this.pluginSandboxPreloadPath
+      }
+    })
+
+    this.setupWindows.set(pluginId, win)
+    this.registerPanelWebContents(pluginId, win.webContents)
+
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('console-message', (details) => {
+      const mapped =
+        details.level === 'error' ? 'error' : details.level === 'warning' ? 'warn' : 'info'
+      this.appendLog(pluginId, mapped, `[setup] ${details.message}`)
+    })
+
+    win.once('ready-to-show', () => {
+      if (!win.isDestroyed()) win.show()
+    })
+
+    win.on('closed', () => {
+      if (this.setupWindows.get(pluginId) === win) {
+        this.setupWindows.delete(pluginId)
+      }
+    })
+
+    void win.loadURL(`${PLUGIN_SCHEME}://${pluginId}/${setupPath}?v=${Date.now()}`)
+    return { ok: true }
+  }
+
   // --- Install Previews & Confirmation ---
 
   async previewFromFeed(input: {
@@ -698,6 +770,7 @@ export class PluginManager {
     const rec = this.meta.plugins[idx]
 
     this.stopPluginWorker(pluginId)
+    this.closeSetupWindow(pluginId)
     this.meta.plugins.splice(idx, 1)
     this.saveMeta()
 
@@ -736,6 +809,7 @@ export class PluginManager {
       this.startPluginWorker(pluginId)
     } else {
       this.stopPluginWorker(pluginId)
+      this.closeSetupWindow(pluginId)
     }
 
     this.syncRailItems()
@@ -778,6 +852,15 @@ export class PluginManager {
       void session.fromPartition(this.ensurePartitionLocked(pluginId)).clearCache()
       this.startPluginWorker(pluginId)
       this.syncRailItems(rec.manifest.ui ? pluginId : undefined)
+      const setupWin = this.setupWindows.get(pluginId)
+      if (setupWin && !setupWin.isDestroyed()) {
+        if (rec.manifest.setupUi) {
+          const setupPath = rec.manifest.setupUi.replace(/^\/+/, '')
+          void setupWin.loadURL(`${PLUGIN_SCHEME}://${pluginId}/${setupPath}?v=${Date.now()}`)
+        } else {
+          this.closeSetupWindow(pluginId)
+        }
+      }
     }
     this.emitState()
     return { ok: true, data: this.getState() }
@@ -1556,6 +1639,11 @@ export class PluginManager {
         return shell.openExternal(url)
       }
       return undefined
+    })
+
+    ipcMain.handle('stagehand-plugin:open-setup', (evt) => {
+      const rec = this.requireCaller(evt.sender.id)
+      return this.openSetupWindow(rec.id)
     })
   }
 

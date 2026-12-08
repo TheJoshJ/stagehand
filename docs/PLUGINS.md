@@ -14,7 +14,8 @@ A plugin is a folder (for local dev) or `.zip` archive (for GitHub Releases / fe
 my-plugin/
 ├── plugin.json   # Required manifest, permissions, and settings schema
 ├── plugin.js     # Optional background worker (always-on while enabled)
-├── panel.html    # Optional dockable UI panel
+├── panel.html    # Optional live dashboard panel (quick mid-stream controls)
+├── setup.html    # Optional dedicated Setup window (`"setupUi": "setup.html"`)
 └── banner.png    # Optional 16:9 (640×360) marketplace cover image
 ```
 

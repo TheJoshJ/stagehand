@@ -127,6 +127,7 @@ export const IPC = {
   PLUGINS_UNINSTALL: 'plugins:uninstall',
   PLUGINS_SET_ENABLED: 'plugins:set-enabled',
   PLUGINS_RELOAD: 'plugins:reload',
+  PLUGINS_OPEN_SETUP: 'plugins:open-setup',
   PLUGINS_SAVE_SETTINGS: 'plugins:save-settings',
   PLUGINS_CLEAR_LOGS: 'plugins:clear-logs',
   PLUGINS_ADD_FEED: 'plugins:add-feed',
@@ -261,6 +262,7 @@ export interface StagehandApi {
     uninstall: (pluginId: string) => Promise<ActionResult<PluginsState>>
     setEnabled: (pluginId: string, enabled: boolean) => Promise<ActionResult<PluginsState>>
     reload: (pluginId: string) => Promise<ActionResult<PluginsState>>
+    openSetup: (pluginId: string) => Promise<ActionResult>
     saveSettings: (input: {
       pluginId: string
       values: Record<string, string | number | boolean>

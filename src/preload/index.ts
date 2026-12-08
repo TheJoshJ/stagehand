@@ -111,6 +111,7 @@ const api: StagehandApi = {
     setEnabled: (pluginId, enabled) =>
       ipcRenderer.invoke(IPC.PLUGINS_SET_ENABLED, pluginId, enabled),
     reload: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_RELOAD, pluginId),
+    openSetup: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_OPEN_SETUP, pluginId),
     saveSettings: (input) => ipcRenderer.invoke(IPC.PLUGINS_SAVE_SETTINGS, input),
     clearLogs: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_CLEAR_LOGS, pluginId),
     addFeed: (url) => ipcRenderer.invoke(IPC.PLUGINS_ADD_FEED, url),

@@ -224,6 +224,8 @@ export function validatePluginManifest(raw: unknown): {
 
   const entry = typeof obj.entry === 'string' && obj.entry.trim() ? obj.entry.trim() : undefined
   const ui = typeof obj.ui === 'string' && obj.ui.trim() ? obj.ui.trim() : undefined
+  const setupUi =
+    typeof obj.setupUi === 'string' && obj.setupUi.trim() ? obj.setupUi.trim() : undefined
 
   if (!entry && !ui) {
     return {
@@ -236,6 +238,9 @@ export function validatePluginManifest(raw: unknown): {
   }
   if (ui && !isSafeRelativePath(ui)) {
     return { ok: false, error: 'plugin.json "ui" must be a safe relative path.' }
+  }
+  if (setupUi && !isSafeRelativePath(setupUi)) {
+    return { ok: false, error: 'plugin.json "setupUi" must be a safe relative path.' }
   }
 
   const rawPerms = Array.isArray(obj.permissions) ? obj.permissions : []
@@ -321,6 +326,7 @@ export function validatePluginManifest(raw: unknown): {
       : undefined,
     entry,
     ui,
+    setupUi,
     permissions,
     settings: settings.length > 0 ? settings : undefined
   }

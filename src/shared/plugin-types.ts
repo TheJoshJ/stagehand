@@ -43,8 +43,10 @@ export interface PluginManifest {
   tags?: string[]
   /** Relative path to the background sandboxed script (e.g. "plugin.js") */
   entry?: string
-  /** Relative path to the optional left-rail panel HTML (e.g. "panel.html") */
+  /** Relative path to the optional live dashboard panel HTML (e.g. "panel.html") */
   ui?: string
+  /** Relative path to an optional dedicated Setup / Customization window HTML (e.g. "setup.html") */
+  setupUi?: string
   permissions: PluginPermission[]
   settings?: PluginSettingField[]
 }

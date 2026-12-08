@@ -22,6 +22,7 @@ import {
   IconSend,
   IconShieldCheck,
   IconTrash,
+  IconWand,
   IconWorld,
   IconX
 } from '@tabler/icons-react'
@@ -1665,6 +1666,17 @@ function PluginDetail({
 
   const update = plugin?.pendingUpdate
   const canOpen = Boolean(plugin?.manifest.ui && plugin.enabled)
+  const canSetup = Boolean(plugin?.manifest.setupUi && plugin.enabled)
+
+  const openSetup = async () => {
+    if (!plugin) return
+    try {
+      const r = await window.stagehand.plugins.openSetup(plugin.id)
+      if (!r.ok) toast.error(`Could not open ${name} setup`, r.error)
+    } catch (err) {
+      toast.error(`Could not open ${name} setup`, errMsg(err))
+    }
+  }
 
   return (
     <div className="flex w-full flex-col gap-5">
@@ -1756,6 +1768,12 @@ function PluginDetail({
                 <IconRefresh className={cn(busy === 'reload' && 'animate-spin')} />
                 Reload
               </Button>
+              {canSetup && (
+                <Button size="sm" variant="outline" onClick={() => void openSetup()} title="Open this plugin's setup window">
+                  <IconWand />
+                  Setup
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="ghost"

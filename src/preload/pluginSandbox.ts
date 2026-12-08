@@ -217,7 +217,8 @@ const pluginApi = {
       ipcRenderer.send('stagehand-plugin:log', 'error', args.map((a) => formatArg(a)).join(' '))
   },
 
-  openExternal: (url: string) => ipcRenderer.invoke('stagehand-plugin:open-external', url)
+  openExternal: (url: string) => ipcRenderer.invoke('stagehand-plugin:open-external', url),
+  openSetup: () => ipcRenderer.invoke('stagehand-plugin:open-setup')
 }
 
 function formatArg(val: unknown): string {
