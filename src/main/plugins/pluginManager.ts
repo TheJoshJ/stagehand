@@ -33,6 +33,7 @@ import type {
   PluginsState
 } from '@shared/plugin-types'
 import { normalizeAppIcon, type AppStore } from '../store'
+import { PluginOverlayServer } from './overlayServer'
 import { PluginSocketManager } from './pluginSockets'
 import type { TwitchService } from '../twitch/twitchService'
 import {
@@ -119,6 +120,7 @@ export class PluginManager {
   private lockedPartitions = new Set<string>()
   private pendingRpcs = new Map<string, PendingRpc>()
   private socketManager = new PluginSocketManager()
+  private overlayServer: PluginOverlayServer
 
   private lastUpdateCheckAt: number | null = null
   private checkingUpdates = false
@@ -149,6 +151,15 @@ export class PluginManager {
     if (!existsSync(this.pluginDataDir)) mkdirSync(this.pluginDataDir, { recursive: true })
 
     this.meta = this.loadMeta()
+    this.overlayServer = new PluginOverlayServer({
+      getOverlayPluginDir: (pluginId) => {
+        const rec = this.meta.plugins.find((p) => p.id === pluginId)
+        if (!rec || !rec.enabled || !hasPermission(rec.grantedPermissions, 'overlay')) {
+          return null
+        }
+        return this.getPluginDirectory(rec.id)
+      }
+    })
     for (const f of this.meta.feeds) {
       this.feedCache.set(f.url, {
         url: f.url,
@@ -207,6 +218,7 @@ export class PluginManager {
     }
     this.pendingRpcs.clear()
     this.socketManager.dispose()
+    this.overlayServer.dispose()
   }
 
   getPluginDirectory(pluginId: string): string | null {
@@ -453,6 +465,7 @@ export class PluginManager {
 
   private stopPluginWorker(pluginId: string): void {
     this.socketManager.closeForPlugin(pluginId)
+    this.overlayServer.clearPlugin(pluginId)
     const win = this.workerWindows.get(pluginId)
     if (win) {
       this.workerWindows.delete(pluginId)
@@ -1432,6 +1445,23 @@ export class PluginManager {
       const data = this.readPluginStorage(rec.id)
       delete data[key]
       this.writePluginStorage(rec.id, data)
+    })
+
+    // Local OBS Browser Source Overlay Server (requires `overlay` permission)
+    ipcMain.handle('stagehand-plugin:overlay-get-base-url', async (evt) => {
+      const rec = this.requireCaller(evt.sender.id)
+      if (!hasPermission(rec.grantedPermissions, 'overlay')) {
+        throw new Error('Missing permission: overlay')
+      }
+      return this.overlayServer.getBaseUrl(rec.id)
+    })
+
+    ipcMain.handle('stagehand-plugin:overlay-set-state', async (evt, state: unknown) => {
+      const rec = this.requireCaller(evt.sender.id)
+      if (!hasPermission(rec.grantedPermissions, 'overlay')) {
+        throw new Error('Missing permission: overlay')
+      }
+      return this.overlayServer.setState(rec.id, state)
     })
 
     // Intra-plugin RPC (panel.html -> same plugin's background worker)

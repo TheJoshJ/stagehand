@@ -69,7 +69,8 @@ const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent }>
   'twitch:stream:read': { label: 'Read stream title, category & live status', Icon: IconBroadcast },
   'twitch:stream:write': { label: 'Edit stream title, category, tags & markers', Icon: IconPencil },
   'twitch:mod': { label: 'Moderate chat (delete, timeout, ban, unban)', Icon: IconGavel },
-  secrets: { label: 'Access its own encrypted secrets', Icon: IconKey }
+  secrets: { label: 'Access its own encrypted secrets', Icon: IconKey },
+  overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconBroadcast }
 }
 
 function PermissionLine({
@@ -694,6 +695,7 @@ const CAPABILITY_TAGS: Array<[(p: PluginPermission) => boolean, string]> = [
   [(p) => p === 'twitch:chat:read' || p === 'twitch:chat:send', 'Twitch Chat'],
   [(p) => p === 'twitch:stream:read' || p === 'twitch:stream:write', 'Stream Controls'],
   [(p) => p === 'twitch:mod', 'Moderation'],
+  [(p) => p === 'overlay', 'OBS Overlay'],
   [(p) => p.startsWith('network:'), 'Network']
 ]
 

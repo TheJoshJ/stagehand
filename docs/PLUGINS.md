@@ -57,6 +57,7 @@ my-plugin/
 | `twitch:stream:write` | Update stream title, category, tags, and create stream markers |
 | `twitch:mod` | Delete messages, timeout, ban, and unban viewers |
 | `secrets` | Read the plugin's own OS-encrypted secrets |
+| `overlay` | Serve local OBS browser source overlays from `overlay/` + `assets/` on `127.0.0.1` with real-time SSE state updates |
 | `network:<url-pattern>` | Outbound HTTP(S) via `stagehandPlugin.http.fetch` (`network:https://...`) or WebSocket via `stagehandPlugin.ws` (`network:ws://...` / `network:wss://...`) to that exact host/prefix |
 
 ---

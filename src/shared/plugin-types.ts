@@ -8,6 +8,7 @@ export type PluginStaticPermission =
   | 'twitch:stream:write'
   | 'twitch:mod'
   | 'secrets'
+  | 'overlay'
 
 export type PluginPermission = PluginStaticPermission | `network:${string}`
 

@@ -133,6 +133,13 @@ const pluginApi = {
     delete: (key: string) => ipcRenderer.invoke('stagehand-plugin:storage-delete', key)
   },
 
+  overlay: {
+    /** Returns the plugin's localhost OBS Browser Source base URL (requires `overlay` permission). */
+    getBaseUrl: () => ipcRenderer.invoke('stagehand-plugin:overlay-get-base-url'),
+    /** Publishes JSON state to `/state.json` and pushes an instant SSE event to connected OBS overlays. */
+    setState: (state: unknown) => ipcRenderer.invoke('stagehand-plugin:overlay-set-state', state)
+  },
+
   ipc: {
     /** Register a handler inside the background worker callable from this plugin's panel UI. */
     handle: (channel: string, handler: RpcHandler): Unsub => {

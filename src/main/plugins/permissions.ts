@@ -17,7 +17,8 @@ const STATIC_PERMISSIONS = new Set<PluginStaticPermission>([
   'twitch:stream:read',
   'twitch:stream:write',
   'twitch:mod',
-  'secrets'
+  'secrets',
+  'overlay'
 ])
 
 const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/
