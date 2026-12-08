@@ -15,7 +15,7 @@ An open-source, side-monitor broadcast dashboard and sandboxed plugin host built
   - Live EventSub feed (follows, subs, resubs, gifts, bits, raids, channel point redemptions, hype trains) with subtle, muteable Web Audio local chimes.
   - Stream title, category (with box art), tags, and one-click Stream Markers.
 - **Sandboxed Permission-Gated Plugin Marketplace**:
-  - Built-in storefront backed by [`TheJoshJ/stagehand-plugins`](https://github.com/TheJoshJ/stagehand-plugins) (**OBS Studio**, **Govee Lights**, **NTH Tracker**), plus support for community collections, direct GitHub repos (`owner/repo`), and local dev folders.
+  - Built-in storefront backed by [`TheJoshJ/stagehand-plugins`](https://github.com/TheJoshJ/stagehand-plugins) (**OBS Studio**, **Govee Lights**), plus support for community collections, direct GitHub repos (`owner/repo`), and local dev folders.
   - Plugins run inside an isolated Chromium sandbox (`sandbox: true`, `nodeIntegration: false`, strict CSP, session network blocking) with explicit per-host HTTP (`network:https://...`) and WebSocket (`network:ws://...`) permissions and permission-diff review on upgrades.
   - Manage plugin settings and live logs directly inside each docked plugin pane or from the Marketplace.
   - See [docs/PLUGINS.md](docs/PLUGINS.md) and [docs/stagehand-plugin.d.ts](docs/stagehand-plugin.d.ts) to build and publish your own plugins.
