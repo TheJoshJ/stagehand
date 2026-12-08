@@ -1,0 +1,74 @@
+import * as React from 'react'
+
+import { toast } from '@/lib/toast'
+import { installStagehandTooltips } from '@/lib/stagehand-tooltip'
+import { DashboardProvider, ShellProvider, useDashboard } from '@/state/dashboard'
+import { LayoutProvider } from '@/state/layout'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { TitleBar } from '@/components/titlebar/title-bar'
+import { AppRail } from '@/components/rail/app-rail'
+import { DockWorkspace } from '@/components/layout/dock-workspace'
+import { SettingsDialog } from '@/components/dialogs/settings-dialog'
+import { AddAppDialog } from '@/components/dialogs/add-app-dialog'
+import { CommandPalette } from '@/components/dialogs/command-palette'
+import { Toaster } from '@/components/toaster'
+
+function Workspace() {
+  return (
+    <main className="flex min-h-0 flex-1">
+      <AppRail />
+      <DockWorkspace />
+    </main>
+  )
+}
+
+function Shell() {
+  const { setApps } = useDashboard()
+
+  const onManifestSynced = React.useCallback(
+    (ok: boolean, state?: Parameters<typeof setApps>[0], error?: string) => {
+      if (ok) {
+        if (state) setApps(state)
+        toast.success('Manifest synced', state?.manifestVersion ? `Version ${state.manifestVersion}` : undefined)
+      } else {
+        toast.error('Manifest sync failed', error)
+      }
+    },
+    [setApps]
+  )
+
+  return (
+    <ShellProvider onManifestSynced={onManifestSynced}>
+      <TooltipProvider>
+        <div className="flex h-full flex-col overflow-hidden bg-background text-foreground">
+          <TitleBar />
+          <Workspace />
+        </div>
+        <SettingsDialog />
+        <AddAppDialog />
+        <CommandPalette />
+        <Toaster />
+      </TooltipProvider>
+    </ShellProvider>
+  )
+}
+
+export function App() {
+  // Stylized overlay tooltips everywhere (incl. portals/dialogs); also suppresses native `title` tooltips.
+  React.useEffect(() => installStagehandTooltips(), [])
+
+  if (!window.stagehand) {
+    return (
+      <div className="flex h-full items-center justify-center p-8 text-center text-sm text-muted-foreground">
+        Stagehand must be run inside the Electron shell (window.stagehand bridge not found).
+      </div>
+    )
+  }
+  return (
+    <DashboardProvider>
+      <LayoutProvider>
+        <Shell />
+      </LayoutProvider>
+    </DashboardProvider>
+  )
+}

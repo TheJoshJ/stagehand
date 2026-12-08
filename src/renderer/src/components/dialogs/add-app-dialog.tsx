@@ -1,0 +1,552 @@
+import * as React from 'react'
+import { IconCheck, IconPlus, IconRefresh, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
+
+import { cn } from '@/lib/utils'
+import { AppIconView, HERO_ICON_LIST, searchHeroIcons } from '@/lib/app-icons'
+import { toast } from '@/lib/toast'
+import { useDashboard, useShell } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
+import { appPanelId } from '@/lib/layout-tree'
+import { FieldLabel } from '@/components/panel'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import type { AppIcon, LeftAppItem } from '@shared/types'
+
+type IconMode = 'favicon' | 'heroicon' | 'image'
+
+const ICON_MODES: Array<{ value: IconMode; label: string }> = [
+  { value: 'favicon', label: 'Favicon' },
+  { value: 'heroicon', label: 'Heroicons' },
+  { value: 'image', label: 'Upload' }
+]
+
+const ACCEPTED_IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/svg+xml,image/gif'
+const UPLOAD_SIZE = 96
+const MAX_INLINE_SVG_BYTES = 24 * 1024
+const DEFAULT_HERO_ICON = 'GlobeAltIcon'
+
+function normalizeUrl(raw: string): string {
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+}
+
+function isValidUrl(raw: string): boolean {
+  if (!raw) return false
+  try {
+    const u = new URL(normalizeUrl(raw))
+    return u.hostname.includes('.') || u.hostname === 'localhost'
+  } catch {
+    return false
+  }
+}
+
+/** Public favicon service used when the main-process lookup is unavailable or finds nothing. */
+function fallbackFaviconUrl(target: string): string | null {
+  try {
+    const { hostname } = new URL(target)
+    // Skip local / IP hosts — a public favicon service can't see them.
+    const isLocal =
+      !hostname ||
+      hostname === 'localhost' ||
+      hostname.endsWith('.localhost') ||
+      /^[\d.]+$/.test(hostname) ||
+      hostname.includes(':')
+    if (isLocal) return null
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`
+  } catch {
+    return null
+  }
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read file'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('Unsupported image'))
+    img.src = src
+  })
+}
+
+/** Small SVGs are kept as-is; everything else is center-cropped to a 96×96 PNG. */
+async function imageFileToIconDataUrl(file: File): Promise<string> {
+  const source = await readAsDataUrl(file)
+  if (file.type === 'image/svg+xml' && file.size <= MAX_INLINE_SVG_BYTES) return source
+
+  const img = await loadImage(source)
+  const w = img.naturalWidth || UPLOAD_SIZE
+  const h = img.naturalHeight || UPLOAD_SIZE
+  const side = Math.min(w, h)
+  const canvas = document.createElement('canvas')
+  canvas.width = UPLOAD_SIZE
+  canvas.height = UPLOAD_SIZE
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas unavailable')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, UPLOAD_SIZE, UPLOAD_SIZE)
+  return canvas.toDataURL('image/png')
+}
+
+function IconPreview({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-[#121212] text-muted-foreground',
+        className
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+function FaviconPicker({
+  url,
+  faviconUrl,
+  loading,
+  onRefresh
+}: {
+  url: string
+  faviconUrl: string | null
+  loading: boolean
+  onRefresh: () => void
+}) {
+  const valid = isValidUrl(url.trim())
+  return (
+    <div className="flex items-center gap-3">
+      <IconPreview>
+        {loading ? <Spinner /> : <AppIconView icon={{ type: 'favicon', url: faviconUrl ?? undefined }} className="size-5" />}
+      </IconPreview>
+      <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+        {!valid ? 'Enter a URL first' : loading ? 'Fetching…' : faviconUrl ? new URL(normalizeUrl(url.trim())).hostname : 'No favicon found'}
+      </span>
+      <Button type="button" variant="ghost" size="icon-xs" aria-label="Refresh favicon" title="Refresh" disabled={!valid || loading} onClick={onRefresh}>
+        <IconRefresh className={cn(loading && 'animate-spin')} />
+      </Button>
+    </div>
+  )
+}
+
+function HeroIconPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const [query, setQuery] = React.useState('')
+  const results = React.useMemo(() => searchHeroIcons(query), [query])
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="relative">
+        <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          aria-label="Search icons"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={`Search ${Math.floor(HERO_ICON_LIST.length / 100) * 100}+ icons…`}
+          className="pl-8"
+        />
+      </div>
+      <div
+        role="radiogroup"
+        aria-label="Icon"
+        className="grid max-h-[168px] grid-cols-8 gap-1 overflow-y-auto rounded-md border border-border bg-[#0f0f0f] p-1.5"
+      >
+        {results.map(({ name, searchLabel, Component }) => {
+          const active = value === name
+          return (
+            <button
+              key={name}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={searchLabel}
+              title={searchLabel}
+              onClick={() => onChange(name)}
+              className={cn(
+                'flex aspect-square items-center justify-center rounded-md border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                active
+                  ? 'border-primary/60 bg-primary/15 text-[#ff8a80]'
+                  : 'border-transparent text-muted-foreground hover:border-[#3a3a38] hover:text-foreground'
+              )}
+            >
+              <Component className="size-[18px]" aria-hidden />
+            </button>
+          )
+        })}
+        {results.length === 0 && (
+          <p className="col-span-8 py-4 text-center text-[11px] text-muted-foreground">No matches</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ImageUploadPicker({ value, onChange }: { value: string | null; onChange: (dataUrl: string) => void }) {
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return
+    if (!ACCEPTED_IMAGE_TYPES.split(',').includes(file.type)) {
+      toast.error('Unsupported file', 'Use PNG, JPEG, WebP, SVG or GIF.')
+      return
+    }
+    setBusy(true)
+    try {
+      onChange(await imageFileToIconDataUrl(file))
+    } catch (err) {
+      toast.error('Could not load image', err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => inputRef.current?.click()}
+      onDragOver={(e) => {
+        e.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        void handleFile(e.dataTransfer.files[0])
+      }}
+      className={cn(
+        'flex w-full items-center gap-3 rounded-lg border border-dashed px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+        dragging ? 'border-primary/60 bg-primary/10' : 'border-[#363634] hover:border-primary/50'
+      )}
+    >
+      <IconPreview>
+        {busy ? (
+          <Spinner />
+        ) : value ? (
+          <AppIconView icon={{ type: 'image', dataUrl: value }} className="size-6" />
+        ) : (
+          <IconUpload className="size-4" />
+        )}
+      </IconPreview>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs font-medium">{value ? 'Replace image' : 'Choose or drop an image'}</span>
+        <span className="block text-[11px] text-muted-foreground">PNG, JPEG, WebP, SVG or GIF</span>
+      </span>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ACCEPTED_IMAGE_TYPES}
+        className="hidden"
+        onChange={(e) => {
+          void handleFile(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+    </button>
+  )
+}
+
+export function AddAppDialog() {
+  const { apps, setApps } = useDashboard()
+  const { addAppOpen, setAddAppOpen, editingApp } = useShell()
+  const { openPanel } = useLayout()
+  const isEdit = editingApp !== null
+
+  const [name, setName] = React.useState('')
+  const [url, setUrl] = React.useState('')
+  const [description, setDescription] = React.useState('')
+  const [keepAlive, setKeepAlive] = React.useState(false)
+  const [iconMode, setIconMode] = React.useState<IconMode>('favicon')
+  const [heroName, setHeroName] = React.useState(DEFAULT_HERO_ICON)
+  const [imageDataUrl, setImageDataUrl] = React.useState<string | null>(null)
+  const [faviconUrl, setFaviconUrl] = React.useState<string | null>(null)
+  const [faviconLoading, setFaviconLoading] = React.useState(false)
+  const [submitting, setSubmitting] = React.useState(false)
+  const [touched, setTouched] = React.useState(false)
+  const [removeArmed, setRemoveArmed] = React.useState(false)
+  const [removing, setRemoving] = React.useState(false)
+
+  /** The (normalized) URL the current `faviconUrl` belongs to, so we don't refetch needlessly. */
+  const faviconForRef = React.useRef<string | null>(null)
+  const fetchSeqRef = React.useRef(0)
+
+  // Reset the form each time the dialog opens.
+  React.useEffect(() => {
+    if (!addAppOpen) return
+    const app: LeftAppItem | null = editingApp
+    setName(app?.name ?? '')
+    setUrl(app?.url ?? '')
+    setDescription(app?.description ?? '')
+    setKeepAlive(app?.keepAlive ?? false)
+    setIconMode(app?.icon.type ?? 'favicon')
+    setHeroName(app?.icon.type === 'heroicon' ? app.icon.name : DEFAULT_HERO_ICON)
+    setImageDataUrl(app?.icon.type === 'image' ? app.icon.dataUrl : null)
+    const existingFavicon = app?.icon.type === 'favicon' ? (app.icon.url ?? null) : null
+    setFaviconUrl(existingFavicon)
+    faviconForRef.current = app && existingFavicon ? normalizeUrl(app.url) : null
+    setFaviconLoading(false)
+    setTouched(false)
+    setRemoveArmed(false)
+    setRemoving(false)
+    fetchSeqRef.current += 1
+  }, [addAppOpen, editingApp])
+
+  const trimmedUrl = url.trim()
+  const urlValid = isValidUrl(trimmedUrl)
+
+  const fetchFavicon = React.useCallback(async (target: string) => {
+    const seq = ++fetchSeqRef.current
+    setFaviconLoading(true)
+    try {
+      let result: string | null = null
+      try {
+        result = await window.stagehand.apps.fetchFavicon(target)
+      } catch {
+        result = null
+      }
+      if (seq !== fetchSeqRef.current) return
+      setFaviconUrl(result ?? fallbackFaviconUrl(target))
+      faviconForRef.current = target
+    } catch {
+      if (seq !== fetchSeqRef.current) return
+      setFaviconUrl(fallbackFaviconUrl(target))
+      faviconForRef.current = target
+    } finally {
+      if (seq === fetchSeqRef.current) setFaviconLoading(false)
+    }
+  }, [])
+
+  // Debounced favicon lookup as the URL changes.
+  React.useEffect(() => {
+    if (!addAppOpen || iconMode !== 'favicon' || !urlValid) return
+    const target = normalizeUrl(trimmedUrl)
+    if (faviconForRef.current === target) return
+    const timer = setTimeout(() => void fetchFavicon(target), 400)
+    return () => clearTimeout(timer)
+  }, [addAppOpen, iconMode, trimmedUrl, urlValid, fetchFavicon])
+
+  const icon: AppIcon | null =
+    iconMode === 'favicon'
+      ? { type: 'favicon', url: faviconUrl ?? undefined }
+      : iconMode === 'heroicon'
+        ? { type: 'heroicon', name: heroName }
+        : imageDataUrl
+          ? { type: 'image', dataUrl: imageDataUrl }
+          : null
+
+  const canSubmit = name.trim().length > 0 && urlValid && icon !== null && !submitting
+
+  const submit = async () => {
+    setTouched(true)
+    if (!canSubmit || !icon) return
+    setSubmitting(true)
+    const label = isEdit ? 'save' : 'add'
+    try {
+      const r = editingApp
+        ? await window.stagehand.apps.updateCustomApp({
+            id: editingApp.id,
+            name: name.trim(),
+            url: trimmedUrl,
+            icon,
+            description: description.trim(),
+            keepAlive
+          })
+        : await window.stagehand.apps.addCustomApp({
+            name: name.trim(),
+            url: trimmedUrl,
+            icon,
+            description: description.trim() || undefined,
+            keepAlive
+          })
+      if (!r.ok) {
+        toast.error(`Could not ${label} plugin`, r.error)
+        return
+      }
+      if (r.data) {
+        setApps(r.data)
+        if (!isEdit) {
+          // Dock the newly added website right away.
+          const known = new Set(apps.apps.map((a) => a.id))
+          const added = r.data.apps.find((a) => !known.has(a.id))
+          if (added) openPanel(appPanelId(added.id))
+        }
+      }
+      toast.success(isEdit ? `${name.trim()} updated` : `${name.trim()} added`)
+      setAddAppOpen(false)
+    } catch (err) {
+      toast.error(`Could not ${label} plugin`, err instanceof Error ? err.message : String(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  React.useEffect(() => {
+    if (!removeArmed) return
+    const timer = setTimeout(() => setRemoveArmed(false), 3000)
+    return () => clearTimeout(timer)
+  }, [removeArmed])
+
+  const remove = async () => {
+    if (!editingApp || removing) return
+    if (!removeArmed) {
+      setRemoveArmed(true)
+      return
+    }
+    setRemoveArmed(false)
+    setRemoving(true)
+    const appName = editingApp.name
+    try {
+      setApps(await window.stagehand.apps.removeCustomApp(editingApp.id))
+      toast.info(`Removed ${appName}`)
+      setAddAppOpen(false)
+    } catch (err) {
+      toast.error(`Could not remove ${appName}`, err instanceof Error ? err.message : String(err))
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  return (
+    <Dialog open={addAppOpen} onOpenChange={setAddAppOpen}>
+      <DialogContent className="sm:max-w-[440px]">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? 'Edit Plugin' : 'Add Plugin'}</DialogTitle>
+        </DialogHeader>
+        <form
+          id="add-app-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit()
+          }}
+          className="contents"
+        >
+          <DialogBody className="flex flex-col gap-3.5">
+            <div>
+              <FieldLabel htmlFor="app-name">Name</FieldLabel>
+              <Input
+                id="app-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="My App"
+                maxLength={40}
+                autoFocus
+                aria-invalid={touched && !name.trim()}
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="app-url">URL</FieldLabel>
+              <Input
+                id="app-url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://example.com"
+                className="font-mono text-[11px]"
+                aria-invalid={touched && !urlValid}
+              />
+              {touched && !urlValid && <p className="mt-1 text-[11px] text-[#ff7a70]">Enter a valid URL.</p>}
+            </div>
+            <div>
+              <FieldLabel htmlFor="app-desc" hint="Optional">
+                Description
+              </FieldLabel>
+              <Input
+                id="app-desc"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Shown on hover"
+                maxLength={80}
+              />
+            </div>
+            <div>
+              <FieldLabel>Icon</FieldLabel>
+              <div
+                role="tablist"
+                aria-label="Icon source"
+                className="mb-2 grid grid-cols-3 gap-0.5 rounded-md border border-border bg-[#0f0f0f] p-0.5"
+              >
+                {ICON_MODES.map((mode) => {
+                  const active = iconMode === mode.value
+                  return (
+                    <button
+                      key={mode.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setIconMode(mode.value)}
+                      className={cn(
+                        'h-7 rounded-[5px] text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                        active ? 'bg-[#2c2b29] text-foreground' : 'text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      {mode.label}
+                    </button>
+                  )
+                })}
+              </div>
+              {iconMode === 'favicon' && (
+                <FaviconPicker
+                  url={url}
+                  faviconUrl={faviconUrl}
+                  loading={faviconLoading}
+                  onRefresh={() => urlValid && void fetchFavicon(normalizeUrl(trimmedUrl))}
+                />
+              )}
+              {iconMode === 'heroicon' && <HeroIconPicker value={heroName} onChange={setHeroName} />}
+              {iconMode === 'image' && <ImageUploadPicker value={imageDataUrl} onChange={setImageDataUrl} />}
+              {touched && iconMode === 'image' && !imageDataUrl && (
+                <p className="mt-1 text-[11px] text-[#ff7a70]">Choose an image.</p>
+              )}
+            </div>
+            <label
+              htmlFor="app-keepalive"
+              className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-[#141414] px-3 py-2.5"
+            >
+              <div className="flex-1">
+                <div className="text-xs font-medium">Keep alive in background</div>
+                <div className="text-[11px] text-muted-foreground">Stays loaded when you switch away.</div>
+              </div>
+              <Switch id="app-keepalive" checked={keepAlive} onCheckedChange={setKeepAlive} />
+            </label>
+          </DialogBody>
+          <DialogFooter>
+            {isEdit && (
+              <Button
+                type="button"
+                variant={removeArmed ? 'destructive' : 'ghost'}
+                className={cn('mr-auto', !removeArmed && 'hover:text-[#ff7a70]')}
+                onClick={() => void remove()}
+                disabled={removing || submitting}
+              >
+                {removing ? <Spinner className="text-current" /> : <IconTrash />}
+                {removeArmed ? 'Confirm remove' : 'Remove'}
+              </Button>
+            )}
+            <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+            <Button type="submit" form="add-app-form" disabled={submitting || removing || (touched && !canSubmit)}>
+              {submitting ? <Spinner className="text-current" /> : isEdit ? <IconCheck /> : <IconPlus />}
+              {isEdit ? 'Save' : 'Add Plugin'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

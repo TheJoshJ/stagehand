@@ -1,0 +1,28 @@
+appId: dev.stagehand.app
+productName: Stagehand
+directories:
+  buildResources: assets
+  output: dist
+files:
+  - out/**/*
+  - apps.manifest.json
+  - assets/**/*
+win:
+  icon: assets/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  verifyUpdateCodeSignature: false
+nsis:
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Stagehand
+publish:
+  provider: github
+  owner: TheJoshJ
+  repo: stagehand
+  releaseType: release

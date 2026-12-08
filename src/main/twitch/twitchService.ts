@@ -1,0 +1,1059 @@
+import { ApiClient } from '@twurple/api'
+import { RefreshingAuthProvider } from '@twurple/auth'
+import { EventSubWsListener } from '@twurple/eventsub-ws'
+import type {
+  ActionResult,
+  AnnouncementColor,
+  ChatBadge,
+  ChatEmoteOccurrence,
+  ChatMessage,
+  ChatSettings,
+  EmoteCatalog,
+  StreamEvent,
+  StreamEventType,
+  StreamInfo,
+  TwitchCategory,
+  UpdateStreamInfoInput,
+  UserCardData
+} from '@shared/types'
+import type { TwitchAuthManager } from './authManager'
+import { AnonTwitchChatClient } from './anonChatClient'
+import { EmoteManager } from './emoteManager'
+import { UserStatsStore } from './userStatsStore'
+import {
+  createInitialDemoChat,
+  createInitialDemoChatSettings,
+  createInitialDemoEvents,
+  createInitialDemoStreamInfo,
+  createSimulatedDemoEvent,
+  DEMO_CATEGORIES
+} from './demoProvider'
+
+interface TwitchServiceCallbacks {
+  onStreamInfoChanged: (info: StreamInfo) => void
+  onChatSettingsChanged: (settings: ChatSettings) => void
+  onEventReceived: (event: StreamEvent) => void
+  onChatReceived: (message: ChatMessage) => void
+  onChatDeleted: (messageId: string) => void
+  onEmotesChanged: (catalog: EmoteCatalog) => void
+}
+
+const MAX_EVENTS = 150
+const MAX_CHAT = 300
+const MAX_USER_MESSAGES = 60
+const MAX_TRACKED_USERS = 1000
+
+const BADGE_META: Record<string, { label: string; color: string }> = {
+  broadcaster: { label: 'LIVE', color: '#c83232' },
+  moderator: { label: 'MOD', color: '#22c55e' },
+  vip: { label: 'VIP', color: '#ec4899' },
+  subscriber: { label: 'SUB', color: '#9c87f5' },
+  founder: { label: 'FND', color: '#f59e0b' },
+  partner: { label: '✓', color: '#9146ff' }
+}
+
+const FALLBACK_COLORS = ['#c83232', '#9c87f5', '#f59e0b', '#38bdf8', '#34d399', '#f472b6']
+
+function pickFallbackColor(userId: string): string {
+  let hash = 0
+  for (let i = 0; i < userId.length; i++) {
+    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0
+  }
+  return FALLBACK_COLORS[hash % FALLBACK_COLORS.length]
+}
+
+const SEVEN_TV_FILLER_RE = /[\u{E0000}\u034f]/gu
+
+function parseEventSubMessageParts(
+  fallbackText: string,
+  parts: ReadonlyArray<{ type: string; text: string; emote?: { id: string } }>
+): { text: string; twitchEmotes?: ChatEmoteOccurrence[] } {
+  if (!Array.isArray(parts) || parts.length === 0) {
+    return { text: fallbackText.replace(SEVEN_TV_FILLER_RE, '').trimEnd() }
+  }
+
+  let out = ''
+  const occurrences: ChatEmoteOccurrence[] = []
+  for (const part of parts) {
+    if (part.type === 'emote' && part.emote?.id && part.text) {
+      const start = out.length
+      out += part.text
+      occurrences.push({
+        id: part.emote.id,
+        start,
+        end: out.length - 1,
+        url: `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(part.emote.id)}/default/dark/2.0`
+      })
+    } else if (part.text) {
+      out += part.text.replace(SEVEN_TV_FILLER_RE, '')
+    }
+  }
+
+  const trimmed = out.trimEnd()
+  const validOccurrences = occurrences.filter((o) => o.end < trimmed.length)
+  return {
+    text: trimmed,
+    twitchEmotes: validOccurrences.length > 0 ? validOccurrences : undefined
+  }
+}
+
+const EMPTY_STREAM_INFO: StreamInfo = {
+  isLive: false,
+  title: '',
+  categoryId: '',
+  categoryName: '',
+  tags: [],
+  viewerCount: 0,
+  startedAt: null,
+  followerCount: 0,
+  subscriberCount: 0
+}
+
+export class TwitchService {
+  private authManager: TwitchAuthManager
+  private callbacks: TwitchServiceCallbacks
+
+  private apiClient: ApiClient | null = null
+  private listener: EventSubWsListener | null = null
+  private anonClient: AnonTwitchChatClient | null = null
+  private anonChannel: string | null = null
+  private pollTimer: ReturnType<typeof setInterval> | null = null
+  private activeBroadcasterId: string | null = null
+
+  private streamInfo: StreamInfo = { ...EMPTY_STREAM_INFO, tags: [] }
+  private chatSettings: ChatSettings = createInitialDemoChatSettings()
+  private events: StreamEvent[] = []
+  private chatHistory: ChatMessage[] = []
+  private userMessages = new Map<string, ChatMessage[]>()
+  private userStats = new UserStatsStore()
+  private emoteManager: EmoteManager
+
+  constructor(authManager: TwitchAuthManager, callbacks: TwitchServiceCallbacks) {
+    this.authManager = authManager
+    this.callbacks = callbacks
+    this.emoteManager = new EmoteManager((catalog) => this.callbacks.onEmotesChanged(catalog))
+  }
+
+  async start(): Promise<void> {
+    void this.emoteManager.ensureGlobalLoaded()
+    await this.syncWithAuthState()
+  }
+
+  async syncWithAuthState(): Promise<void> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      this.disconnectLiveClient()
+      this.disconnectAnonChat()
+      this.loadDemoData()
+      void this.emoteManager.loadForChannel(null)
+      this.authManager.setChatConnection('demo')
+      return
+    }
+
+    if (authState.status === 'connected') {
+      this.disconnectAnonChat()
+      await this.connectLiveClient()
+    } else if (authState.watchChannel) {
+      this.disconnectLiveClient()
+      this.connectAnonChat(authState.watchChannel)
+    } else {
+      this.disconnectLiveClient()
+      this.disconnectAnonChat()
+      this.chatHistory = []
+      this.events = []
+      this.userMessages.clear()
+      void this.emoteManager.loadForChannel(null)
+      this.authManager.setChatConnection('disconnected')
+    }
+  }
+
+  dispose(): void {
+    this.disconnectLiveClient()
+    this.disconnectAnonChat()
+    this.userStats.flush()
+  }
+
+  isStreamLive(): boolean {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode !== 'live' || authState.status !== 'connected') return false
+    return this.streamInfo.isLive
+  }
+
+  getStreamInfo(): StreamInfo {
+    return this.streamInfo
+  }
+
+  getChatSettings(): ChatSettings {
+    return this.chatSettings
+  }
+
+  getEvents(): StreamEvent[] {
+    return this.events
+  }
+
+  getChatHistory(): ChatMessage[] {
+    return this.chatHistory
+  }
+
+  getEmotes(): EmoteCatalog {
+    return this.emoteManager.getCatalog()
+  }
+
+  acknowledgeEvent(id: string): void {
+    const target = this.events.find((e) => e.id === id)
+    if (target) {
+      target.acknowledged = true
+    }
+  }
+
+  clearEvents(): void {
+    this.events = []
+  }
+
+  simulateDemoEvent(type?: StreamEventType): StreamEvent | null {
+    const evt = createSimulatedDemoEvent(type)
+    this.pushEvent(evt)
+    return evt
+  }
+
+  private loadDemoData(): void {
+    this.streamInfo = createInitialDemoStreamInfo()
+    this.chatSettings = createInitialDemoChatSettings()
+    this.events = createInitialDemoEvents()
+    this.chatHistory = createInitialDemoChat()
+    this.userMessages.clear()
+    for (const msg of this.chatHistory) {
+      this.recordUserMessage(msg)
+    }
+    this.callbacks.onStreamInfoChanged(this.streamInfo)
+    this.callbacks.onChatSettingsChanged(this.chatSettings)
+  }
+
+  private recordUserMessage(msg: ChatMessage): void {
+    const key = msg.userId || msg.userName.toLowerCase()
+    const list = this.userMessages.get(key) ?? []
+    if (!list.some((m) => m.id === msg.id)) {
+      const next = [...list, msg].slice(-MAX_USER_MESSAGES)
+      this.userMessages.set(key, next)
+      if (this.userMessages.size > MAX_TRACKED_USERS) {
+        const oldestKey = this.userMessages.keys().next().value
+        if (oldestKey) this.userMessages.delete(oldestKey)
+      }
+    }
+  }
+
+  private markMessageDeletedEverywhere(messageId: string): void {
+    const target = this.chatHistory.find((m) => m.id === messageId)
+    if (target) target.deleted = true
+    for (const list of this.userMessages.values()) {
+      const hit = list.find((m) => m.id === messageId)
+      if (hit) hit.deleted = true
+    }
+  }
+
+  private disconnectAnonChat(): void {
+    if (this.anonClient) {
+      this.anonClient.stop()
+      this.anonClient = null
+      this.anonChannel = null
+    }
+  }
+
+  private connectAnonChat(channel: string): void {
+    const normalized = channel.trim().toLowerCase().replace(/^[@#]/, '')
+    if (!normalized) {
+      this.disconnectAnonChat()
+      this.authManager.setChatConnection('disconnected')
+      return
+    }
+    if (this.anonClient && this.anonChannel === normalized) {
+      return
+    }
+    this.disconnectAnonChat()
+    this.anonChannel = normalized
+    this.chatHistory = []
+    this.events = []
+    this.userMessages.clear()
+
+    this.anonClient = new AnonTwitchChatClient(normalized, {
+      onStatusChange: (status) => {
+        this.authManager.setChatConnection(status)
+      },
+      onRoomId: (roomId) => {
+        void this.emoteManager.loadForChannel(roomId)
+      },
+      onChatMessage: (msg) => {
+        this.pushChatMessage(msg)
+      },
+      onChatDeleted: (messageId) => {
+        this.markMessageDeletedEverywhere(messageId)
+        this.callbacks.onChatDeleted(messageId)
+      },
+      onUserCleared: (userId) => {
+        for (const msg of this.chatHistory) {
+          if (msg.userId === userId && !msg.deleted) {
+            this.markMessageDeletedEverywhere(msg.id)
+            this.callbacks.onChatDeleted(msg.id)
+          }
+        }
+      },
+      onStreamEvent: (evt) => {
+        this.pushEvent(evt)
+      }
+    })
+    this.anonClient.start()
+  }
+
+  private pushEvent(event: StreamEvent): void {
+    this.events = [event, ...this.events].slice(0, MAX_EVENTS)
+    this.callbacks.onEventReceived(event)
+  }
+
+  private getActiveChannelKey(): string {
+    const auth = this.authManager.getAuthState()
+    if (auth.mode === 'demo') return '__demo__'
+    return (auth.broadcaster?.login || auth.watchChannel || '__default__').toLowerCase()
+  }
+
+  private pushChatMessage(msg: ChatMessage): void {
+    const auth = this.authManager.getAuthState()
+    if (auth.mode !== 'demo') {
+      const count = this.userStats.recordMessage(
+        this.getActiveChannelKey(),
+        msg.userId || msg.userName.toLowerCase(),
+        msg.id,
+        msg.timestamp
+      )
+      msg.userMessageCount = count
+    } else if (msg.userMessageCount === undefined) {
+      const existingCount = this.userMessages.get(msg.userId)?.length ?? 0
+      msg.userMessageCount = existingCount + 1
+    }
+    this.recordUserMessage(msg)
+    this.chatHistory = [...this.chatHistory, msg].slice(-MAX_CHAT)
+    this.callbacks.onChatReceived(msg)
+  }
+
+  private disconnectLiveClient(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer)
+      this.pollTimer = null
+    }
+    if (this.listener) {
+      try {
+        this.listener.stop()
+      } catch {
+        // ignore stop errors
+      }
+      this.listener = null
+    }
+    this.apiClient = null
+    this.activeBroadcasterId = null
+  }
+
+  private async connectLiveClient(): Promise<void> {
+    this.disconnectLiveClient()
+
+    const creds = this.authManager.getCredentials()
+    if (!creds) return
+
+    try {
+      const authProvider = new RefreshingAuthProvider({
+        clientId: creds.clientId,
+        ...(creds.clientSecret ? { clientSecret: creds.clientSecret } : {})
+      })
+
+      // Public clients (Device Code Flow) cannot mint app access tokens.
+      // Route public Helix calls through the signed-in broadcaster's user token.
+      if (!creds.clientSecret) {
+        const origGetAny = authProvider.getAnyAccessToken.bind(authProvider)
+        authProvider.getAnyAccessToken = (user) => origGetAny(user ?? creds.broadcaster.id)
+      }
+
+      authProvider.onRefresh((_userId, newTokenData) => {
+        this.authManager.saveRotatedToken({
+          accessToken: newTokenData.accessToken,
+          refreshToken: newTokenData.refreshToken ?? creds.token.refreshToken,
+          expiresIn: newTokenData.expiresIn ?? 14400,
+          obtainmentTimestamp: newTokenData.obtainmentTimestamp ?? Date.now(),
+          scope: newTokenData.scope ?? creds.token.scope,
+          authMethod: creds.authMethod,
+          clientId: creds.clientId
+        })
+      })
+
+      authProvider.onRefreshFailure((_userId, err) => {
+        console.error('[TwitchService] Token refresh failed:', err)
+        this.authManager.markRefreshFailed(
+          'Twitch session expired. Reconnect in Settings to resume.'
+        )
+      })
+
+      await authProvider.addUserForToken(
+        {
+          accessToken: creds.token.accessToken,
+          refreshToken: creds.token.refreshToken,
+          expiresIn: creds.token.expiresIn,
+          obtainmentTimestamp: creds.token.obtainmentTimestamp,
+          scope: creds.token.scope
+        },
+        ['chat']
+      )
+
+      const apiClient = new ApiClient({ authProvider })
+      this.apiClient = apiClient
+      this.activeBroadcasterId = creds.broadcaster.id
+      void this.emoteManager.loadForChannel(creds.broadcaster.id)
+
+      // Reset demo entries when transitioning to live
+      this.events = []
+      this.chatHistory = []
+      this.userMessages.clear()
+
+      await Promise.allSettled([this.refreshLiveStreamInfo(), this.refreshLiveChatSettings()])
+
+      this.pollTimer = setInterval(() => {
+        void this.refreshLiveStreamInfo()
+      }, 45_000)
+
+      const listener = new EventSubWsListener({ apiClient })
+      this.listener = listener
+      const broadcasterId = creds.broadcaster.id
+
+      // Live Chat via EventSub
+      listener.onChannelChatMessage(broadcasterId, broadcasterId, (evt) => {
+        const badgeIds = Object.keys(evt.badges ?? {})
+        const badges: ChatBadge[] = badgeIds
+          .filter((id) => Boolean(BADGE_META[id]))
+          .map((id) => ({
+            id,
+            label: BADGE_META[id].label,
+            color: BADGE_META[id].color
+          }))
+
+        const { text, twitchEmotes } = parseEventSubMessageParts(
+          evt.messageText,
+          evt.messageParts
+        )
+
+        const msg: ChatMessage = {
+          id: evt.messageId,
+          timestamp: Date.now(),
+          userId: evt.chatterId,
+          userName: evt.chatterName,
+          userDisplayName: evt.chatterDisplayName,
+          color: evt.color || pickFallbackColor(evt.chatterId),
+          badges,
+          text,
+          twitchEmotes,
+          isBroadcaster: badgeIds.includes('broadcaster'),
+          isMod: badgeIds.includes('moderator') || badgeIds.includes('broadcaster'),
+          isVip: badgeIds.includes('vip'),
+          isSubscriber: badgeIds.includes('subscriber') || badgeIds.includes('founder'),
+          replyTo: evt.parentMessageId
+            ? {
+                parentMessageId: evt.parentMessageId,
+                parentUserDisplayName: evt.parentMessageUserDisplayName ?? '',
+                parentMessageBody: evt.parentMessageText ?? ''
+              }
+            : undefined
+        }
+        this.pushChatMessage(msg)
+      })
+
+      listener.onChannelChatMessageDelete(broadcasterId, broadcasterId, (evt) => {
+        this.markMessageDeletedEverywhere(evt.messageId)
+        this.callbacks.onChatDeleted(evt.messageId)
+      })
+
+      // Live Activity Events via EventSub
+      listener.onChannelSubscription(broadcasterId, (evt) => {
+        if (evt.isGift) return // Handled by subscription gift event
+        this.pushEvent({
+          id: `sub-${Date.now()}-${evt.userId}`,
+          type: 'sub',
+          timestamp: Date.now(),
+          userId: evt.userId,
+          userName: evt.userName,
+          userDisplayName: evt.userDisplayName,
+          headline: `Subscribed at Tier ${Number(evt.tier) / 1000 || 1}!`,
+          meta: { tier: evt.tier as '1000' | '2000' | '3000', months: 1 }
+        })
+      })
+
+      listener.onChannelSubscriptionMessage(broadcasterId, (evt) => {
+        this.pushEvent({
+          id: `resub-${Date.now()}-${evt.userId}`,
+          type: 'resub',
+          timestamp: Date.now(),
+          userId: evt.userId,
+          userName: evt.userName,
+          userDisplayName: evt.userDisplayName,
+          headline: `Resubscribed for ${evt.cumulativeMonths} months (Tier ${Number(evt.tier) / 1000 || 1})`,
+          message: evt.messageText || undefined,
+          meta: {
+            tier: evt.tier as '1000' | '2000' | '3000',
+            months: evt.cumulativeMonths,
+            streakMonths: evt.streakMonths ?? undefined
+          }
+        })
+      })
+
+      listener.onChannelSubscriptionGift(broadcasterId, (evt) => {
+        const gifter = evt.isAnonymous ? 'Anonymous' : evt.gifterDisplayName ?? 'Someone'
+        this.pushEvent({
+          id: `gift-${Date.now()}-${evt.gifterId ?? 'anon'}`,
+          type: 'gift_sub',
+          timestamp: Date.now(),
+          userId: evt.gifterId ?? 'anonymous',
+          userName: evt.gifterName ?? 'anonymous',
+          userDisplayName: gifter,
+          headline: `Gifted ${evt.amount} Tier ${Number(evt.tier) / 1000 || 1} Sub${evt.amount > 1 ? 's' : ''}!`,
+          meta: {
+            tier: evt.tier as '1000' | '2000' | '3000',
+            giftCount: evt.amount,
+            isAnonymous: evt.isAnonymous
+          }
+        })
+      })
+
+      listener.onChannelRedemptionAdd(broadcasterId, (evt) => {
+        this.pushEvent({
+          id: evt.id,
+          type: 'redemption',
+          timestamp: evt.redemptionDate.getTime(),
+          userId: evt.userId,
+          userName: evt.userName,
+          userDisplayName: evt.userDisplayName,
+          headline: `Redeemed "${evt.rewardTitle}"`,
+          message: evt.input || undefined,
+          meta: {
+            rewardTitle: evt.rewardTitle,
+            rewardCost: evt.rewardCost
+          }
+        })
+      })
+
+      listener.onChannelCheer(broadcasterId, (evt) => {
+        this.pushEvent({
+          id: `cheer-${Date.now()}-${evt.userId ?? 'anon'}`,
+          type: 'cheer',
+          timestamp: Date.now(),
+          userId: evt.userId ?? 'anonymous',
+          userName: evt.userName ?? 'anonymous',
+          userDisplayName: evt.isAnonymous ? 'Anonymous' : evt.userDisplayName ?? 'Someone',
+          headline: `Cheered ${evt.bits.toLocaleString()} Bits`,
+          message: evt.message || undefined,
+          meta: { bits: evt.bits, isAnonymous: evt.isAnonymous }
+        })
+      })
+
+      listener.onChannelFollow(broadcasterId, broadcasterId, (evt) => {
+        this.pushEvent({
+          id: `follow-${Date.now()}-${evt.userId}`,
+          type: 'follow',
+          timestamp: evt.followDate.getTime(),
+          userId: evt.userId,
+          userName: evt.userName,
+          userDisplayName: evt.userDisplayName,
+          headline: 'Followed the channel'
+        })
+      })
+
+      listener.onChannelRaidTo(broadcasterId, (evt) => {
+        this.pushEvent({
+          id: `raid-${Date.now()}-${evt.raidingBroadcasterId}`,
+          type: 'raid',
+          timestamp: Date.now(),
+          userId: evt.raidingBroadcasterId,
+          userName: evt.raidingBroadcasterName,
+          userDisplayName: evt.raidingBroadcasterDisplayName,
+          headline: `Raided with ${evt.viewers.toLocaleString()} viewers!`,
+          meta: { viewers: evt.viewers }
+        })
+      })
+
+      listener.start()
+      this.authManager.setChatConnection('live-authenticated')
+    } catch (err) {
+      console.error('[TwitchService] Failed to connect live client:', err)
+      this.authManager.setChatConnection('disconnected')
+    }
+  }
+
+  private async refreshLiveStreamInfo(): Promise<void> {
+    if (!this.apiClient || !this.activeBroadcasterId) return
+    const id = this.activeBroadcasterId
+
+    try {
+      const [channel, stream, followers, subs] = await Promise.allSettled([
+        this.apiClient.channels.getChannelInfoById(id),
+        this.apiClient.streams.getStreamByUserId(id),
+        this.apiClient.channels.getChannelFollowerCount(id),
+        this.apiClient.subscriptions.getSubscriptions(id, { limit: 1 })
+      ])
+
+      const ch = channel.status === 'fulfilled' ? channel.value : null
+      const st = stream.status === 'fulfilled' ? stream.value : null
+
+      const nextCategoryId = ch?.gameId ?? this.streamInfo.categoryId
+      let categoryBoxArtUrl =
+        nextCategoryId && nextCategoryId === this.streamInfo.categoryId
+          ? this.streamInfo.categoryBoxArtUrl
+          : undefined
+
+      if (nextCategoryId && !categoryBoxArtUrl) {
+        try {
+          const game = await this.apiClient.games.getGameById(nextCategoryId)
+          categoryBoxArtUrl = game?.boxArtUrl
+        } catch {
+          // Box art is optional
+        }
+      }
+
+      this.streamInfo = {
+        isLive: Boolean(st),
+        title: ch?.title ?? this.streamInfo.title,
+        categoryId: nextCategoryId,
+        categoryName: ch?.gameName ?? this.streamInfo.categoryName,
+        categoryBoxArtUrl,
+        tags: ch?.tags ?? this.streamInfo.tags,
+        viewerCount: st?.viewers ?? 0,
+        startedAt: st?.startDate ? st.startDate.toISOString() : null,
+        followerCount: followers.status === 'fulfilled' ? followers.value : this.streamInfo.followerCount,
+        subscriberCount: subs.status === 'fulfilled' ? subs.value.total : this.streamInfo.subscriberCount
+      }
+      this.callbacks.onStreamInfoChanged(this.streamInfo)
+    } catch (err) {
+      console.error('[TwitchService] Failed to refresh stream info:', err)
+    }
+  }
+
+  private async refreshLiveChatSettings(): Promise<void> {
+    if (!this.apiClient || !this.activeBroadcasterId) return
+    try {
+      const settings = await this.apiClient.chat.getSettings(this.activeBroadcasterId)
+      this.chatSettings = {
+        slowMode: settings.slowModeEnabled,
+        slowModeWaitTime: settings.slowModeDelay ?? 3,
+        followerMode: settings.followerOnlyModeEnabled,
+        followerModeDuration: settings.followerOnlyModeDelay ?? 0,
+        subscriberMode: settings.subscriberOnlyModeEnabled,
+        emoteMode: settings.emoteOnlyModeEnabled,
+        uniqueChatMode: settings.uniqueChatModeEnabled
+      }
+      this.callbacks.onChatSettingsChanged(this.chatSettings)
+    } catch (err) {
+      console.error('[TwitchService] Failed to fetch chat settings:', err)
+    }
+  }
+
+  private readonlyError<T = void>(): ActionResult<T> {
+    return { ok: false, error: 'Connect Twitch in Settings to unlock live actions.' }
+  }
+
+  async updateStreamInfo(input: UpdateStreamInfoInput): Promise<ActionResult<StreamInfo>> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      this.streamInfo = {
+        ...this.streamInfo,
+        title: input.title ?? this.streamInfo.title,
+        categoryId: input.categoryId ?? this.streamInfo.categoryId,
+        categoryName: input.categoryName ?? this.streamInfo.categoryName,
+        tags: input.tags ?? this.streamInfo.tags
+      }
+      this.callbacks.onStreamInfoChanged(this.streamInfo)
+      return { ok: true, data: this.streamInfo }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      await this.apiClient.channels.updateChannelInfo(this.activeBroadcasterId, {
+        title: input.title,
+        gameId: input.categoryId,
+        tags: input.tags
+      })
+      await this.refreshLiveStreamInfo()
+      return { ok: true, data: this.streamInfo }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async searchCategories(query: string): Promise<TwitchCategory[]> {
+    const trimmed = query.trim()
+    if (!trimmed) return DEMO_CATEGORIES
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo' || !this.apiClient) {
+      const lower = trimmed.toLowerCase()
+      return DEMO_CATEGORIES.filter((c) => c.name.toLowerCase().includes(lower))
+    }
+
+    try {
+      const res = await this.apiClient.search.searchCategories(trimmed, { limit: 12 })
+      return res.data.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        boxArtUrl: cat.boxArtUrl
+      }))
+    } catch {
+      return []
+    }
+  }
+
+  async updateChatSettings(patch: Partial<ChatSettings>): Promise<ActionResult<ChatSettings>> {
+    const next: ChatSettings = { ...this.chatSettings, ...patch }
+    const authState = this.authManager.getAuthState()
+
+    if (authState.mode === 'demo') {
+      this.chatSettings = next
+      this.callbacks.onChatSettingsChanged(this.chatSettings)
+      return { ok: true, data: this.chatSettings }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      await this.apiClient.chat.updateSettings(this.activeBroadcasterId, {
+        slowModeEnabled: next.slowMode,
+        slowModeDelay: next.slowMode ? next.slowModeWaitTime : undefined,
+        followerOnlyModeEnabled: next.followerMode,
+        followerOnlyModeDelay: next.followerMode ? next.followerModeDuration : undefined,
+        subscriberOnlyModeEnabled: next.subscriberMode,
+        emoteOnlyModeEnabled: next.emoteMode,
+        uniqueChatModeEnabled: next.uniqueChatMode
+      })
+      await this.refreshLiveChatSettings()
+      return { ok: true, data: this.chatSettings }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async sendChatMessage(message: string, replyParentMessageId?: string): Promise<ActionResult> {
+    const trimmed = message.trim()
+    if (!trimmed) return { ok: false, error: 'Message cannot be empty.' }
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      const parent = replyParentMessageId
+        ? this.chatHistory.find((m) => m.id === replyParentMessageId)
+        : undefined
+      this.pushChatMessage({
+        id: `demo-send-${Date.now().toString(36)}`,
+        timestamp: Date.now(),
+        userId: 'broadcaster-demo',
+        userName: 'stagehand_demo',
+        userDisplayName: 'Broadcaster',
+        color: '#c83232',
+        badges: [{ id: 'broadcaster', label: 'LIVE', color: '#c83232' }],
+        text: trimmed,
+        isBroadcaster: true,
+        isMod: true,
+        isVip: false,
+        isSubscriber: true,
+        replyTo: parent
+          ? {
+              parentMessageId: parent.id,
+              parentUserDisplayName: parent.userDisplayName,
+              parentMessageBody: parent.text
+            }
+          : undefined
+      })
+      return { ok: true }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      await this.apiClient.chat.sendChatMessage(this.activeBroadcasterId, trimmed, {
+        replyParentMessageId
+      })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async createStreamMarker(description?: string): Promise<ActionResult> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') return { ok: true }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+    try {
+      await this.apiClient.streams.createStreamMarker(this.activeBroadcasterId, description)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async sendAnnouncement(message: string, color: AnnouncementColor = 'primary'): Promise<ActionResult> {
+    const trimmed = message.trim()
+    if (!trimmed) return { ok: false, error: 'Announcement cannot be empty.' }
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      this.pushChatMessage({
+        id: `demo-ann-${Date.now().toString(36)}`,
+        timestamp: Date.now(),
+        userId: 'broadcaster-demo',
+        userName: 'stagehand_demo',
+        userDisplayName: 'Broadcaster',
+        color: '#c83232',
+        badges: [
+          { id: 'broadcaster', label: 'ANNOUNCEMENT', color: '#c83232' }
+        ],
+        text: trimmed,
+        isBroadcaster: true,
+        isMod: true,
+        isVip: false,
+        isSubscriber: true
+      })
+      return { ok: true }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      await this.apiClient.chat.sendAnnouncement(this.activeBroadcasterId, {
+        message: trimmed,
+        color
+      })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async runCommercial(length: 30 | 60 | 90 | 120 | 150 | 180): Promise<ActionResult> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') return { ok: true }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+    try {
+      await this.apiClient.channels.startChannelCommercial(this.activeBroadcasterId, length)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async shoutout(targetLogin: string): Promise<ActionResult> {
+    const clean = targetLogin.trim().replace(/^@/, '')
+    if (!clean) return { ok: false, error: 'Enter a Twitch username to shout out.' }
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') return { ok: true }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+    try {
+      const targetUser = await this.apiClient.users.getUserByName(clean)
+      if (!targetUser) return { ok: false, error: `User "${clean}" not found on Twitch.` }
+      await this.apiClient.chat.shoutoutUser(this.activeBroadcasterId, targetUser.id)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async banUser(input: {
+    userId: string
+    userName?: string
+    durationSeconds?: number
+    reason?: string
+  }): Promise<ActionResult> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      // Mark messages from user as deleted in demo
+      for (const msg of this.chatHistory) {
+        if (msg.userId === input.userId) {
+          msg.deleted = true
+          this.callbacks.onChatDeleted(msg.id)
+        }
+      }
+      return { ok: true }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+    try {
+      await this.apiClient.moderation.banUser(this.activeBroadcasterId, {
+        user: input.userId,
+        duration: input.durationSeconds,
+        reason: input.reason ?? 'Moderated from Stagehand'
+      })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async deleteMessage(messageId: string): Promise<ActionResult> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      this.markMessageDeletedEverywhere(messageId)
+      this.callbacks.onChatDeleted(messageId)
+      return { ok: true }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+    try {
+      await this.apiClient.moderation.deleteChatMessages(this.activeBroadcasterId, messageId)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async getChannelPointRewards(): Promise<
+    Array<{
+      id: string
+      title: string
+      cost: number
+      prompt: string
+      backgroundColor: string
+      isEnabled: boolean
+      userInputRequired: boolean
+    }>
+  > {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      return [
+        {
+          id: 'demo-red',
+          title: 'Red Room',
+          cost: 500,
+          prompt: 'Switch room lights to crimson red',
+          backgroundColor: '#c83232',
+          isEnabled: true,
+          userInputRequired: false
+        },
+        {
+          id: 'demo-blue',
+          title: 'Chill Blue',
+          cost: 500,
+          prompt: 'Switch room lights to blue',
+          backgroundColor: '#3b82f6',
+          isEnabled: true,
+          userInputRequired: false
+        },
+        {
+          id: 'demo-custom',
+          title: 'Change Lights',
+          cost: 1000,
+          prompt: 'Type any color name or hex code',
+          backgroundColor: '#a855f7',
+          isEnabled: true,
+          userInputRequired: true
+        },
+        {
+          id: 'demo-blackout',
+          title: 'Blackout (15s)',
+          cost: 2500,
+          prompt: 'Turn off stream lights for 15 seconds',
+          backgroundColor: '#1f1f1d',
+          isEnabled: true,
+          userInputRequired: false
+        }
+      ]
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return []
+    try {
+      const rewards = await this.apiClient.channelPoints.getCustomRewards(this.activeBroadcasterId)
+      return rewards.map((r) => ({
+        id: r.id,
+        title: r.title,
+        cost: r.cost,
+        prompt: r.prompt,
+        backgroundColor: r.backgroundColor,
+        isEnabled: r.isEnabled,
+        userInputRequired: r.userInputRequired
+      }))
+    } catch {
+      // Non-Affiliate/Partner channels return 403; degrade gracefully to empty list
+      return []
+    }
+  }
+
+  async unbanUser(userId: string): Promise<ActionResult> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') return { ok: true }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+    try {
+      await this.apiClient.moderation.unbanUser(this.activeBroadcasterId, userId)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+
+  async getUserCard(userId: string, userName?: string): Promise<UserCardData> {
+    const normalizedName = userName?.trim().toLowerCase()
+    const cachedById = this.userMessages.get(userId) ?? []
+    const cachedByName = normalizedName ? this.userMessages.get(normalizedName) ?? [] : []
+    const combined = cachedById.length >= cachedByName.length ? cachedById : cachedByName
+    const fallbackMatches =
+      combined.length > 0
+        ? combined
+        : this.chatHistory.filter(
+            (m) =>
+              m.userId === userId ||
+              (normalizedName ? m.userName.toLowerCase() === normalizedName : false)
+          )
+
+    const latestMsg = fallbackMatches[fallbackMatches.length - 1]
+    const userEvents = this.events.filter(
+      (e) =>
+        e.userId === userId ||
+        (normalizedName ? e.userName.toLowerCase() === normalizedName : false)
+    )
+    const persistedStat = this.userStats.getStats(
+      this.getActiveChannelKey(),
+      latestMsg?.userId ?? userId
+    )
+
+    const base: UserCardData = {
+      userId: latestMsg?.userId ?? userId,
+      userName: latestMsg?.userName ?? normalizedName ?? userId,
+      userDisplayName: latestMsg?.userDisplayName ?? userName ?? userId,
+      color: latestMsg?.color ?? pickFallbackColor(userId),
+      totalMessagesSeen:
+        persistedStat?.messageCount ?? latestMsg?.userMessageCount ?? fallbackMatches.length,
+      firstSeenAt: persistedStat?.firstSeenAt ?? fallbackMatches[0]?.timestamp,
+      badges: latestMsg?.badges ?? [],
+      isBroadcaster: latestMsg?.isBroadcaster ?? false,
+      isMod: latestMsg?.isMod ?? false,
+      isVip: latestMsg?.isVip ?? false,
+      isSubscriber: latestMsg?.isSubscriber ?? false,
+      messages: fallbackMatches,
+      events: userEvents
+    }
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      return {
+        ...base,
+        createdAt: new Date(Date.now() - 4 * 365 * 24 * 60 * 60 * 1000).toISOString(),
+        followedAt: base.isBroadcaster
+          ? null
+          : new Date(Date.now() - 412 * 24 * 60 * 60 * 1000).toISOString()
+      }
+    }
+
+    if (this.apiClient && this.activeBroadcasterId && /^\d+$/.test(base.userId)) {
+      try {
+        const [userRes, followRes] = await Promise.allSettled([
+          this.apiClient.users.getUserById(base.userId),
+          this.apiClient.channels.getChannelFollowers(this.activeBroadcasterId, base.userId)
+        ])
+        if (userRes.status === 'fulfilled' && userRes.value) {
+          base.profileImageUrl = userRes.value.profilePictureUrl
+          base.createdAt = userRes.value.creationDate.toISOString()
+          base.userDisplayName = userRes.value.displayName
+          base.userName = userRes.value.name
+        }
+        if (followRes.status === 'fulfilled') {
+          const follow = followRes.value.data?.[0]
+          base.followedAt = follow?.followDate ? follow.followDate.toISOString() : null
+        }
+      } catch {
+        // Fall back gracefully to cached session data
+      }
+    }
+
+    return base
+  }
+}

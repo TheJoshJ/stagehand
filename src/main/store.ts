@@ -1,0 +1,269 @@
+import { app, safeStorage } from 'electron'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
+import type {
+  AppIcon,
+  DashboardMode,
+  LeftAppItem,
+  TwitchAuthMethod,
+  TwitchBroadcasterInfo
+} from '@shared/types'
+
+export interface PersistedTokenData {
+  accessToken: string
+  refreshToken: string | null
+  expiresIn: number | null
+  obtainmentTimestamp: number
+  scope: string[]
+  authMethod?: TwitchAuthMethod
+  clientId?: string
+}
+
+export interface PersistedSecrets {
+  twitchClientSecret?: string
+  twitchToken?: PersistedTokenData
+  twitchBroadcaster?: TwitchBroadcasterInfo
+  pluginSecrets?: Record<string, Record<string, string>>
+}
+
+export interface WindowBoundsConfig {
+  width: number
+  height: number
+  x?: number
+  y?: number
+  isMaximized?: boolean
+}
+
+export interface AppConfig {
+  windowBounds: WindowBoundsConfig
+  alwaysOnTop: boolean
+  openAtLogin: boolean
+  manifestUrl: string
+  customApps: LeftAppItem[]
+  activeAppId: string | null
+  twitchClientId: string
+  watchChannel: string
+  dashboardMode: DashboardMode
+}
+
+const LEGACY_ICON_MAP: Record<string, string> = {
+  swords: 'BoltIcon',
+  world: 'GlobeAltIcon',
+  trophy: 'TrophyIcon',
+  sliders: 'AdjustmentsHorizontalIcon',
+  sparkles: 'SparklesIcon',
+  bolt: 'BoltIcon',
+  chart: 'ChartBarIcon',
+  terminal: 'CommandLineIcon',
+  gamepad: 'PuzzlePieceIcon',
+  music: 'MusicalNoteIcon',
+  browser: 'WindowIcon'
+}
+
+export function normalizeAppIcon(raw: unknown): AppIcon {
+  if (raw && typeof raw === 'object' && 'type' in raw) {
+    const obj = raw as Record<string, unknown>
+    if (obj.type === 'favicon') {
+      return { type: 'favicon', url: typeof obj.url === 'string' ? obj.url : undefined }
+    }
+    if (obj.type === 'heroicon' && typeof obj.name === 'string' && obj.name) {
+      return { type: 'heroicon', name: obj.name }
+    }
+    if (obj.type === 'image' && typeof obj.dataUrl === 'string' && obj.dataUrl) {
+      return { type: 'image', dataUrl: obj.dataUrl }
+    }
+  }
+  if (typeof raw === 'string' && LEGACY_ICON_MAP[raw]) {
+    return { type: 'heroicon', name: LEGACY_ICON_MAP[raw] }
+  }
+  return { type: 'favicon' }
+}
+
+const DEFAULT_CONFIG: AppConfig = {
+  windowBounds: {
+    width: 1680,
+    height: 980,
+    isMaximized: false
+  },
+  alwaysOnTop: false,
+  openAtLogin: false,
+  manifestUrl: '',
+  customApps: [],
+  activeAppId: null,
+  twitchClientId: process.env.TWITCH_CLIENT_ID ?? '',
+  watchChannel: '',
+  dashboardMode: 'live'
+}
+
+export class AppStore {
+  private configPath: string
+  private secretsPath: string
+  private config: AppConfig
+  private secrets: PersistedSecrets = {}
+  private encryptionAvailable = false
+  private secretsWriteQueue: Promise<void> = Promise.resolve()
+
+  constructor() {
+    const userData = app.getPath('userData')
+    this.configPath = join(userData, 'config.json')
+    this.secretsPath = join(userData, 'secrets.enc')
+    this.config = this.loadConfig()
+  }
+
+  async init(): Promise<void> {
+    this.encryptionAvailable = await safeStorage.isAsyncEncryptionAvailable()
+    this.secrets = await this.loadSecretsAsync()
+  }
+
+  async flush(): Promise<void> {
+    await this.secretsWriteQueue
+  }
+
+  private ensureDir(filePath: string): void {
+    const dir = dirname(filePath)
+    if (!existsSync(dir)) {
+      mkdirSync(dir, { recursive: true })
+    }
+  }
+
+  private loadConfig(): AppConfig {
+    try {
+      if (!existsSync(this.configPath)) {
+        return { ...DEFAULT_CONFIG }
+      }
+      const raw = JSON.parse(readFileSync(this.configPath, 'utf-8')) as Partial<AppConfig>
+      return {
+        ...DEFAULT_CONFIG,
+        ...raw,
+        windowBounds: {
+          ...DEFAULT_CONFIG.windowBounds,
+          ...(raw.windowBounds ?? {})
+        },
+        customApps: Array.isArray(raw.customApps)
+          ? raw.customApps.map((item) => ({
+              ...item,
+              icon: normalizeAppIcon((item as { icon?: unknown }).icon),
+              source: 'custom' as const
+            }))
+          : []
+      }
+    } catch {
+      return { ...DEFAULT_CONFIG }
+    }
+  }
+
+  private saveConfig(): void {
+    try {
+      this.ensureDir(this.configPath)
+      writeFileSync(this.configPath, JSON.stringify(this.config, null, 2), 'utf-8')
+    } catch (err) {
+      console.error('[store] Failed to save config:', err)
+    }
+  }
+
+  private async loadSecretsAsync(): Promise<PersistedSecrets> {
+    try {
+      if (!existsSync(this.secretsPath)) {
+        return process.env.TWITCH_CLIENT_SECRET
+          ? { twitchClientSecret: process.env.TWITCH_CLIENT_SECRET }
+          : {}
+      }
+      const rawBuf = readFileSync(this.secretsPath)
+      let jsonStr: string
+      let shouldReEncrypt = false
+      if (this.encryptionAvailable) {
+        const decrypted = await safeStorage.decryptStringAsync(rawBuf)
+        jsonStr = decrypted.result
+        shouldReEncrypt = decrypted.shouldReEncrypt
+      } else {
+        jsonStr = rawBuf.toString('utf-8')
+      }
+      const parsed = JSON.parse(jsonStr) as PersistedSecrets
+      if (!parsed.twitchClientSecret && process.env.TWITCH_CLIENT_SECRET) {
+        parsed.twitchClientSecret = process.env.TWITCH_CLIENT_SECRET
+      }
+      if (shouldReEncrypt) {
+        this.secrets = parsed
+        this.saveSecrets()
+      }
+      return parsed
+    } catch (err) {
+      console.error('[store] Failed to load secrets (resetting):', err)
+      return {}
+    }
+  }
+
+  private saveSecrets(): void {
+    const jsonStr = JSON.stringify(this.secrets)
+    this.secretsWriteQueue = this.secretsWriteQueue
+      .then(async () => {
+        this.ensureDir(this.secretsPath)
+        if (this.encryptionAvailable) {
+          const encrypted = await safeStorage.encryptStringAsync(jsonStr)
+          writeFileSync(this.secretsPath, encrypted)
+        } else {
+          writeFileSync(this.secretsPath, jsonStr, 'utf-8')
+        }
+      })
+      .catch((err) => {
+        console.error('[store] Failed to save secrets:', err)
+      })
+  }
+
+  getConfig(): AppConfig {
+    return this.config
+  }
+
+  updateConfig(patch: Partial<AppConfig>): AppConfig {
+    this.config = { ...this.config, ...patch }
+    this.saveConfig()
+    return this.config
+  }
+
+  getSecrets(): PersistedSecrets {
+    return this.secrets
+  }
+
+  updateSecrets(patch: Partial<PersistedSecrets>): PersistedSecrets {
+    this.secrets = { ...this.secrets, ...patch }
+    this.saveSecrets()
+    return this.secrets
+  }
+
+  clearTwitchTokens(): void {
+    delete this.secrets.twitchToken
+    delete this.secrets.twitchBroadcaster
+    this.saveSecrets()
+  }
+
+  getPluginSecrets(pluginId: string): Record<string, string> {
+    return { ...(this.secrets.pluginSecrets?.[pluginId] ?? {}) }
+  }
+
+  setPluginSecret(pluginId: string, key: string, value: string): void {
+    const all = { ...(this.secrets.pluginSecrets ?? {}) }
+    const bucket = { ...(all[pluginId] ?? {}) }
+    bucket[key] = value
+    all[pluginId] = bucket
+    this.secrets = { ...this.secrets, pluginSecrets: all }
+    this.saveSecrets()
+  }
+
+  deletePluginSecret(pluginId: string, key: string): void {
+    const all = { ...(this.secrets.pluginSecrets ?? {}) }
+    if (!all[pluginId]) return
+    const bucket = { ...all[pluginId] }
+    delete bucket[key]
+    all[pluginId] = bucket
+    this.secrets = { ...this.secrets, pluginSecrets: all }
+    this.saveSecrets()
+  }
+
+  clearPluginSecrets(pluginId: string): void {
+    if (!this.secrets.pluginSecrets?.[pluginId]) return
+    const all = { ...this.secrets.pluginSecrets }
+    delete all[pluginId]
+    this.secrets = { ...this.secrets, pluginSecrets: all }
+    this.saveSecrets()
+  }
+}

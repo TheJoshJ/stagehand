@@ -1,0 +1,126 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { IPC, type StagehandApi, type Unsubscribe } from '@shared/ipc'
+
+function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
+  const listener = (_event: Electron.IpcRendererEvent, payload: T) => cb(payload)
+  ipcRenderer.on(channel, listener)
+  return () => {
+    ipcRenderer.removeListener(channel, listener)
+  }
+}
+
+const api: StagehandApi = {
+  window: {
+    getState: () => ipcRenderer.invoke(IPC.WINDOW_GET_STATE),
+    minimize: () => ipcRenderer.invoke(IPC.WINDOW_MINIMIZE),
+    toggleMaximize: () => ipcRenderer.invoke(IPC.WINDOW_TOGGLE_MAXIMIZE),
+    close: () => ipcRenderer.invoke(IPC.WINDOW_CLOSE),
+    setAlwaysOnTop: (value) => ipcRenderer.invoke(IPC.WINDOW_SET_ALWAYS_ON_TOP, value),
+    setOpenAtLogin: (value) => ipcRenderer.invoke(IPC.WINDOW_SET_OPEN_AT_LOGIN, value),
+    openExternal: (url) => ipcRenderer.invoke(IPC.SHELL_OPEN_EXTERNAL, url),
+    onStateChange: (cb) => subscribe(IPC.WINDOW_STATE_CHANGED, cb)
+  },
+  apps: {
+    getState: () => ipcRenderer.invoke(IPC.APPS_GET_STATE),
+    select: (appId) => ipcRenderer.invoke(IPC.APPS_SELECT, appId),
+    reload: (appId) => ipcRenderer.invoke(IPC.APPS_RELOAD, appId),
+    unload: (appId) => ipcRenderer.invoke(IPC.APPS_UNLOAD, appId),
+    setBounds: (bounds) => ipcRenderer.invoke(IPC.APPS_SET_BOUNDS, bounds),
+    syncVisibleBounds: (boundsByAppId, occludedAppIds) =>
+      ipcRenderer.invoke(IPC.APPS_SYNC_VISIBLE_BOUNDS, boundsByAppId, occludedAppIds),
+    setOverlayActive: (active) => ipcRenderer.invoke(IPC.APPS_SET_OVERLAY_ACTIVE, active),
+    setViewerCardUrl: (url) => ipcRenderer.invoke(IPC.APPS_SET_VIEWER_CARD_URL, url),
+    popoutViewerCard: (url, title) => ipcRenderer.invoke(IPC.APPS_POPOUT_VIEWER_CARD, url, title),
+    openTwitchWebLogin: () => ipcRenderer.invoke(IPC.APPS_OPEN_TWITCH_WEB_LOGIN),
+    refreshManifest: () => ipcRenderer.invoke(IPC.APPS_REFRESH_MANIFEST),
+    setManifestUrl: (url) => ipcRenderer.invoke(IPC.APPS_SET_MANIFEST_URL, url),
+    addCustomApp: (input) => ipcRenderer.invoke(IPC.APPS_ADD_CUSTOM, input),
+    updateCustomApp: (input) => ipcRenderer.invoke(IPC.APPS_UPDATE_CUSTOM, input),
+    removeCustomApp: (appId) => ipcRenderer.invoke(IPC.APPS_REMOVE_CUSTOM, appId),
+    fetchFavicon: (url) => ipcRenderer.invoke(IPC.APPS_FETCH_FAVICON, url),
+    showContextMenu: (appId) => ipcRenderer.invoke(IPC.APPS_SHOW_CONTEXT_MENU, appId),
+    onStateChange: (cb) => subscribe(IPC.APPS_STATE_CHANGED, cb)
+  },
+  twitch: {
+    getAuthState: () => ipcRenderer.invoke(IPC.TWITCH_AUTH_GET_STATE),
+    saveClientConfig: (config) => ipcRenderer.invoke(IPC.TWITCH_AUTH_SAVE_CONFIG, config),
+    connect: (method) => ipcRenderer.invoke(IPC.TWITCH_AUTH_CONNECT, method),
+    cancelConnect: () => ipcRenderer.invoke(IPC.TWITCH_AUTH_CANCEL),
+    focusAuthWindow: () => ipcRenderer.invoke(IPC.TWITCH_AUTH_FOCUS_WINDOW),
+    disconnect: () => ipcRenderer.invoke(IPC.TWITCH_AUTH_DISCONNECT),
+    setMode: (mode) => ipcRenderer.invoke(IPC.TWITCH_AUTH_SET_MODE, mode),
+    setWatchChannel: (channel) => ipcRenderer.invoke(IPC.TWITCH_AUTH_SET_WATCH_CHANNEL, channel),
+    refreshToken: () => ipcRenderer.invoke(IPC.TWITCH_AUTH_REFRESH_TOKEN),
+    onAuthChange: (cb) => subscribe(IPC.TWITCH_AUTH_CHANGED, cb),
+
+    getStreamInfo: () => ipcRenderer.invoke(IPC.TWITCH_GET_STREAM_INFO),
+    updateStreamInfo: (input) => ipcRenderer.invoke(IPC.TWITCH_UPDATE_STREAM_INFO, input),
+    searchCategories: (query) => ipcRenderer.invoke(IPC.TWITCH_SEARCH_CATEGORIES, query),
+    getChatSettings: () => ipcRenderer.invoke(IPC.TWITCH_GET_CHAT_SETTINGS),
+    updateChatSettings: (patch) => ipcRenderer.invoke(IPC.TWITCH_UPDATE_CHAT_SETTINGS, patch),
+    createMarker: (description) => ipcRenderer.invoke(IPC.TWITCH_CREATE_MARKER, description),
+    sendAnnouncement: (message, color) =>
+      ipcRenderer.invoke(IPC.TWITCH_SEND_ANNOUNCEMENT, message, color),
+    runCommercial: (length) => ipcRenderer.invoke(IPC.TWITCH_RUN_COMMERCIAL, length),
+    shoutout: (targetLogin) => ipcRenderer.invoke(IPC.TWITCH_SHOUTOUT, targetLogin),
+    banUser: (input) => ipcRenderer.invoke(IPC.TWITCH_BAN_USER, input),
+    unbanUser: (userId) => ipcRenderer.invoke(IPC.TWITCH_UNBAN_USER, userId),
+    deleteMessage: (messageId) => ipcRenderer.invoke(IPC.TWITCH_DELETE_MESSAGE, messageId),
+    getUserCard: (userId, userName) =>
+      ipcRenderer.invoke(IPC.TWITCH_GET_USER_CARD, userId, userName),
+    onStreamInfoChange: (cb) => subscribe(IPC.TWITCH_STREAM_INFO_CHANGED, cb),
+    onChatSettingsChange: (cb) => subscribe(IPC.TWITCH_CHAT_SETTINGS_CHANGED, cb),
+
+    getEvents: () => ipcRenderer.invoke(IPC.TWITCH_GET_EVENTS),
+    acknowledgeEvent: (id) => ipcRenderer.invoke(IPC.TWITCH_ACK_EVENT, id),
+    clearEvents: () => ipcRenderer.invoke(IPC.TWITCH_CLEAR_EVENTS),
+    simulateDemoEvent: (type) => ipcRenderer.invoke(IPC.TWITCH_SIMULATE_EVENT, type),
+    onEvent: (cb) => subscribe(IPC.TWITCH_EVENT_RECEIVED, cb),
+
+    getChatHistory: () => ipcRenderer.invoke(IPC.TWITCH_GET_CHAT_HISTORY),
+    sendChatMessage: (message, replyParentMessageId) =>
+      ipcRenderer.invoke(IPC.TWITCH_SEND_CHAT, message, replyParentMessageId),
+    onChatMessage: (cb) => subscribe(IPC.TWITCH_CHAT_RECEIVED, cb),
+    onChatMessageDeleted: (cb) => subscribe(IPC.TWITCH_CHAT_DELETED, cb),
+    getEmotes: () => ipcRenderer.invoke(IPC.TWITCH_GET_EMOTES),
+    onEmotesChange: (cb) => subscribe(IPC.TWITCH_EMOTES_CHANGED, cb)
+  },
+  links: {
+    openSafeViewer: (url) => ipcRenderer.invoke(IPC.LINKS_OPEN_SAFE_VIEWER, url),
+    fetchPreview: (url) => ipcRenderer.invoke(IPC.LINKS_FETCH_PREVIEW, url)
+  },
+  tooltip: {
+    show: (payload) => ipcRenderer.send(IPC.TOOLTIP_SHOW, payload),
+    hide: () => ipcRenderer.send(IPC.TOOLTIP_HIDE)
+  },
+  updater: {
+    getState: () => ipcRenderer.invoke(IPC.UPDATER_GET_STATE),
+    checkForUpdates: () => ipcRenderer.invoke(IPC.UPDATER_CHECK),
+    downloadUpdate: () => ipcRenderer.invoke(IPC.UPDATER_DOWNLOAD),
+    quitAndInstall: () => ipcRenderer.invoke(IPC.UPDATER_INSTALL),
+    onStateChange: (cb) => subscribe(IPC.UPDATER_STATE_CHANGED, cb)
+  },
+  plugins: {
+    getState: () => ipcRenderer.invoke(IPC.PLUGINS_GET_STATE),
+    previewFromFeed: (input) => ipcRenderer.invoke(IPC.PLUGINS_PREVIEW_FEED_ENTRY, input),
+    previewFromGithub: (repo) => ipcRenderer.invoke(IPC.PLUGINS_PREVIEW_GITHUB, repo),
+    previewFromLocalFolder: () => ipcRenderer.invoke(IPC.PLUGINS_PREVIEW_LOCAL),
+    confirmInstall: (previewId) => ipcRenderer.invoke(IPC.PLUGINS_CONFIRM_INSTALL, previewId),
+    cancelPreview: (previewId) => ipcRenderer.invoke(IPC.PLUGINS_CANCEL_PREVIEW, previewId),
+    uninstall: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_UNINSTALL, pluginId),
+    setEnabled: (pluginId, enabled) =>
+      ipcRenderer.invoke(IPC.PLUGINS_SET_ENABLED, pluginId, enabled),
+    reload: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_RELOAD, pluginId),
+    saveSettings: (input) => ipcRenderer.invoke(IPC.PLUGINS_SAVE_SETTINGS, input),
+    clearLogs: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_CLEAR_LOGS, pluginId),
+    addFeed: (url) => ipcRenderer.invoke(IPC.PLUGINS_ADD_FEED, url),
+    removeFeed: (url) => ipcRenderer.invoke(IPC.PLUGINS_REMOVE_FEED, url),
+    refreshFeeds: () => ipcRenderer.invoke(IPC.PLUGINS_REFRESH_FEEDS),
+    checkUpdates: () => ipcRenderer.invoke(IPC.PLUGINS_CHECK_UPDATES),
+    approveUpdate: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_APPROVE_UPDATE, pluginId),
+    setAutoUpdate: (enabled) => ipcRenderer.invoke(IPC.PLUGINS_SET_AUTO_UPDATE, enabled),
+    onStateChange: (cb) => subscribe(IPC.PLUGINS_STATE_CHANGED, cb)
+  }
+}
+
+contextBridge.exposeInMainWorld('stagehand', api)

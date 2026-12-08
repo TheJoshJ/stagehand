@@ -1,0 +1,115 @@
+# Stagehand — Sandboxed Plugin API & Publishing Guide
+
+Plugins run inside an isolated Chromium sandbox (`sandbox: true`, `nodeIntegration: false`, strict CSP + session network filter). They have **no filesystem, shell, or raw network access**—every capability is explicitly declared in `plugin.json`, approved by the user, and enforced in the Electron main process.
+
+TypeScript definitions for the full runtime SDK are available at [`docs/stagehand-plugin.d.ts`](stagehand-plugin.d.ts) and in [`TheJoshJ/stagehand-plugins`](https://github.com/TheJoshJ/stagehand-plugins) alongside a copy-paste starter template (`templates/starter-plugin/`).
+
+---
+
+## 1. Plugin Package Structure
+
+A plugin is a folder (for local dev) or `.zip` archive (for GitHub Releases / feeds) containing:
+
+```text
+my-plugin/
+├── plugin.json   # Required manifest, permissions, and settings schema
+├── plugin.js     # Optional background worker (always-on while enabled)
+├── panel.html    # Optional dockable UI panel
+└── banner.png    # Optional 16:9 (640×360) marketplace cover image
+```
+
+### `plugin.json` Schema
+
+```json
+{
+  "id": "obs-controls",
+  "name": "OBS Studio",
+  "version": "1.0.0",
+  "description": "Control OBS Studio via WebSocket v5 and Twitch Channel Points.",
+  "author": "TheJoshJ",
+  "homepage": "https://github.com/TheJoshJ/stagehand-plugins/tree/main/plugins/obs-controls",
+  "bannerUrl": "https://raw.githubusercontent.com/TheJoshJ/stagehand-plugins/main/plugins/obs-controls/banner.png",
+  "tags": ["OBS", "Controls", "Streaming"],
+  "changelog": "v1.0.0\n- Initial release",
+  "icon": { "type": "heroicon", "name": "VideoCameraIcon" },
+  "entry": "plugin.js",
+  "ui": "panel.html",
+  "permissions": [
+    "network:ws://127.0.0.1:4455/*",
+    "twitch:events:read",
+    "secrets"
+  ],
+  "settings": [
+    { "key": "wsUrl", "label": "OBS WebSocket URL", "type": "text", "default": "ws://127.0.0.1:4455" },
+    { "key": "password", "label": "OBS WebSocket Password", "type": "secret" }
+  ]
+}
+```
+
+### Available Permissions
+
+| Permission | Access Granted |
+|---|---|
+| `twitch:events:read` | Subscribe to live Twitch events (subs, resubs, gifts, redemptions, bits, follows, raids) and list Channel Point rewards |
+| `twitch:chat:read` | Subscribe to live Twitch chat messages |
+| `twitch:chat:send` | Send chat messages and announcements as the broadcaster |
+| `twitch:stream:read` | Read stream title, category, live state, viewer count |
+| `twitch:stream:write` | Update stream title, category, tags, and create stream markers |
+| `twitch:mod` | Delete messages, timeout, ban, and unban viewers |
+| `secrets` | Read the plugin's own OS-encrypted secrets |
+| `network:<url-pattern>` | Outbound HTTP(S) via `stagehandPlugin.http.fetch` (`network:https://...`) or WebSocket via `stagehandPlugin.ws` (`network:ws://...` / `network:wss://...`) to that exact host/prefix |
+
+---
+
+## 2. Runtime SDK (`window.stagehandPlugin`)
+
+Available in both `plugin.js` (background worker) and `panel.html` (dockable panel UI):
+
+- **`http.fetch(url, { method, headers, body, timeoutMs })`**
+  - Enforces granted `network:` allowlist in the main process.
+  - Supports `{{secret:keyName}}` placeholders inside `headers` so secrets are injected only on approved origins without exposing raw secret strings in JS.
+- **`ws`**: `connect(url)` → `{ socketId }`, `send(socketId, data)`, `close(socketId)`, `onEvent(cb)` — permission-gated outbound WebSockets (`network:ws://...` / `network:wss://...`) brokered in the main process without relaxing CSP.
+- **`twitch`**: `onEvent(cb)`, `onChat(cb)`, `getRewards()`, `getStreamInfo()`, `sendChat(msg, replyId?)`, `sendAnnouncement(msg, color?)`, `createMarker(desc?)`, `updateStreamInfo(patch)`, `banUser({ userId, durationSeconds?, reason? })`, `unbanUser(userId)`, `deleteMessage(messageId)`.
+- **`settings`**: `getAll()`, `get(key)`, `onChange(cb)`.
+- **`secrets`**: `has(key)`, `get(key)`.
+- **`storage`**: `getAll()`, `get(key)`, `set(key, value)`, `delete(key)` (persisted per plugin).
+- **`ipc`**: `handle(channel, fn)` & `emit(channel, payload)` (in `plugin.js`), and `invoke(channel, payload)` & `on(channel, cb)` (in `panel.html` → bidirectional RPC/push with your own `plugin.js` worker).
+- **`log`**: `info(...)`, `warn(...)`, `error(...)` (visible in the Plugins Marketplace and in-pane Plugin Settings).
+
+---
+
+## 3. Publishing from Any GitHub Repo or Monorepo
+
+### Option A — Collection Feed (`plugins.json`)
+Host a `plugins.json` file at the root of a public GitHub repo (see [`TheJoshJ/stagehand-plugins`](https://github.com/TheJoshJ/stagehand-plugins) for a turnkey GitHub Actions workflow that zips plugins, publishes releases, and writes `plugins.json` automatically):
+
+```json
+{
+  "name": "My Plugins",
+  "plugins": [
+    {
+      "id": "my-plugin",
+      "name": "My Plugin",
+      "version": "1.0.0",
+      "description": "What this plugin does",
+      "author": "YourName",
+      "bannerUrl": "https://raw.githubusercontent.com/you/my-plugins/main/plugins/my-plugin/banner.png",
+      "tags": ["Twitch", "Automation"],
+      "changelog": "v1.0.0\n- Initial release",
+      "permissions": ["twitch:events:read"],
+      "downloadUrl": "https://github.com/you/my-plugins/releases/download/plugins-latest/my-plugin-v1.0.0.zip",
+      "sha256": "<sha256-hex>"
+    }
+  ]
+}
+```
+
+Users add `owner/repo` (or any `plugins.json` URL) under **Plugins → Sources**. Stagehand checks for updates every 15 minutes (or on demand):
+- **Same or fewer permissions** → downloads, verifies SHA-256, and **hot-reloads the plugin in place** with zero app restart.
+- **New permissions added** → pauses the update until the user reviews and approves the new permissions.
+
+### Option B — Single-Plugin GitHub Repo
+Publish a GitHub Release with a `.zip` asset containing `plugin.json` + files. Users install directly with `owner/repo` under **Plugins → + Add → Install from GitHub…** (or **Sources**).
+
+### Option C — Local Folder (Development)
+Click **Plugins → + Add → Load local folder…** and pick your local plugin folder (such as `examples/govee-lights`). Edit files and click **Reload** in plugin settings to hot-reload live.

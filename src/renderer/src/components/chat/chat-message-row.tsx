@@ -1,0 +1,411 @@
+import * as React from 'react'
+import {
+  IconArrowBackUp,
+  IconCornerDownRight,
+  IconCrownFilled,
+  IconDiamondFilled,
+  IconGripVertical,
+  IconSword
+} from '@tabler/icons-react'
+
+import { cn } from '@/lib/utils'
+import { formatClock, readableNameColor } from '@/lib/format'
+import { hexToRgba, type ChatHighlightRule } from '@/lib/chat-highlights'
+import { ChatMessageContent, type ChatLinkHoverHandlers } from '@/components/chat/chat-message-content'
+import type { ChatMessage, EmoteInfo } from '@shared/types'
+
+export interface ChatModActions {
+  onReply: (msg: ChatMessage) => void
+  onDelete: (msg: ChatMessage) => Promise<boolean>
+  onTimeout: (msg: ChatMessage, seconds: number) => Promise<boolean>
+  onBan: (msg: ChatMessage) => Promise<boolean>
+  onOpenUser: (msg: ChatMessage) => void
+}
+
+/* ------------------------------------------------------------------ */
+/* Role glyphs                                                         */
+/* ------------------------------------------------------------------ */
+
+type RoleFlags = Pick<ChatMessage, 'isBroadcaster' | 'isMod' | 'isVip'>
+
+/** Quiet inline role markers: broadcaster, mod, VIP only. Subscribers get nothing. */
+export function RoleGlyphs({ user, className }: { user: RoleFlags; className?: string }) {
+  if (!user.isBroadcaster && !user.isMod && !user.isVip) return null
+  return (
+    <span className={cn('mr-1 inline-flex items-center gap-0.5 align-[-0.12em]', className)}>
+      {user.isBroadcaster && (
+        <IconCrownFilled aria-label="Broadcaster" className="size-[0.96em] text-[#d24a4a]">
+          <title>Broadcaster</title>
+        </IconCrownFilled>
+      )}
+      {user.isMod && !user.isBroadcaster && (
+        <IconSword aria-label="Moderator" className="size-[0.96em] text-[#3fbf6a]" stroke={2.25}>
+          <title>Moderator</title>
+        </IconSword>
+      )}
+      {user.isVip && (
+        <IconDiamondFilled aria-label="VIP" className="size-[0.96em] text-[#e0609f]">
+          <title>VIP</title>
+        </IconDiamondFilled>
+      )}
+    </span>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Drag-to-moderate                                                    */
+/* ------------------------------------------------------------------ */
+
+type ModStep =
+  | { kind: 'delete'; label: string; color: string }
+  | { kind: 'timeout'; label: string; color: string; seconds: number }
+  | { kind: 'ban'; label: string; color: string }
+
+export const MOD_STEPS: readonly ModStep[] = [
+  { kind: 'delete', label: 'Delete', color: '#a0626a' },
+  { kind: 'timeout', label: '1m', color: '#f5b83d', seconds: 60 },
+  { kind: 'timeout', label: '10m', color: '#f08a24', seconds: 600 },
+  { kind: 'timeout', label: '1h', color: '#e0561b', seconds: 3600 },
+  { kind: 'ban', label: 'Ban', color: '#c83232' }
+]
+
+const CANCEL_DX = -16
+const CANCEL_DY = 48
+const RAIL_RIGHT_PAD = 6
+
+interface DragGeometry {
+  pointerId: number
+  startX: number
+  startY: number
+  rowLeft: number
+  railLeft: number
+  railWidth: number
+}
+
+interface DragView {
+  /** Pointer x relative to the row. */
+  x: number
+  zone: number
+  cancelled: boolean
+}
+
+function computeView(g: DragGeometry, clientX: number, clientY: number): DragView {
+  const dx = clientX - g.startX
+  const dy = clientY - g.startY
+  const x = clientX - g.rowLeft
+  const seg = g.railWidth / MOD_STEPS.length
+  const zone = Math.min(MOD_STEPS.length - 1, Math.max(0, Math.floor((x - g.railLeft) / seg)))
+  return { x, zone, cancelled: dx < CANCEL_DX || Math.abs(dy) > CANCEL_DY }
+}
+
+function dragHint(view: DragView, msg: ChatMessage): string {
+  if (view.cancelled) return 'Cancelled'
+  const step = MOD_STEPS[view.zone]
+  if (step.kind === 'delete') return msg.deleted ? 'Already deleted — release does nothing' : 'Release: Delete message'
+  if (step.kind === 'timeout') return `Release: Timeout ${step.label}`
+  return `Release: BAN ${msg.userDisplayName || msg.userName}`
+}
+
+function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragView; msg: ChatMessage }) {
+  const active = view.cancelled ? -1 : view.zone
+  const activeStep = active >= 0 ? MOD_STEPS[active] : null
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute top-1/2 z-30 flex -translate-y-1/2 flex-col justify-center gap-[3px] rounded-md border border-[#3a3a38] bg-[#0d0d0c]/97 px-1 py-1 shadow-[0_6px_24px_rgba(0,0,0,0.55)]"
+      style={{ left: geometry.railLeft, width: geometry.railWidth, height: 'max(100%, 44px)' }}
+    >
+      <div className="relative flex h-[20px] gap-[3px]">
+        {MOD_STEPS.map((step, i) => {
+          const isActive = i === active
+          const passed = active > i
+          return (
+            <div
+              key={step.label}
+              className={cn(
+                'flex min-w-0 flex-1 items-center justify-center rounded-[3px] text-[10.5px] font-bold tracking-[0.06em] uppercase transition-[background-color,color,box-shadow] duration-75',
+                !isActive && !passed && 'bg-[#1a1a19] text-[#6f6e68]'
+              )}
+              style={
+                isActive
+                  ? {
+                      background: step.color,
+                      color: i === 1 || i === 2 ? '#1a1206' : '#fff',
+                      boxShadow: `0 0 0 1px ${step.color}, 0 0 14px ${step.color}88`
+                    }
+                  : passed
+                    ? { background: `${step.color}2e`, color: `${step.color}` }
+                    : undefined
+              }
+            >
+              <span className="truncate px-0.5">{step.label}</span>
+            </div>
+          )
+        })}
+        {/* Live pointer marker */}
+        <div
+          className={cn('absolute -top-0.5 -bottom-0.5 w-[2px] rounded-full', view.cancelled ? 'bg-[#6f6e68]' : 'bg-white')}
+          style={{ left: Math.min(geometry.railWidth - 10, Math.max(0, view.x - geometry.railLeft - 5)) }}
+        />
+      </div>
+      <div
+        className={cn(
+          'truncate px-0.5 text-[10.5px] leading-[13px] font-semibold tracking-wide',
+          view.cancelled && 'text-muted-foreground'
+        )}
+        style={activeStep ? { color: activeStep.kind === 'delete' ? '#d9a3a9' : activeStep.color } : undefined}
+      >
+        {dragHint(view, msg)}
+        {!view.cancelled && <span className="ml-1.5 font-normal text-muted-foreground/60">· Esc to cancel</span>}
+      </div>
+    </div>
+  )
+}
+
+function useDragToModerate(
+  rowRef: React.RefObject<HTMLDivElement | null>,
+  msg: ChatMessage,
+  actions: ChatModActions
+) {
+  const geoRef = React.useRef<DragGeometry | null>(null)
+  const [geometry, setGeometry] = React.useState<DragGeometry | null>(null)
+  const [view, setView] = React.useState<DragView | null>(null)
+
+  const end = React.useCallback((target?: Element | null) => {
+    const g = geoRef.current
+    geoRef.current = null
+    setGeometry(null)
+    setView(null)
+    if (g && target && target.hasPointerCapture?.(g.pointerId)) {
+      try {
+        target.releasePointerCapture(g.pointerId)
+      } catch {
+        // already released
+      }
+    }
+  }, [])
+
+  const handleRef = React.useRef<HTMLButtonElement>(null)
+
+  // Escape cancels an in-flight drag; releasing afterwards does nothing.
+  React.useEffect(() => {
+    if (!geometry) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      end(handleRef.current)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [geometry, end])
+
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || !rowRef.current) return
+    e.preventDefault()
+    e.stopPropagation()
+    const row = rowRef.current.getBoundingClientRect()
+    const handle = e.currentTarget.getBoundingClientRect()
+    const railLeft = Math.max(0, handle.left - row.left)
+    const g: DragGeometry = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      rowLeft: row.left,
+      railLeft,
+      railWidth: Math.max(160, row.width - railLeft - RAIL_RIGHT_PAD)
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    geoRef.current = g
+    setGeometry(g)
+    setView(computeView(g, e.clientX, e.clientY))
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const g = geoRef.current
+    if (!g || e.pointerId !== g.pointerId) return
+    const next = computeView(g, e.clientX, e.clientY)
+    setView((prev) =>
+      prev && prev.zone === next.zone && prev.cancelled === next.cancelled && Math.abs(prev.x - next.x) < 1 ? prev : next
+    )
+  }
+
+  const onPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const g = geoRef.current
+    if (!g || e.pointerId !== g.pointerId) return
+    const final = computeView(g, e.clientX, e.clientY)
+    end(e.currentTarget)
+    if (final.cancelled) return
+    const step = MOD_STEPS[final.zone]
+    if (step.kind === 'delete') {
+      if (!msg.deleted) void actions.onDelete(msg)
+    } else if (step.kind === 'timeout') {
+      void actions.onTimeout(msg, step.seconds)
+    } else {
+      void actions.onBan(msg)
+    }
+  }
+
+  const onPointerCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const g = geoRef.current
+    if (!g || e.pointerId !== g.pointerId) return
+    end(e.currentTarget)
+  }
+
+  return {
+    handleRef,
+    dragging: geometry !== null,
+    geometry,
+    view,
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Row                                                                 */
+/* ------------------------------------------------------------------ */
+
+export const ChatMessageRow = React.memo(function ChatMessageRow({
+  msg,
+  actions,
+  isReplyTarget,
+  readOnly = false,
+  showTimestamp = false,
+  highlight = null,
+  emoteMap,
+  safeLinkViewer = false,
+  linkHover
+}: {
+  msg: ChatMessage
+  actions: ChatModActions
+  isReplyTarget: boolean
+  /** Watching chat without OAuth: hide reply/mod tools entirely. */
+  readOnly?: boolean
+  showTimestamp?: boolean
+  /** Matching highlight rule (tinted background + left edge). */
+  highlight?: ChatHighlightRule | null
+  /** 7TV emotes by exact name (pass the stable catalog record). */
+  emoteMap?: Record<string, EmoteInfo>
+  /** Left-click opens links in the Safe Link Viewer. */
+  safeLinkViewer?: boolean
+  /** Stable hover-preview callbacks for links. */
+  linkHover?: ChatLinkHoverHandlers
+}) {
+  const rowRef = React.useRef<HTMLDivElement>(null)
+  const nameColor = readableNameColor(msg.color)
+  const canModerate = !readOnly && !msg.isBroadcaster
+  const drag = useDragToModerate(rowRef, msg, actions)
+  const displayName = msg.userDisplayName || msg.userName
+  const tint = highlight && !msg.deleted && !isReplyTarget && !drag.dragging ? highlight : null
+
+  return (
+    <div
+      ref={rowRef}
+      className={cn(
+        'group relative py-[0.24em] pr-3 leading-[1.45] transition-colors',
+        readOnly ? 'pl-3' : 'pl-[22px]',
+        tint
+          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly ? 'pl-[10px]' : 'pl-[20px]')
+          : 'hover:bg-[#161615]',
+        isReplyTarget && 'bg-sky-400/[0.08]',
+        drag.dragging && 'z-20 bg-[#161615] select-none'
+      )}
+      style={tint ? { background: hexToRgba(tint.color, tint.opacity), borderLeftColor: tint.color } : undefined}
+    >
+      {msg.replyTo && (
+        <div className="flex min-w-0 items-center gap-1 pb-px text-[0.84em] text-muted-foreground/70">
+          <IconCornerDownRight className="size-[1.15em] shrink-0" />
+          <span className="shrink-0">Replying to</span>
+          <span className="shrink-0 font-semibold text-muted-foreground">@{msg.replyTo.parentUserDisplayName}</span>
+          <span className="truncate">: {msg.replyTo.parentMessageBody}</span>
+        </div>
+      )}
+      <div className={cn('break-words', msg.deleted && 'opacity-45')}>
+        {showTimestamp && (
+          <span className="mr-1.5 align-[0.1em] text-[0.8em] text-muted-foreground/55 tabular-nums">
+            {formatClock(msg.timestamp)}
+          </span>
+        )}
+        <RoleGlyphs user={msg} />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            actions.onOpenUser(msg)
+          }}
+          title={`View ${displayName}`}
+          className="cursor-pointer rounded-[2px] font-semibold decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
+          style={{ color: nameColor }}
+        >
+          {displayName}
+        </button>
+        <span className="text-muted-foreground/70">: </span>
+        {msg.deleted ? (
+          <span className={cn('text-muted-foreground line-through decoration-muted-foreground/60', !drag.dragging && 'select-text')}>
+            <ChatMessageContent
+              text={msg.text}
+              twitchEmotes={msg.twitchEmotes}
+              emoteMap={emoteMap}
+              safeLinkViewer={safeLinkViewer}
+              hover={linkHover}
+            />
+            <span className="ml-1.5 text-[0.8em] tracking-wide no-underline">(deleted)</span>
+          </span>
+        ) : (
+          <span className={cn('text-foreground/95', !drag.dragging && 'select-text')}>
+            <ChatMessageContent
+              text={msg.text}
+              twitchEmotes={msg.twitchEmotes}
+              emoteMap={emoteMap}
+              safeLinkViewer={safeLinkViewer}
+              hover={linkHover}
+            />
+          </span>
+        )}
+      </div>
+
+      {/* Drag-to-moderate handle (left gutter): click = delete, drag right = timeout → ban */}
+      {canModerate && (
+        <button
+          ref={drag.handleRef}
+          type="button"
+          aria-label={`Moderate ${displayName}: click to delete, drag right to timeout or ban`}
+          title="Click: delete · Drag right: 1m → 10m → 1h → Ban · Esc cancels"
+          {...drag.handlers}
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !msg.deleted) {
+              e.preventDefault()
+              void actions.onDelete(msg)
+            }
+          }}
+          className={cn(
+            'absolute top-1/2 left-[3px] z-10 h-[1.45em] min-h-4 w-4 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-[4px] border border-[#3a3a38] bg-[#1f1f1d] text-muted-foreground shadow-sm outline-none hover:border-[#c83232]/60 hover:bg-[#2a1716] hover:text-[#ff8a80] focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing',
+            drag.dragging ? 'flex border-[#c83232]/70 bg-[#2a1716] text-[#ff8a80]' : 'hidden group-hover:flex'
+          )}
+        >
+          <IconGripVertical className="size-3" />
+        </button>
+      )}
+
+      {/* Compact reply button */}
+      {!readOnly && !drag.dragging && (
+        <div className="absolute -top-2 right-2 z-10 hidden items-center rounded-md border border-[#3a3a38] bg-[#1f1f1d] p-0.5 shadow-lg group-focus-within:flex group-hover:flex">
+          <button
+            type="button"
+            aria-label="Reply"
+            title="Reply"
+            onClick={(e) => {
+              e.stopPropagation()
+              actions.onReply(msg)
+            }}
+            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-[#2c2c2a] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <IconArrowBackUp className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      {drag.geometry && drag.view && <ModRail geometry={drag.geometry} view={drag.view} msg={msg} />}
+    </div>
+  )
+})

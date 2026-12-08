@@ -1,0 +1,286 @@
+export type AppIcon =
+  | { type: 'favicon'; url?: string }
+  | { type: 'heroicon'; name: string }
+  | { type: 'image'; dataUrl: string }
+
+export type PluginKind = 'webview' | 'plugin' | 'builtin'
+
+export interface LeftAppItem {
+  id: string
+  name: string
+  description?: string
+  kind?: PluginKind
+  /** When kind === 'plugin', the installed plugin's ID */
+  pluginId?: string
+  icon: AppIcon
+  url: string
+  keepAlive?: boolean
+  preferredWidth?: number
+  source: 'manifest' | 'custom' | 'plugin'
+}
+
+export interface AppsManifest {
+  version: string
+  apps: Array<Omit<LeftAppItem, 'source'>>
+}
+
+export interface RectBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
+
+export interface TooltipPayload {
+  title: string
+  description?: string
+  hint?: string
+  anchor: RectBounds
+  side?: TooltipSide
+}
+
+export interface AppsState {
+  apps: LeftAppItem[]
+  activeAppId: string | null
+  manifestUrl: string
+  manifestVersion: string
+  lastManifestSync: number | null
+  loadedAppIds: string[]
+  loadingAppId: string | null
+  appErrors: Record<string, string>
+  /** True when the embedded `persist:stagehand-apps` session has a Twitch login cookie. */
+  viewerCardSignedIn?: boolean
+}
+
+export interface TwitchBroadcasterInfo {
+  id: string
+  login: string
+  displayName: string
+  profileImageUrl?: string
+}
+
+export type TwitchAuthStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
+export type TwitchAuthMethod = 'stagehand' | 'custom'
+export type DashboardMode = 'live' | 'demo'
+export type ChatConnectionStatus =
+  | 'disconnected'
+  | 'connecting'
+  | 'live-readonly'
+  | 'live-authenticated'
+  | 'demo'
+
+export interface TwitchDeviceAuthState {
+  userCode: string
+  verificationUri: string
+  expiresAt: number
+}
+
+export interface TwitchAuthState {
+  status: TwitchAuthStatus
+  mode: DashboardMode
+  watchChannel: string
+  chatConnection: ChatConnectionStatus
+  authMethod: TwitchAuthMethod | null
+  deviceAuth: TwitchDeviceAuthState | null
+  hasClientConfig: boolean
+  clientId: string
+  hasClientSecret: boolean
+  redirectUri: string
+  broadcaster: TwitchBroadcasterInfo | null
+  tokenExpiresAt: number | null
+  hasRefreshToken: boolean
+  lastRefreshedAt: number | null
+  scopes: string[]
+  error?: string
+}
+
+export interface TwitchClientConfigInput {
+  clientId: string
+  clientSecret?: string
+}
+
+export interface StreamInfo {
+  isLive: boolean
+  title: string
+  categoryId: string
+  categoryName: string
+  categoryBoxArtUrl?: string
+  tags: string[]
+  viewerCount: number
+  startedAt: string | null
+  followerCount: number
+  subscriberCount: number
+}
+
+export interface UpdateStreamInfoInput {
+  title?: string
+  categoryId?: string
+  categoryName?: string
+  tags?: string[]
+}
+
+export interface TwitchCategory {
+  id: string
+  name: string
+  boxArtUrl?: string
+}
+
+export interface ChatSettings {
+  slowMode: boolean
+  slowModeWaitTime: number
+  followerMode: boolean
+  followerModeDuration: number
+  subscriberMode: boolean
+  emoteMode: boolean
+  uniqueChatMode: boolean
+}
+
+export type StreamEventType =
+  | 'sub'
+  | 'resub'
+  | 'gift_sub'
+  | 'redemption'
+  | 'cheer'
+  | 'follow'
+  | 'raid'
+
+export interface StreamEvent {
+  id: string
+  type: StreamEventType
+  timestamp: number
+  userId: string
+  userName: string
+  userDisplayName: string
+  headline: string
+  message?: string
+  acknowledged?: boolean
+  meta?: {
+    tier?: '1000' | '2000' | '3000' | 'Prime'
+    months?: number
+    streakMonths?: number
+    giftCount?: number
+    bits?: number
+    rewardTitle?: string
+    rewardCost?: number
+    viewers?: number
+    isAnonymous?: boolean
+  }
+}
+
+export interface ChatBadge {
+  id: string
+  label: string
+  color?: string
+}
+
+export interface ChatEmoteOccurrence {
+  id: string
+  start: number
+  end: number
+  url: string
+}
+
+export interface EmoteInfo {
+  id: string
+  name: string
+  url: string
+  zeroWidth?: boolean
+  provider: '7tv' | 'twitch'
+}
+
+export interface EmoteCatalog {
+  channelId: string | null
+  emotes: Record<string, EmoteInfo>
+}
+
+export interface LinkPreviewData {
+  ok: boolean
+  kind?: 'image' | 'card'
+  url: string
+  finalUrl?: string
+  domain?: string
+  redirected?: boolean
+  title?: string
+  description?: string
+  siteName?: string
+  imageUrl?: string
+  error?: string
+}
+
+export interface ChatMessage {
+  id: string
+  timestamp: number
+  userId: string
+  userName: string
+  userDisplayName: string
+  color: string
+  badges: ChatBadge[]
+  text: string
+  twitchEmotes?: ChatEmoteOccurrence[]
+  isBroadcaster: boolean
+  isMod: boolean
+  isVip: boolean
+  isSubscriber: boolean
+  isFirstMessage?: boolean
+  isReturningChatter?: boolean
+  userMessageCount?: number
+  replyTo?: {
+    parentMessageId: string
+    parentUserDisplayName: string
+    parentMessageBody: string
+  }
+  deleted?: boolean
+}
+
+export interface UserCardData {
+  userId: string
+  userName: string
+  userDisplayName: string
+  color: string
+  profileImageUrl?: string
+  createdAt?: string
+  followedAt?: string | null
+  totalMessagesSeen?: number
+  firstSeenAt?: number
+  badges: ChatBadge[]
+  isBroadcaster: boolean
+  isMod: boolean
+  isVip: boolean
+  isSubscriber: boolean
+  messages: ChatMessage[]
+  events: StreamEvent[]
+}
+
+export type AnnouncementColor = 'primary' | 'blue' | 'green' | 'orange' | 'purple'
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'not-available'
+  | 'error'
+
+export interface UpdateState {
+  status: UpdateStatus
+  currentVersion: string
+  availableVersion?: string
+  progress?: number
+  deferredWhileLive: boolean
+  error?: string
+}
+
+export interface WindowState {
+  isMaximized: boolean
+  alwaysOnTop: boolean
+  openAtLogin: boolean
+}
+
+export interface ActionResult<T = void> {
+  ok: boolean
+  data?: T
+  error?: string
+}

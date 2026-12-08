@@ -1,0 +1,278 @@
+import type {
+  ActionResult,
+  AnnouncementColor,
+  AppIcon,
+  AppsState,
+  ChatMessage,
+  ChatSettings,
+  DashboardMode,
+  EmoteCatalog,
+  LinkPreviewData,
+  RectBounds,
+  StreamEvent,
+  StreamEventType,
+  StreamInfo,
+  TooltipPayload,
+  TwitchAuthMethod,
+  TwitchAuthState,
+  TwitchCategory,
+  TwitchClientConfigInput,
+  UpdateState,
+  UpdateStreamInfoInput,
+  UserCardData,
+  WindowState
+} from './types'
+import type {
+  PluginInstallPreview,
+  PluginsState
+} from './plugin-types'
+
+export const IPC = {
+  // Window
+  WINDOW_GET_STATE: 'window:get-state',
+  WINDOW_MINIMIZE: 'window:minimize',
+  WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
+  WINDOW_CLOSE: 'window:close',
+  WINDOW_SET_ALWAYS_ON_TOP: 'window:set-always-on-top',
+  WINDOW_SET_OPEN_AT_LOGIN: 'window:set-open-at-login',
+  WINDOW_STATE_CHANGED: 'window:state-changed',
+  SHELL_OPEN_EXTERNAL: 'shell:open-external',
+
+  // Left-rail apps (WebContentsView manager)
+  APPS_GET_STATE: 'apps:get-state',
+  APPS_SELECT: 'apps:select',
+  APPS_RELOAD: 'apps:reload',
+  APPS_UNLOAD: 'apps:unload',
+  APPS_SET_BOUNDS: 'apps:set-bounds',
+  APPS_SYNC_VISIBLE_BOUNDS: 'apps:sync-visible-bounds',
+  APPS_SET_OVERLAY_ACTIVE: 'apps:set-overlay-active',
+  APPS_SET_VIEWER_CARD_URL: 'apps:set-viewer-card-url',
+  APPS_POPOUT_VIEWER_CARD: 'apps:popout-viewer-card',
+  APPS_OPEN_TWITCH_WEB_LOGIN: 'apps:open-twitch-web-login',
+  APPS_REFRESH_MANIFEST: 'apps:refresh-manifest',
+  APPS_SET_MANIFEST_URL: 'apps:set-manifest-url',
+  APPS_ADD_CUSTOM: 'apps:add-custom',
+  APPS_UPDATE_CUSTOM: 'apps:update-custom',
+  APPS_REMOVE_CUSTOM: 'apps:remove-custom',
+  APPS_FETCH_FAVICON: 'apps:fetch-favicon',
+  APPS_SHOW_CONTEXT_MENU: 'apps:show-context-menu',
+  APPS_STATE_CHANGED: 'apps:state-changed',
+
+  // Twitch Auth
+  TWITCH_AUTH_GET_STATE: 'twitch:auth-get-state',
+  TWITCH_AUTH_SAVE_CONFIG: 'twitch:auth-save-config',
+  TWITCH_AUTH_CONNECT: 'twitch:auth-connect',
+  TWITCH_AUTH_CANCEL: 'twitch:auth-cancel',
+  TWITCH_AUTH_FOCUS_WINDOW: 'twitch:auth-focus-window',
+  TWITCH_AUTH_DISCONNECT: 'twitch:auth-disconnect',
+  TWITCH_AUTH_SET_MODE: 'twitch:auth-set-mode',
+  TWITCH_AUTH_SET_WATCH_CHANNEL: 'twitch:auth-set-watch-channel',
+  TWITCH_AUTH_REFRESH_TOKEN: 'twitch:auth-refresh-token',
+  TWITCH_AUTH_CHANGED: 'twitch:auth-changed',
+
+  // Twitch Stream Info & Mod
+  TWITCH_GET_STREAM_INFO: 'twitch:get-stream-info',
+  TWITCH_UPDATE_STREAM_INFO: 'twitch:update-stream-info',
+  TWITCH_SEARCH_CATEGORIES: 'twitch:search-categories',
+  TWITCH_GET_CHAT_SETTINGS: 'twitch:get-chat-settings',
+  TWITCH_UPDATE_CHAT_SETTINGS: 'twitch:update-chat-settings',
+  TWITCH_CREATE_MARKER: 'twitch:create-marker',
+  TWITCH_SEND_ANNOUNCEMENT: 'twitch:send-announcement',
+  TWITCH_RUN_COMMERCIAL: 'twitch:run-commercial',
+  TWITCH_SHOUTOUT: 'twitch:shoutout',
+  TWITCH_BAN_USER: 'twitch:ban-user',
+  TWITCH_UNBAN_USER: 'twitch:unban-user',
+  TWITCH_DELETE_MESSAGE: 'twitch:delete-message',
+  TWITCH_GET_USER_CARD: 'twitch:get-user-card',
+  TWITCH_STREAM_INFO_CHANGED: 'twitch:stream-info-changed',
+  TWITCH_CHAT_SETTINGS_CHANGED: 'twitch:chat-settings-changed',
+
+  // Twitch Events
+  TWITCH_GET_EVENTS: 'twitch:get-events',
+  TWITCH_ACK_EVENT: 'twitch:ack-event',
+  TWITCH_CLEAR_EVENTS: 'twitch:clear-events',
+  TWITCH_SIMULATE_EVENT: 'twitch:simulate-event',
+  TWITCH_EVENT_RECEIVED: 'twitch:event-received',
+
+  // Twitch Chat
+  TWITCH_GET_CHAT_HISTORY: 'twitch:get-chat-history',
+  TWITCH_SEND_CHAT: 'twitch:send-chat',
+  TWITCH_CHAT_RECEIVED: 'twitch:chat-received',
+  TWITCH_CHAT_DELETED: 'twitch:chat-deleted',
+  TWITCH_GET_EMOTES: 'twitch:get-emotes',
+  TWITCH_EMOTES_CHANGED: 'twitch:emotes-changed',
+
+  // Links (Safe Viewer & Hover Previews)
+  LINKS_OPEN_SAFE_VIEWER: 'links:open-safe-viewer',
+  LINKS_FETCH_PREVIEW: 'links:fetch-preview',
+
+  // Stylized Native-Safe Floating Tooltip Overlay
+  TOOLTIP_SHOW: 'tooltip:show',
+  TOOLTIP_HIDE: 'tooltip:hide',
+
+  // Updater
+  UPDATER_GET_STATE: 'updater:get-state',
+  UPDATER_CHECK: 'updater:check',
+  UPDATER_DOWNLOAD: 'updater:download',
+  UPDATER_INSTALL: 'updater:install',
+  UPDATER_STATE_CHANGED: 'updater:state-changed',
+
+  // Sandboxed Plugin System
+  PLUGINS_GET_STATE: 'plugins:get-state',
+  PLUGINS_PREVIEW_FEED_ENTRY: 'plugins:preview-feed-entry',
+  PLUGINS_PREVIEW_GITHUB: 'plugins:preview-github',
+  PLUGINS_PREVIEW_LOCAL: 'plugins:preview-local',
+  PLUGINS_CONFIRM_INSTALL: 'plugins:confirm-install',
+  PLUGINS_CANCEL_PREVIEW: 'plugins:cancel-preview',
+  PLUGINS_UNINSTALL: 'plugins:uninstall',
+  PLUGINS_SET_ENABLED: 'plugins:set-enabled',
+  PLUGINS_RELOAD: 'plugins:reload',
+  PLUGINS_SAVE_SETTINGS: 'plugins:save-settings',
+  PLUGINS_CLEAR_LOGS: 'plugins:clear-logs',
+  PLUGINS_ADD_FEED: 'plugins:add-feed',
+  PLUGINS_REMOVE_FEED: 'plugins:remove-feed',
+  PLUGINS_REFRESH_FEEDS: 'plugins:refresh-feeds',
+  PLUGINS_CHECK_UPDATES: 'plugins:check-updates',
+  PLUGINS_APPROVE_UPDATE: 'plugins:approve-update',
+  PLUGINS_SET_AUTO_UPDATE: 'plugins:set-auto-update',
+  PLUGINS_STATE_CHANGED: 'plugins:state-changed'
+} as const
+
+export type Unsubscribe = () => void
+
+export interface StagehandApi {
+  window: {
+    getState: () => Promise<WindowState>
+    minimize: () => Promise<void>
+    toggleMaximize: () => Promise<void>
+    close: () => Promise<void>
+    setAlwaysOnTop: (value: boolean) => Promise<void>
+    setOpenAtLogin: (value: boolean) => Promise<void>
+    openExternal: (url: string) => Promise<void>
+    onStateChange: (cb: (state: WindowState) => void) => Unsubscribe
+  }
+  apps: {
+    getState: () => Promise<AppsState>
+    select: (appId: string | null) => Promise<AppsState>
+    reload: (appId: string) => Promise<void>
+    unload: (appId: string) => Promise<AppsState>
+    setBounds: (bounds: RectBounds | null) => Promise<void>
+    syncVisibleBounds: (
+      boundsByAppId: Record<string, RectBounds>,
+      occludedAppIds?: string[]
+    ) => Promise<void>
+    setOverlayActive: (active: boolean) => Promise<void>
+    setViewerCardUrl: (url: string | null) => Promise<void>
+    popoutViewerCard: (url: string, title?: string) => Promise<void>
+    openTwitchWebLogin: () => Promise<void>
+    refreshManifest: () => Promise<ActionResult<AppsState>>
+    setManifestUrl: (url: string) => Promise<ActionResult<AppsState>>
+    addCustomApp: (input: {
+      name: string
+      url: string
+      icon: AppIcon
+      description?: string
+      keepAlive?: boolean
+    }) => Promise<ActionResult<AppsState>>
+    updateCustomApp: (input: {
+      id: string
+      name?: string
+      url?: string
+      icon?: AppIcon
+      description?: string
+      keepAlive?: boolean
+    }) => Promise<ActionResult<AppsState>>
+    removeCustomApp: (appId: string) => Promise<AppsState>
+    fetchFavicon: (url: string) => Promise<string | null>
+    showContextMenu: (appId: string) => Promise<'edit' | 'remove' | 'reload' | 'open-external' | null>
+    onStateChange: (cb: (state: AppsState) => void) => Unsubscribe
+  }
+  twitch: {
+    getAuthState: () => Promise<TwitchAuthState>
+    saveClientConfig: (config: TwitchClientConfigInput) => Promise<ActionResult<TwitchAuthState>>
+    connect: (method?: TwitchAuthMethod) => Promise<ActionResult<TwitchAuthState>>
+    cancelConnect: () => Promise<TwitchAuthState>
+    focusAuthWindow: () => Promise<void>
+    disconnect: () => Promise<TwitchAuthState>
+    setMode: (mode: DashboardMode) => Promise<TwitchAuthState>
+    setWatchChannel: (channel: string) => Promise<TwitchAuthState>
+    refreshToken: () => Promise<ActionResult<TwitchAuthState>>
+    onAuthChange: (cb: (state: TwitchAuthState) => void) => Unsubscribe
+
+    getStreamInfo: () => Promise<StreamInfo>
+    updateStreamInfo: (input: UpdateStreamInfoInput) => Promise<ActionResult<StreamInfo>>
+    searchCategories: (query: string) => Promise<TwitchCategory[]>
+    getChatSettings: () => Promise<ChatSettings>
+    updateChatSettings: (patch: Partial<ChatSettings>) => Promise<ActionResult<ChatSettings>>
+    createMarker: (description?: string) => Promise<ActionResult>
+    sendAnnouncement: (message: string, color?: AnnouncementColor) => Promise<ActionResult>
+    runCommercial: (length: 30 | 60 | 90 | 120 | 150 | 180) => Promise<ActionResult>
+    shoutout: (targetLogin: string) => Promise<ActionResult>
+    banUser: (input: {
+      userId: string
+      userName?: string
+      durationSeconds?: number
+      reason?: string
+    }) => Promise<ActionResult>
+    unbanUser: (userId: string) => Promise<ActionResult>
+    deleteMessage: (messageId: string) => Promise<ActionResult>
+    getUserCard: (userId: string, userName?: string) => Promise<UserCardData>
+    onStreamInfoChange: (cb: (info: StreamInfo) => void) => Unsubscribe
+    onChatSettingsChange: (cb: (settings: ChatSettings) => void) => Unsubscribe
+
+    getEvents: () => Promise<StreamEvent[]>
+    acknowledgeEvent: (id: string) => Promise<void>
+    clearEvents: () => Promise<void>
+    simulateDemoEvent: (type?: StreamEventType) => Promise<StreamEvent | null>
+    onEvent: (cb: (event: StreamEvent) => void) => Unsubscribe
+
+    getChatHistory: () => Promise<ChatMessage[]>
+    sendChatMessage: (message: string, replyParentMessageId?: string) => Promise<ActionResult>
+    onChatMessage: (cb: (msg: ChatMessage) => void) => Unsubscribe
+    onChatMessageDeleted: (cb: (messageId: string) => void) => Unsubscribe
+    getEmotes: () => Promise<EmoteCatalog>
+    onEmotesChange: (cb: (catalog: EmoteCatalog) => void) => Unsubscribe
+  }
+  links: {
+    openSafeViewer: (url: string) => Promise<ActionResult>
+    fetchPreview: (url: string) => Promise<LinkPreviewData>
+  }
+  tooltip: {
+    show: (payload: TooltipPayload) => void
+    hide: () => void
+  }
+  updater: {
+    getState: () => Promise<UpdateState>
+    checkForUpdates: () => Promise<UpdateState>
+    downloadUpdate: () => Promise<ActionResult>
+    quitAndInstall: () => Promise<void>
+    onStateChange: (cb: (state: UpdateState) => void) => Unsubscribe
+  }
+  plugins: {
+    getState: () => Promise<PluginsState>
+    previewFromFeed: (input: {
+      feedUrl: string
+      pluginId: string
+    }) => Promise<ActionResult<PluginInstallPreview>>
+    previewFromGithub: (repo: string) => Promise<ActionResult<PluginInstallPreview>>
+    previewFromLocalFolder: () => Promise<ActionResult<PluginInstallPreview>>
+    confirmInstall: (previewId: string) => Promise<ActionResult<PluginsState>>
+    cancelPreview: (previewId: string) => Promise<void>
+    uninstall: (pluginId: string) => Promise<ActionResult<PluginsState>>
+    setEnabled: (pluginId: string, enabled: boolean) => Promise<ActionResult<PluginsState>>
+    reload: (pluginId: string) => Promise<ActionResult<PluginsState>>
+    saveSettings: (input: {
+      pluginId: string
+      values: Record<string, string | number | boolean>
+      secrets?: Record<string, string | null>
+    }) => Promise<ActionResult<PluginsState>>
+    clearLogs: (pluginId: string) => Promise<void>
+    addFeed: (url: string) => Promise<ActionResult<PluginsState>>
+    removeFeed: (url: string) => Promise<PluginsState>
+    refreshFeeds: () => Promise<ActionResult<PluginsState>>
+    checkUpdates: () => Promise<ActionResult<PluginsState>>
+    approveUpdate: (pluginId: string) => Promise<ActionResult<PluginsState>>
+    setAutoUpdate: (enabled: boolean) => Promise<PluginsState>
+    onStateChange: (cb: (state: PluginsState) => void) => Unsubscribe
+  }
+}
