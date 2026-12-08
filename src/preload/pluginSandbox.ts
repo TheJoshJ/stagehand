@@ -15,6 +15,38 @@ type Unsub = () => void
 type RpcHandler = (payload: unknown) => unknown | Promise<unknown>
 
 const rpcHandlers = new Map<string, RpcHandler>()
+const rpcWaiters = new Map<string, Array<(handler: RpcHandler) => void>>()
+
+function waitForRpcHandler(channel: string, timeoutMs: number): Promise<RpcHandler | null> {
+  const existing = rpcHandlers.get(channel)
+  if (existing) return Promise.resolve(existing)
+  return new Promise((resolve) => {
+    let settled = false
+    const onRegistered = (handler: RpcHandler) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(handler)
+    }
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      const list = rpcWaiters.get(channel)
+      if (list) {
+        const idx = list.indexOf(onRegistered)
+        if (idx >= 0) list.splice(idx, 1)
+        if (list.length === 0) rpcWaiters.delete(channel)
+      }
+      resolve(rpcHandlers.get(channel) ?? null)
+    }, timeoutMs)
+    let list = rpcWaiters.get(channel)
+    if (!list) {
+      list = []
+      rpcWaiters.set(channel, list)
+    }
+    list.push(onRegistered)
+  })
+}
 
 // Incoming RPC call routed from this plugin's UI panel -> this plugin's background worker
 ipcRenderer.on(
@@ -23,7 +55,7 @@ ipcRenderer.on(
     _event,
     req: { requestId: string; channel: string; payload: unknown }
   ) => {
-    const handler = rpcHandlers.get(req.channel)
+    const handler = rpcHandlers.get(req.channel) ?? (await waitForRpcHandler(req.channel, 2000))
     if (!handler) {
       ipcRenderer.send('stagehand-plugin:rpc-response', {
         requestId: req.requestId,
@@ -144,6 +176,11 @@ const pluginApi = {
     /** Register a handler inside the background worker callable from this plugin's panel UI. */
     handle: (channel: string, handler: RpcHandler): Unsub => {
       rpcHandlers.set(channel, handler)
+      const waiters = rpcWaiters.get(channel)
+      if (waiters) {
+        rpcWaiters.delete(channel)
+        for (const fn of waiters) fn(handler)
+      }
       return () => {
         if (rpcHandlers.get(channel) === handler) {
           rpcHandlers.delete(channel)

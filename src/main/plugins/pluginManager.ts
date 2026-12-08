@@ -115,6 +115,10 @@ export class PluginManager {
   private stagedUpdateZips = new Map<string, { zipBuffer: Buffer; rootPrefix: string }>()
 
   private workerWindows = new Map<string, BrowserWindow>()
+  private workerReady = new Map<
+    string,
+    { win: BrowserWindow; promise: Promise<void>; resolve: () => void }
+  >()
   private panelWebContents = new Map<string, Set<WebContents>>()
   private senderToPlugin = new Map<number, { pluginId: string; role: 'worker' | 'panel' }>()
   private lockedPartitions = new Set<string>()
@@ -421,6 +425,12 @@ export class PluginManager {
     this.senderToPlugin.set(wcId, { pluginId, role: 'worker' })
     this.workerWindows.set(pluginId, win)
 
+    let resolveReady!: () => void
+    const readyPromise = new Promise<void>((resolve) => {
+      resolveReady = resolve
+    })
+    this.workerReady.set(pluginId, { win, promise: readyPromise, resolve: resolveReady })
+
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
     win.webContents.on('console-message', (details) => {
@@ -430,6 +440,7 @@ export class PluginManager {
     })
 
     win.webContents.on('did-finish-load', () => {
+      resolveReady()
       if (this.workerWindows.get(pluginId) !== win) return
       this.runtimeStatus.set(pluginId, { status: 'running' })
       this.appendLog(pluginId, 'info', `Started v${rec.manifest.version}`)
@@ -437,6 +448,7 @@ export class PluginManager {
     })
 
     win.webContents.on('did-fail-load', (_e, code, desc) => {
+      resolveReady()
       if (this.workerWindows.get(pluginId) !== win) return
       this.runtimeStatus.set(pluginId, { status: 'error', error: `${desc} (${code})` })
       this.appendLog(pluginId, 'error', `Failed to load worker: ${desc} (${code})`)
@@ -444,6 +456,7 @@ export class PluginManager {
     })
 
     win.webContents.on('render-process-gone', (_e, details) => {
+      resolveReady()
       if (this.workerWindows.get(pluginId) !== win) return
       this.runtimeStatus.set(pluginId, {
         status: 'error',
@@ -454,9 +467,13 @@ export class PluginManager {
     })
 
     win.on('closed', () => {
+      resolveReady()
       this.senderToPlugin.delete(wcId)
       if (this.workerWindows.get(pluginId) === win) {
         this.workerWindows.delete(pluginId)
+      }
+      if (this.workerReady.get(pluginId)?.win === win) {
+        this.workerReady.delete(pluginId)
       }
     })
 
@@ -466,6 +483,11 @@ export class PluginManager {
   private stopPluginWorker(pluginId: string): void {
     this.socketManager.closeForPlugin(pluginId)
     this.overlayServer.clearPlugin(pluginId)
+    const pendingReady = this.workerReady.get(pluginId)
+    if (pendingReady) {
+      this.workerReady.delete(pluginId)
+      pendingReady.resolve()
+    }
     const win = this.workerWindows.get(pluginId)
     if (win) {
       this.workerWindows.delete(pluginId)
@@ -1465,26 +1487,36 @@ export class PluginManager {
     })
 
     // Intra-plugin RPC (panel.html -> same plugin's background worker)
-    ipcMain.handle('stagehand-plugin:rpc-invoke', (evt, channel: string, payload?: unknown) => {
-      const rec = this.requireCaller(evt.sender.id)
-      const worker = this.workerWindows.get(rec.id)
-      if (!worker || worker.isDestroyed()) {
-        return Promise.resolve({
-          ok: false,
-          error: 'Plugin background worker is not running.'
+    ipcMain.handle(
+      'stagehand-plugin:rpc-invoke',
+      async (evt, channel: string, payload?: unknown) => {
+        const rec = this.requireCaller(evt.sender.id)
+        const ready = this.workerReady.get(rec.id)
+        if (ready) {
+          await Promise.race([
+            ready.promise,
+            new Promise<void>((resolve) => setTimeout(resolve, 5_000))
+          ])
+        }
+        const worker = this.workerWindows.get(rec.id)
+        if (!worker || worker.isDestroyed()) {
+          return {
+            ok: false,
+            error: 'Plugin background worker is not running.'
+          }
+        }
+
+        const requestId = randomUUID()
+        return new Promise<ActionResult<unknown>>((resolve) => {
+          const timer = setTimeout(() => {
+            this.pendingRpcs.delete(requestId)
+            resolve({ ok: false, error: `Plugin RPC "${channel}" timed out.` })
+          }, 15_000)
+          this.pendingRpcs.set(requestId, { resolve, timer })
+          worker.webContents.send('stagehand-plugin:rpc-request', { requestId, channel, payload })
         })
       }
-
-      const requestId = randomUUID()
-      return new Promise<ActionResult<unknown>>((resolve) => {
-        const timer = setTimeout(() => {
-          this.pendingRpcs.delete(requestId)
-          resolve({ ok: false, error: `Plugin RPC "${channel}" timed out.` })
-        }, 15_000)
-        this.pendingRpcs.set(requestId, { resolve, timer })
-        worker.webContents.send('stagehand-plugin:rpc-request', { requestId, channel, payload })
-      })
-    })
+    )
 
     ipcMain.on(
       'stagehand-plugin:rpc-response',
