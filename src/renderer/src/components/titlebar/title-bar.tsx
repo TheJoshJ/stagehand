@@ -3,6 +3,7 @@ import {
   IconCheck,
   IconCloudDownload,
   IconCopy,
+  IconExternalLink,
   IconLayoutGridAdd,
   IconLock,
   IconLockOpen,
@@ -235,7 +236,7 @@ function LayoutPresets() {
 
 /** Re-open / hide built-in panels, saved layouts, and reset the workspace layout. */
 function PanelsMenu() {
-  const { panelsInTree, openPanel, closePanelEverywhere, resetLayout } = useLayout()
+  const { panelsInTree, poppedOutPanels, openPanel, closePanelEverywhere, resetLayout } = useLayout()
   const [resetArmed, setResetArmed] = React.useState(false)
   const [menuKey, setMenuKey] = React.useState(0)
 
@@ -266,18 +267,24 @@ function PanelsMenu() {
         <div className={SECTION_LABEL}>Panels</div>
         {BUILTIN_PANELS.map((id) => {
           const docked = panelsInTree.has(id)
+          // Open in a popout window: the row focuses that window (`openPanel` routes there).
+          const poppedOut = !docked && Boolean(poppedOutPanels[id])
           return (
             <button
               key={id}
               type="button"
               role="menuitemcheckbox"
-              aria-checked={docked}
+              aria-checked={docked || poppedOut}
+              data-tooltip-title={poppedOut ? 'Open in popout window' : undefined}
+              data-tooltip-hint={poppedOut ? 'Click to focus' : undefined}
+              data-tooltip-side="left"
               onClick={() => (docked ? closePanelEverywhere(id) : openPanel(id))}
               className={cn(MENU_ROW, 'text-foreground/90 hover:bg-[#2a2927]')}
             >
               <PanelIcon panelId={id} className="text-muted-foreground" />
               <span className="flex-1">{BUILTIN_PANEL_LABELS[id]}</span>
               {docked && <IconCheck className="size-3.5 text-primary" />}
+              {poppedOut && <IconExternalLink aria-label="Popped out" className="size-3.5 text-muted-foreground" />}
             </button>
           )
         })}

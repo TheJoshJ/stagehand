@@ -168,7 +168,10 @@ function DragGhost({ panelId, x, y }: { panelId: Parameters<typeof PanelIcon>[0]
 
 function DragOverlay() {
   const drag = useDockDrag()
-  if (!drag) return null
+  // Outside this window the main process owns the visual (floating tear-off
+  // preview, or the drop highlight of the window under the cursor). A drag
+  // arriving from another window (`drag.external`) renders exactly like a local one.
+  if (!drag || drag.outside) return null
   const t = drag.target
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-[70]">

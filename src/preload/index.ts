@@ -18,7 +18,33 @@ const api: StagehandApi = {
     setAlwaysOnTop: (value) => ipcRenderer.invoke(IPC.WINDOW_SET_ALWAYS_ON_TOP, value),
     setOpenAtLogin: (value) => ipcRenderer.invoke(IPC.WINDOW_SET_OPEN_AT_LOGIN, value),
     openExternal: (url) => ipcRenderer.invoke(IPC.SHELL_OPEN_EXTERNAL, url),
-    onStateChange: (cb) => subscribe(IPC.WINDOW_STATE_CHANGED, cb)
+    onStateChange: (cb) => subscribe(IPC.WINDOW_STATE_CHANGED, cb),
+
+    getBootstrap: () => ipcRenderer.invoke(IPC.WINDOW_GET_BOOTSTRAP),
+    getPopouts: () => ipcRenderer.invoke(IPC.WINDOW_GET_POPOUTS),
+    onPopoutsChange: (cb) => subscribe(IPC.WINDOW_POPOUTS_CHANGED, cb),
+    reportLayout: (input) => ipcRenderer.send(IPC.WINDOW_REPORT_LAYOUT, input),
+    popoutPanel: (input) => ipcRenderer.invoke(IPC.WINDOW_POPOUT_PANEL, input),
+    focusPanel: (panelId) => ipcRenderer.invoke(IPC.WINDOW_FOCUS_PANEL, panelId),
+    claimPanel: (panelId) => ipcRenderer.invoke(IPC.WINDOW_CLAIM_PANEL, panelId),
+    dockBackToMain: (panels) => ipcRenderer.invoke(IPC.WINDOW_DOCK_BACK, panels),
+    closeAllPopouts: () => ipcRenderer.invoke(IPC.WINDOW_CLOSE_ALL_POPOUTS),
+    dispatchMainAction: (action) => ipcRenderer.invoke(IPC.WINDOW_DISPATCH_MAIN_ACTION, action),
+    onMainAction: (cb) => subscribe(IPC.WINDOW_MAIN_ACTION, cb),
+    onReceivePanels: (cb) => subscribe(IPC.WINDOW_RECEIVE_PANELS, cb),
+    onRemovePanel: (cb) => subscribe(IPC.WINDOW_REMOVE_PANEL, cb),
+    onActivatePanel: (cb) => subscribe(IPC.WINDOW_ACTIVATE_PANEL, cb),
+    beginCrossDrag: (input) => ipcRenderer.send(IPC.WINDOW_CROSS_DRAG_START, input),
+    updateCrossDrag: (input) => ipcRenderer.send(IPC.WINDOW_CROSS_DRAG_UPDATE, input),
+    finishCrossDrag: () => ipcRenderer.invoke(IPC.WINDOW_CROSS_DRAG_FINISH),
+    cancelCrossDrag: () => ipcRenderer.send(IPC.WINDOW_CROSS_DRAG_CANCEL),
+    onExternalDragHover: (cb) => subscribe(IPC.WINDOW_EXTERNAL_DRAG_HOVER, cb),
+    onExternalDragLeave: (cb) => {
+      const listener = () => cb()
+      ipcRenderer.on(IPC.WINDOW_EXTERNAL_DRAG_LEAVE, listener)
+      return () => ipcRenderer.removeListener(IPC.WINDOW_EXTERNAL_DRAG_LEAVE, listener)
+    },
+    onExternalDragDrop: (cb) => subscribe(IPC.WINDOW_EXTERNAL_DRAG_DROP, cb)
   },
   apps: {
     getState: () => ipcRenderer.invoke(IPC.APPS_GET_STATE),

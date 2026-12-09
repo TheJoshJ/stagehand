@@ -72,7 +72,7 @@ export function AppRail() {
     syncManifest,
     manifestSyncing
   } = useShell()
-  const { visiblePanels, panelsInTree, openPanel, beginPanelDrag } = useLayout()
+  const { visiblePanels, panelsInTree, poppedOutPanels, openPanel, beginPanelDrag } = useLayout()
   const pluginUpdates = plugins.plugins.filter((p) => p.pendingUpdate).length
 
   const onAppClick = (appId: string) => {
@@ -130,10 +130,12 @@ export function AppRail() {
           // The Plugins browser covers the dock, so nothing in it reads as "on screen".
           const isActive = !pluginsOpen && visiblePanels.has(panelId)
           const isDocked = isActive || panelsInTree.has(panelId)
+          // Lives in a popout window: clicking focuses that window (see `openPanel`).
+          const isPoppedOut = !isDocked && Boolean(poppedOutPanels[panelId])
           const hasError = Boolean(apps.appErrors[app.id])
           return (
             <div key={app.id} className="relative flex w-full justify-center">
-              {isDocked && (
+              {(isDocked || isPoppedOut) && (
                 <span
                   aria-hidden
                   className={cn(
@@ -145,11 +147,15 @@ export function AppRail() {
               <RailButton
                 label={app.name}
                 description={hasError ? 'Failed to load' : (app.description ?? hostFromUrl(app.url))}
-                hint="Drag to dock · Right-click for options"
+                hint={
+                  isPoppedOut
+                    ? 'Open in popout window · Click to focus'
+                    : 'Drag to dock or pop out · Right-click for options'
+                }
                 active={isActive}
                 aria-pressed={isActive}
                 onClick={() => onAppClick(app.id)}
-                onPointerDown={(e) => beginPanelDrag(e, panelId)}
+                onPointerDown={(e) => beginPanelDrag(e, panelId, app.name)}
                 onContextMenu={(e) => void onAppContextMenu(e, app)}
               >
                 <AppIconView icon={app.icon} className="size-[18px]" />

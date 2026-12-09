@@ -5,6 +5,7 @@ import {
   IconLayoutBoard,
   IconLock,
   IconLockOpen,
+  IconPictureInPictureTop,
   IconPin,
   IconPuzzle,
   IconRefresh,
@@ -18,7 +19,7 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { AppIconView } from '@/lib/app-icons'
-import { appPanelId, type BuiltinPanelId } from '@/lib/layout-tree'
+import { appPanelId, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { useDashboard, useShell } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
@@ -90,23 +91,40 @@ export function openCommandPalette(): void {
 function useCommands(close: () => void): Command[] {
   const { apps, plugins, windowState, setPlugins } = useDashboard()
   const { openSettings, openPlugins, pluginsOpen } = useShell()
-  const { panelsInTree, openPanel, presets, applyPreset, locked, setLocked, resetLayout } = useLayout()
+  const { panelsInTree, poppedOutPanels, openPanel, popoutPanel, presets, applyPreset, locked, setLocked, resetLayout } =
+    useLayout()
   const { enabled: soundOn, toggle: toggleSound } = useActivitySoundSettings()
 
   return React.useMemo(() => {
     const api = window.stagehand
     const cmds: Command[] = []
+    // "Pop out <Panel>" quick actions, collected while walking panels and apps.
+    const popouts: Command[] = []
+    const isPoppedOut = (panelId: DockPanelId) => !panelsInTree.has(panelId) && Boolean(poppedOutPanels[panelId])
+    const addPopout = (panelId: DockPanelId, label: string) =>
+      popouts.push({
+        id: `popout:${panelId}`,
+        group: 'actions',
+        label: `Pop out ${label}`,
+        keywords: 'window detach tear off float separate monitor undock',
+        hint: 'Window',
+        icon: <IconPictureInPictureTop className={ICON} />,
+        run: () => popoutPanel(panelId)
+      })
 
     for (const b of BUILTIN_COMMANDS) {
+      const poppedOut = isPoppedOut(b.id)
       cmds.push({
         id: `panel:${b.id}`,
         group: 'panels',
         label: b.label,
         keywords: b.keywords,
-        hint: panelsInTree.has(b.id) ? 'Focus' : 'Panel',
+        // Running a popped-out panel focuses its window.
+        hint: poppedOut ? 'Popped out' : panelsInTree.has(b.id) ? 'Focus' : 'Panel',
         icon: <PanelIcon panelId={b.id} className={ICON} />,
         run: () => openPanel(b.id)
       })
+      if (!poppedOut) addPopout(b.id, b.label)
     }
     // Not a dock panel: Plugins takes over the whole workspace.
     cmds.push({
@@ -125,10 +143,18 @@ function useCommands(close: () => void): Command[] {
         group: 'panels',
         label: app.name,
         keywords: `${app.description ?? ''} ${app.source === 'plugin' ? 'plugin' : 'app'}`,
-        hint: panelsInTree.has(panelId) ? 'Focus' : app.source === 'plugin' ? 'Plugin' : 'App',
+        hint: isPoppedOut(panelId)
+          ? 'Popped out'
+          : panelsInTree.has(panelId)
+            ? 'Focus'
+            : app.source === 'plugin'
+              ? 'Plugin'
+              : 'App',
         icon: <AppIconView icon={app.icon} className={ICON} />,
         run: () => openPanel(panelId)
       })
+      // Only apps that are open here can be popped out.
+      if (panelsInTree.has(panelId)) addPopout(panelId, app.name)
     }
 
     // Dedicated setup windows (`manifest.setupUi`) of enabled plugins.
@@ -167,6 +193,8 @@ function useCommands(close: () => void): Command[] {
         }
       })
     }
+
+    cmds.push(...popouts)
 
     cmds.push(
       {
@@ -268,7 +296,9 @@ function useCommands(close: () => void): Command[] {
     openPlugins,
     pluginsOpen,
     panelsInTree,
+    poppedOutPanels,
     openPanel,
+    popoutPanel,
     presets,
     applyPreset,
     locked,

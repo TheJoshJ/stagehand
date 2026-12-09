@@ -3,10 +3,12 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { installStagehandTooltips } from '@/lib/stagehand-tooltip'
+import { isMainWindow } from '@/lib/window-context'
 import { DashboardProvider, ShellProvider, useDashboard, useShell } from '@/state/dashboard'
 import { LayoutProvider } from '@/state/layout'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { TitleBar } from '@/components/titlebar/title-bar'
+import { PopoutTitleBar } from '@/components/titlebar/popout-title-bar'
 import { AppRail } from '@/components/rail/app-rail'
 import { DockWorkspace } from '@/components/layout/dock-workspace'
 import { PluginsView } from '@/components/slot/plugins-panel'
@@ -63,6 +65,29 @@ function Shell() {
   )
 }
 
+const noop = () => {}
+
+/**
+ * A torn-off popout window: a compact title bar over a full dock workspace.
+ * No rail, Plugins view, dialogs or palette here; ShellProvider forwards those
+ * requests to the main window.
+ */
+function PopoutShell() {
+  return (
+    <ShellProvider onManifestSynced={noop}>
+      <TooltipProvider>
+        <div className="flex h-full flex-col overflow-hidden bg-background text-foreground">
+          <PopoutTitleBar />
+          <main className="flex min-h-0 flex-1">
+            <DockWorkspace />
+          </main>
+        </div>
+        <Toaster />
+      </TooltipProvider>
+    </ShellProvider>
+  )
+}
+
 export function App() {
   // Stylized overlay tooltips everywhere (incl. portals/dialogs); also suppresses native `title` tooltips.
   React.useEffect(() => installStagehandTooltips(), [])
@@ -76,9 +101,7 @@ export function App() {
   }
   return (
     <DashboardProvider>
-      <LayoutProvider>
-        <Shell />
-      </LayoutProvider>
+      <LayoutProvider>{isMainWindow ? <Shell /> : <PopoutShell />}</LayoutProvider>
     </DashboardProvider>
   )
 }

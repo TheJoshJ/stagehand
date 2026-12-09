@@ -4,6 +4,7 @@ import {
   closePanel,
   createDefaultLayout,
   createPane,
+  detachPanelForTransfer,
   findPaneWithPanel,
   listPanes,
   moveOrInsertAtRootEdge,
@@ -138,5 +139,52 @@ describe('layout-tree', () => {
   it('refuses to close the last remaining pane', () => {
     const single = createPane([])
     expect(closePane(single, single.id)).toBe(single)
+  })
+
+  it('detachPanelForTransfer keeps a multi-tab pane and activates the neighbour', () => {
+    const tree = createDefaultLayout(null)
+    const pane = findPaneWithPanel(tree, 'controls')!
+    expect(pane.tabs).toEqual(['activity', 'controls'])
+
+    const res = detachPanelForTransfer(tree, 'controls')
+    expect(res.removed).toBe(true)
+    expect(listPanes(res.tree!)).toHaveLength(3)
+    const after = listPanes(res.tree!).find((p) => p.id === pane.id)!
+    expect(after.tabs).toEqual(['activity'])
+    expect(after.activeTab).toBe('activity')
+
+    // Detaching the active tab hands focus to its neighbour.
+    const res2 = detachPanelForTransfer(tree, 'activity')
+    const after2 = listPanes(res2.tree!).find((p) => p.id === pane.id)!
+    expect(after2.tabs).toEqual(['controls'])
+    expect(after2.activeTab).toBe('controls')
+
+    // Unknown panels are a no-op that returns the same tree.
+    expect(detachPanelForTransfer(tree, 'app:nope')).toEqual({ tree, removed: false })
+  })
+
+  it('detachPanelForTransfer drops a pane emptied in a multi-pane split and renormalizes sizes', () => {
+    const tree = createDefaultLayout(null) // [44, 28, 28]: apps-empty | activity+controls | chat
+    const res = detachPanelForTransfer(tree, 'chat')
+    expect(res.removed).toBe(true)
+    const root = res.tree as SplitNode
+    expect(root.type).toBe('split')
+    expect(root.children).toHaveLength(2)
+    expect(listPanes(root).map((p) => p.tabs)).toEqual([['apps-empty'], ['activity', 'controls']])
+    expect(root.sizes[0]).toBeCloseTo((44 / 72) * 100, 5)
+    expect(root.sizes[1]).toBeCloseTo((28 / 72) * 100, 5)
+    expect(root.sizes[0] + root.sizes[1]).toBeCloseTo(100, 5)
+
+    // A two-pane split collapses into the remaining pane.
+    const single = createPane(['chat'])
+    const split = moveOrInsertPanel(single, 'activity', single.id, 'left')
+    const collapsed = detachPanelForTransfer(split, 'activity')
+    expect(collapsed.tree?.type).toBe('pane')
+    expect(listPanes(collapsed.tree!).map((p) => p.tabs)).toEqual([['chat']])
+  })
+
+  it('detachPanelForTransfer returns a null tree when the only tab of the only pane leaves', () => {
+    const tree = createPane(['chat'])
+    expect(detachPanelForTransfer(tree, 'chat')).toEqual({ tree: null, removed: true })
   })
 })

@@ -34,6 +34,13 @@ export interface WindowBoundsConfig {
   isMaximized?: boolean
 }
 
+export interface PersistedPopoutWindow {
+  id: string
+  bounds: WindowBoundsConfig
+  alwaysOnTop: boolean
+  tree: unknown
+}
+
 export interface AppConfig {
   windowBounds: WindowBoundsConfig
   alwaysOnTop: boolean
@@ -44,6 +51,7 @@ export interface AppConfig {
   twitchClientId: string
   watchChannel: string
   dashboardMode: DashboardMode
+  popoutWindows: PersistedPopoutWindow[]
 }
 
 const LEGACY_ICON_MAP: Record<string, string> = {
@@ -92,7 +100,8 @@ const DEFAULT_CONFIG: AppConfig = {
   activeAppId: null,
   twitchClientId: process.env.TWITCH_CLIENT_ID ?? '',
   watchChannel: '',
-  dashboardMode: 'live'
+  dashboardMode: 'live',
+  popoutWindows: []
 }
 
 export class AppStore {
@@ -145,6 +154,17 @@ export class AppStore {
               icon: normalizeAppIcon((item as { icon?: unknown }).icon),
               source: 'custom' as const
             }))
+          : [],
+        popoutWindows: Array.isArray(raw.popoutWindows)
+          ? raw.popoutWindows.filter(
+              (item): item is PersistedPopoutWindow =>
+                Boolean(item) &&
+                typeof item === 'object' &&
+                typeof item.id === 'string' &&
+                Boolean(item.bounds) &&
+                typeof item.bounds.width === 'number' &&
+                typeof item.bounds.height === 'number'
+            )
           : []
       }
     } catch {

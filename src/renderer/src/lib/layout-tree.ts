@@ -513,6 +513,27 @@ export function closePanelEverywhere(tree: LayoutNode, panelId: DockPanelId): La
   return pane ? closePanel(tree, pane.id, panelId) : tree
 }
 
+/**
+ * Removes `panelId` so it can be handed to another window (tear-off / cross-window dock).
+ *
+ * Unlike `closePanel`, a pane emptied this way is removed so its siblings take
+ * the space (no ghost slot). When that pane was the whole tree the result is
+ * `tree: null`: a popout window closes itself, the main window falls back to a
+ * single empty pane.
+ */
+export function detachPanelForTransfer(
+  tree: LayoutNode,
+  panelId: DockPanelId
+): { tree: LayoutNode | null; removed: boolean } {
+  const pane = findPaneWithPanel(tree, panelId)
+  if (!pane) return { tree, removed: false }
+  const next = removeTab(tree, pane.id, panelId)
+  if (pane.tabs.length > 1) return { tree: normalizeLayout(next) ?? next, removed: true }
+  if (listPanes(tree).length <= 1) return { tree: null, removed: true }
+  const pruned = removePaneNode(next, pane.id)
+  return { tree: pruned ? (normalizeLayout(pruned) ?? pruned) : null, removed: true }
+}
+
 function firstPaneWhere(tree: LayoutNode, pred: (p: PaneNode) => boolean): PaneNode | null {
   return listPanes(tree).find(pred) ?? null
 }

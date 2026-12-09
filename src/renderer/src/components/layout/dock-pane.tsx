@@ -163,7 +163,7 @@ function DockTab({
   draggable: boolean
   dragging: boolean
 }) {
-  const { activateTab, closePanel, beginPanelDrag } = useLayout()
+  const { activateTab, closePanel, beginPanelDrag, isMainWindow } = useLayout()
   const { closeUserCard } = useShell()
   const { apps } = useDashboard()
   const label = usePanelLabel(panelId)
@@ -188,8 +188,10 @@ function DockTab({
         aria-selected={active}
         data-tooltip-title={label}
         data-tooltip-desc={failed ? 'Failed to load' : undefined}
-        data-tooltip-hint={draggable ? 'Drag to move' : undefined}
-        onPointerDown={(e) => draggable && beginPanelDrag(e, panelId)}
+        data-tooltip-hint={
+          draggable ? (isMainWindow ? 'Drag to move or pop out' : 'Drag tab to snap into any window') : undefined
+        }
+        onPointerDown={(e) => draggable && beginPanelDrag(e, panelId, label)}
         onClick={() => !dragJustEnded() && activateTab(paneId, panelId)}
         className="relative inline-flex h-full min-w-0 items-center gap-1.5 font-display text-[13px] font-medium tracking-wide whitespace-nowrap outline-none focus-visible:text-foreground"
       >
@@ -468,6 +470,15 @@ const PaneBody = React.memo(function PaneBody({
 /* ------------------------------------------------------------------ */
 
 function EmptyPaneBody() {
+  const { isMainWindow } = useLayout()
+  // Popout windows have no command palette: tabs arrive by drag only.
+  if (!isMainWindow) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-background px-6 text-center text-[12px] text-muted-foreground/60 select-none">
+        Drop a panel here
+      </div>
+    )
+  }
   return (
     <div className="flex flex-1 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 bg-background px-6 text-center text-[12px] text-muted-foreground/60 select-none">
       <span>Drop a panel here, or press</span>

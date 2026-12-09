@@ -5,9 +5,16 @@ import type {
   AppsState,
   ChatMessage,
   ChatSettings,
+  CrossDragDropEvent,
+  CrossDragFinishResult,
+  CrossDragHoverEvent,
+  CrossDragStartInput,
   DashboardMode,
   EmoteCatalog,
   LinkPreviewData,
+  MainWindowAction,
+  PopoutPanelInput,
+  PopoutSummary,
   RectBounds,
   StreamEvent,
   StreamEventType,
@@ -20,6 +27,7 @@ import type {
   UpdateState,
   UpdateStreamInfoInput,
   UserCardData,
+  WindowBootstrap,
   WindowState
 } from './types'
 import type {
@@ -37,6 +45,29 @@ export const IPC = {
   WINDOW_SET_OPEN_AT_LOGIN: 'window:set-open-at-login',
   WINDOW_STATE_CHANGED: 'window:state-changed',
   SHELL_OPEN_EXTERNAL: 'shell:open-external',
+
+  // Multi-window / Tear-off docking
+  WINDOW_GET_BOOTSTRAP: 'window:get-bootstrap',
+  WINDOW_GET_POPOUTS: 'window:get-popouts',
+  WINDOW_POPOUTS_CHANGED: 'window:popouts-changed',
+  WINDOW_REPORT_LAYOUT: 'window:report-layout',
+  WINDOW_POPOUT_PANEL: 'window:popout-panel',
+  WINDOW_FOCUS_PANEL: 'window:focus-panel',
+  WINDOW_CLAIM_PANEL: 'window:claim-panel',
+  WINDOW_DOCK_BACK: 'window:dock-back',
+  WINDOW_CLOSE_ALL_POPOUTS: 'window:close-all-popouts',
+  WINDOW_DISPATCH_MAIN_ACTION: 'window:dispatch-main-action',
+  WINDOW_MAIN_ACTION: 'window:main-action',
+  WINDOW_RECEIVE_PANELS: 'window:receive-panels',
+  WINDOW_REMOVE_PANEL: 'window:remove-panel',
+  WINDOW_ACTIVATE_PANEL: 'window:activate-panel',
+  WINDOW_CROSS_DRAG_START: 'window:cross-drag-start',
+  WINDOW_CROSS_DRAG_UPDATE: 'window:cross-drag-update',
+  WINDOW_CROSS_DRAG_FINISH: 'window:cross-drag-finish',
+  WINDOW_CROSS_DRAG_CANCEL: 'window:cross-drag-cancel',
+  WINDOW_EXTERNAL_DRAG_HOVER: 'window:external-drag-hover',
+  WINDOW_EXTERNAL_DRAG_LEAVE: 'window:external-drag-leave',
+  WINDOW_EXTERNAL_DRAG_DROP: 'window:external-drag-drop',
 
   // Left-rail apps (WebContentsView manager)
   APPS_GET_STATE: 'apps:get-state',
@@ -151,6 +182,29 @@ export interface StagehandApi {
     setOpenAtLogin: (value: boolean) => Promise<void>
     openExternal: (url: string) => Promise<void>
     onStateChange: (cb: (state: WindowState) => void) => Unsubscribe
+
+    // Multi-window / Tear-off docking
+    getBootstrap: () => Promise<WindowBootstrap>
+    getPopouts: () => Promise<PopoutSummary>
+    onPopoutsChange: (cb: (summary: PopoutSummary) => void) => Unsubscribe
+    reportLayout: (input: { panels: string[]; tree?: unknown }) => void
+    popoutPanel: (input: PopoutPanelInput) => Promise<ActionResult>
+    focusPanel: (panelId: string) => Promise<boolean>
+    claimPanel: (panelId: string) => Promise<void>
+    dockBackToMain: (panels: string[]) => Promise<void>
+    closeAllPopouts: () => Promise<void>
+    dispatchMainAction: (action: MainWindowAction) => Promise<void>
+    onMainAction: (cb: (action: MainWindowAction) => void) => Unsubscribe
+    onReceivePanels: (cb: (panels: string[]) => void) => Unsubscribe
+    onRemovePanel: (cb: (panelId: string) => void) => Unsubscribe
+    onActivatePanel: (cb: (panelId: string) => void) => Unsubscribe
+    beginCrossDrag: (input: CrossDragStartInput) => void
+    updateCrossDrag: (input: { insideSource: boolean }) => void
+    finishCrossDrag: () => Promise<CrossDragFinishResult>
+    cancelCrossDrag: () => void
+    onExternalDragHover: (cb: (evt: CrossDragHoverEvent) => void) => Unsubscribe
+    onExternalDragLeave: (cb: () => void) => Unsubscribe
+    onExternalDragDrop: (cb: (evt: CrossDragDropEvent) => void) => Unsubscribe
   }
   apps: {
     getState: () => Promise<AppsState>

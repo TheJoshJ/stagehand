@@ -279,6 +279,56 @@ export interface WindowState {
   openAtLogin: boolean
 }
 
+export interface WindowBootstrap {
+  windowId: string
+  isMain: boolean
+  initialPanel?: string
+  initialTree?: unknown
+}
+
+export interface PopoutSummary {
+  /** Map of panelId -> windowId for every panel currently hosted in a popout window. */
+  panels: Record<string, string>
+}
+
+export interface PopoutPanelInput {
+  panelId: string
+  label?: string
+  width?: number
+  height?: number
+  screenX?: number
+  screenY?: number
+}
+
+export interface CrossDragStartInput {
+  panelId: string
+  label: string
+  width?: number
+  height?: number
+}
+
+export interface CrossDragHoverEvent {
+  panelId: string
+  x: number
+  y: number
+}
+
+export interface CrossDragDropEvent {
+  panelId: string
+  x: number
+  y: number
+}
+
+export interface CrossDragFinishResult {
+  outcome: 'docked' | 'popped-out' | 'moved' | 'cancelled'
+}
+
+export type MainWindowAction =
+  | { type: 'open-settings'; section?: string }
+  | { type: 'open-plugins'; pluginId?: string }
+  | { type: 'open-add-app' }
+  | { type: 'open-edit-app'; appId: string }
+
 export interface ActionResult<T = void> {
   ok: boolean
   data?: T

@@ -3,6 +3,7 @@ import * as React from 'react'
 import type {
   AppsState,
   LeftAppItem,
+  MainWindowAction,
   ChatMessage,
   ChatSettings,
   EmoteCatalog,
@@ -28,6 +29,7 @@ import {
 import { appPanelId } from '@/lib/layout-tree'
 import { playActivityChime } from '@/lib/activity-sound'
 import { viewerCardUrlFor } from '@/lib/viewer-card'
+import { isMainWindow } from '@/lib/window-context'
 import { useLayout } from '@/state/layout'
 
 const MAX_CHAT = 500
@@ -187,7 +189,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     const now = Date.now()
     if (now < chimeQuietUntilRef.current || evt.acknowledged) return
     if (typeof evt.timestamp === 'number' && now - evt.timestamp > CHIME_MAX_AGE_MS) return
-    playActivityChime(evt.type)
+    // Every window receives every event; only the main window makes a sound.
+    if (isMainWindow) playActivityChime(evt.type)
   }, [])
   const onLiveEventRef = React.useRef(onLiveEvent)
   onLiveEventRef.current = onLiveEvent
@@ -383,6 +386,76 @@ export const DEFAULT_SHOW_CHAT_TIMESTAMPS = false
 
 const ShellContext = React.createContext<ShellUi | null>(null)
 
+/**
+ * Keeps a `localStorage`-backed preference in step with the other Stagehand
+ * windows (main + popouts share one origin). `storage` only fires in the
+ * windows that did NOT write, and never for a same-value write, so applying it
+ * straight to state cannot loop.
+ */
+function useStorageSync(key: string, apply: (raw: string | null) => void): void {
+  const applyRef = React.useRef(apply)
+  applyRef.current = apply
+  React.useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage) return
+      if (e.key === key) applyRef.current(e.newValue)
+      // `key === null`: the whole store was cleared.
+      else if (e.key === null) applyRef.current(null)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [key])
+}
+
+/** Chatter shown in the viewer card: shared so the card follows clicks made in any window. */
+const SELECTED_USER_KEY = 'stagehand.selectedUser'
+
+function parseSelectedUser(raw: string | null): SelectedUser | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as Record<string, unknown> | null
+    if (!v || typeof v.userId !== 'string' || typeof v.userName !== 'string' || !v.userName) return null
+    return {
+      userId: v.userId,
+      userName: v.userName,
+      userDisplayName: typeof v.userDisplayName === 'string' ? v.userDisplayName : undefined,
+      color: typeof v.color === 'string' ? v.color : undefined,
+      isBroadcaster: typeof v.isBroadcaster === 'boolean' ? v.isBroadcaster : undefined
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The inspected chatter, mirrored across windows through `localStorage`. It is
+ * session state: the main window starts every launch with no selection.
+ */
+function useSharedSelectedUser() {
+  const [selectedUser, setState] = React.useState<SelectedUser | null>(() => {
+    try {
+      if (isMainWindow) {
+        localStorage.removeItem(SELECTED_USER_KEY)
+        return null
+      }
+      return parseSelectedUser(localStorage.getItem(SELECTED_USER_KEY))
+    } catch {
+      return null
+    }
+  })
+  const setSelectedUser = React.useCallback((user: SelectedUser | null) => {
+    setState(user)
+    try {
+      if (user) localStorage.setItem(SELECTED_USER_KEY, JSON.stringify(user))
+      else localStorage.removeItem(SELECTED_USER_KEY)
+    } catch {
+      // ignore storage failures
+    }
+  }, [])
+  useStorageSync(SELECTED_USER_KEY, (raw) => setState(parseSelectedUser(raw)))
+  return [selectedUser, setSelectedUser] as const
+}
+
 function usePersistentBoolean(key: string, initial: boolean) {
   const [value, setValue] = React.useState<boolean>(() => {
     try {
@@ -399,6 +472,7 @@ function usePersistentBoolean(key: string, initial: boolean) {
       // ignore storage failures
     }
   }, [key, value])
+  useStorageSync(key, (raw) => setValue(raw === null ? initial : raw === '1'))
   return [value, setValue] as const
 }
 
@@ -418,6 +492,7 @@ function usePersistentValue<T>(key: string, initial: T, parse: (raw: string) => 
       // ignore storage failures
     }
   }, [key, value])
+  useStorageSync(key, (raw) => setValue(raw === null ? initial : (parse(raw) ?? initial)))
   return [value, setValue] as const
 }
 
@@ -437,6 +512,13 @@ function usePersistentJson<T>(key: string, initial: () => T, parse: (raw: string
       // ignore storage failures
     }
   }, [key, value])
+  // Skip echoes of what this window already holds so the array identity stays stable.
+  const valueRef = React.useRef(value)
+  valueRef.current = value
+  useStorageSync(key, (raw) => {
+    if (raw !== null && raw === JSON.stringify(valueRef.current)) return
+    setValue(raw === null ? initial() : (parse(raw) ?? initial()))
+  })
   return [value, setValue] as const
 }
 
@@ -468,6 +550,10 @@ const parseFontSize = (raw: string): number | null => {
   return (CHAT_FONT_SIZES as readonly number[]).includes(n) ? n : null
 }
 
+function forwardToMainWindow(action: MainWindowAction): void {
+  void window.stagehand.window.dispatchMainAction(action).catch(() => {})
+}
+
 export function ShellProvider({
   children,
   onManifestSynced
@@ -478,7 +564,7 @@ export function ShellProvider({
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [addAppOpen, setAddAppOpen] = React.useState(false)
   const [editingApp, setEditingApp] = React.useState<LeftAppItem | null>(null)
-  const { surface, setSurface, panelsInTree, openViewerPanel, closePanelEverywhere } = useLayout()
+  const { surface, setSurface, panelsInTree, poppedOutPanels, openViewerPanel, closePanelEverywhere } = useLayout()
   const pluginsOpen = surface === 'plugins'
   const [focusedPluginId, setFocusedPluginId] = React.useState<string | null>(null)
   const [manifestSyncing, setManifestSyncing] = React.useState(false)
@@ -488,7 +574,7 @@ export function ShellProvider({
     DEFAULT_SHOW_CHAT_TIMESTAMPS
   )
 
-  const [selectedUser, setSelectedUser] = React.useState<SelectedUser | null>(null)
+  const [selectedUser, setSelectedUser] = useSharedSelectedUser()
   const [chatHighlightRules, setChatHighlightRules] = usePersistentJson<ChatHighlightRule[]>(
     'stagehand.chatHighlightRules',
     defaultHighlightRules,
@@ -523,17 +609,25 @@ export function ShellProvider({
     [setTrustedPreviewHosts]
   )
 
-  const openSettings = React.useCallback(() => setSettingsOpen(true), [])
+  // Settings, Plugins and the add / edit dialogs are main-window surfaces: a
+  // compact popout forwards the request there instead of opening them itself.
+  const openSettings = React.useCallback(() => {
+    if (!isMainWindow) return forwardToMainWindow({ type: 'open-settings' })
+    setSettingsOpen(true)
+  }, [])
   const openAddApp = React.useCallback(() => {
+    if (!isMainWindow) return forwardToMainWindow({ type: 'open-add-app' })
     setEditingApp(null)
     setAddAppOpen(true)
   }, [])
   const openEditApp = React.useCallback((app: LeftAppItem) => {
+    if (!isMainWindow) return forwardToMainWindow({ type: 'open-edit-app', appId: app.id })
     setEditingApp(app)
     setAddAppOpen(true)
   }, [])
   const openPlugins = React.useCallback(
     (pluginId?: string) => {
+      if (!isMainWindow) return forwardToMainWindow({ type: 'open-plugins', pluginId })
       setFocusedPluginId(pluginId ?? null)
       setSurface('plugins')
     },
@@ -567,18 +661,22 @@ export function ShellProvider({
       setSelectedUser(user)
       openViewerPanel()
     },
-    [openViewerPanel]
+    [openViewerPanel, setSelectedUser]
   )
   const closeUserCard = React.useCallback(() => {
     setSelectedUser(null)
     closePanelEverywhere('viewer')
-  }, [closePanelEverywhere])
-  // The viewer tab can disappear without going through closeUserCard (tab ×,
-  // layout reset): drop the selection with it so state never goes stale.
-  const viewerDocked = panelsInTree.has('viewer')
+  }, [closePanelEverywhere, setSelectedUser])
+  // The viewer tab can disappear without going through closeUserCard (layout
+  // reset, its popout window closing): drop the selection with it so state never
+  // goes stale. The main window is the authority, and waits a beat because a tab
+  // moving between windows is briefly docked in neither.
+  const viewerDocked = panelsInTree.has('viewer') || Boolean(poppedOutPanels.viewer)
   React.useEffect(() => {
-    if (!viewerDocked) setSelectedUser(null)
-  }, [viewerDocked])
+    if (!isMainWindow || viewerDocked) return
+    const timer = setTimeout(() => setSelectedUser(null), 600)
+    return () => clearTimeout(timer)
+  }, [viewerDocked, setSelectedUser])
 
   // Sole owner of the embedded native Twitch Viewer Card. Lives here (not in the
   // viewer pane) so the view is destroyed whenever the selection clears or Demo
@@ -608,10 +706,38 @@ export function ShellProvider({
   }, [settingsKeepKey])
   const viewerCardSignedIn = Boolean(apps.viewerCardSignedIn)
   const viewerCardUrl = viewerCardSignedIn ? viewerCardUrlFor(auth, selectedUser?.userName) : null
+  // There is one Viewer Card view for the whole app, so only the main window
+  // drives its URL (a popout mounting or closing must never clear it).
   React.useEffect(() => {
+    if (!isMainWindow) return
     void window.stagehand.apps.setViewerCardUrl(viewerCardUrl).catch(() => {})
   }, [viewerCardUrl])
-  React.useEffect(() => () => void window.stagehand.apps.setViewerCardUrl(null).catch(() => {}), [])
+  React.useEffect(() => {
+    if (!isMainWindow) return
+    return () => void window.stagehand.apps.setViewerCardUrl(null).catch(() => {})
+  }, [])
+
+  // Requests forwarded from popout windows (see `forwardToMainWindow`).
+  const appsRef = React.useRef(apps.apps)
+  appsRef.current = apps.apps
+  React.useEffect(() => {
+    if (!isMainWindow) return
+    return window.stagehand.window.onMainAction((action) => {
+      switch (action?.type) {
+        case 'open-settings':
+          return openSettings()
+        case 'open-plugins':
+          return openPlugins(action.pluginId)
+        case 'open-add-app':
+          return openAddApp()
+        case 'open-edit-app': {
+          const app = appsRef.current.find((a) => a.id === action.appId)
+          if (app) openEditApp(app)
+          return
+        }
+      }
+    })
+  }, [openSettings, openPlugins, openAddApp, openEditApp])
   const resetChatHighlightRules = React.useCallback(
     () => setChatHighlightRules(defaultHighlightRules()),
     [setChatHighlightRules]

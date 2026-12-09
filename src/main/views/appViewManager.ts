@@ -102,6 +102,13 @@ export interface PluginViewAdapter {
   registerPanelWebContents: (pluginId: string, wc: WebContents) => void
 }
 
+interface WindowViewState {
+  window: BrowserWindow
+  visibleBounds: Map<string, RectBounds>
+  occludedIds: Set<string>
+  overlayActive: boolean
+}
+
 export class AppViewManager {
   private mainWindow: BrowserWindow
   private store: AppStore
@@ -115,18 +122,17 @@ export class AppViewManager {
   private lastManifestSync: number | null = null
   private activeAppId: string | null = null
   private currentBounds: RectBounds | null = null
-  private visibleBounds = new Map<string, RectBounds>()
-  private occludedIds = new Set<string>()
+  private windowStates = new Map<number, WindowViewState>()
   private viewerCardUrl: string | null = null
   private viewerCardSignedIn = false
   private twitchLoginWin: BrowserWindow | null = null
   private multiViewMode = false
-  private overlayActive = false
   private loadingAppId: string | null = null
   private appErrors: Record<string, string> = {}
 
   private views = new Map<string, WebContentsView>()
-  private attachedViewIds = new Set<string>()
+  private attachedOwner = new Map<string, BrowserWindow>()
+  private preservedUntil = new Map<string, number>()
   private manifestPollTimer: ReturnType<typeof setInterval> | null = null
 
   constructor(options: {
@@ -628,16 +634,83 @@ export class AppViewManager {
     this.syncVisibility()
   }
 
+  private getWindowState(win: BrowserWindow): WindowViewState {
+    let state = this.windowStates.get(win.id)
+    if (!state) {
+      state = {
+        window: win,
+        visibleBounds: new Map(),
+        occludedIds: new Set(),
+        overlayActive: false
+      }
+      this.windowStates.set(win.id, state)
+    } else {
+      state.window = win
+    }
+    return state
+  }
+
+  /** Clean up tracked native-view slots when a secondary/popout window closes. */
+  unregisterWindow(winId: number): void {
+    const state = this.windowStates.get(winId)
+    this.windowStates.delete(winId)
+    for (const [appId, owner] of Array.from(this.attachedOwner.entries())) {
+      if (owner.isDestroyed() || owner.id === winId) {
+        this.detachView(appId)
+      }
+    }
+    if (state) {
+      const merged = this.getMergedApps()
+      for (const appId of new Set([...state.visibleBounds.keys(), ...state.occludedIds])) {
+        if (!this.isAppReferencedInAnyWindow(appId)) {
+          const appItem = merged.find((a) => a.id === appId)
+          if (appItem && !appItem.keepAlive) {
+            this.destroyView(appId)
+          }
+        }
+      }
+    }
+    this.syncVisibility()
+  }
+
+  /**
+   * Temporarily prevents a live view from being destroyed while its tab is being
+   * transferred between windows (popout creation or cross-window dock), so even
+   * non-keepAlive webviews reparent seamlessly without reloading.
+   */
+  preserveDuringTransfer(appId: string, durationMs = 5000): void {
+    this.preservedUntil.set(appId, Date.now() + durationMs)
+  }
+
+  private isAppReferencedInAnyWindow(appId: string): boolean {
+    const keepUntil = this.preservedUntil.get(appId)
+    if (keepUntil !== undefined) {
+      if (keepUntil > Date.now()) return true
+      this.preservedUntil.delete(appId)
+    }
+    for (const ws of this.windowStates.values()) {
+      if (ws.window.isDestroyed()) continue
+      if (ws.visibleBounds.has(appId) || ws.occludedIds.has(appId)) return true
+    }
+    return false
+  }
+
   /**
    * Atomically syncs multiple simultaneously visible native plugin/website panels
-   * for the modular tiling/docking layout (e.g., two plugins stacked vertically).
+   * for the modular tiling/docking layout across Main and any Popout windows.
    */
-  syncVisibleBounds(boundsByAppId: Record<string, RectBounds>, occludedAppIds?: string[]): void {
+  syncVisibleBounds(
+    boundsByAppId: Record<string, RectBounds>,
+    occludedAppIds?: string[],
+    targetWindow: BrowserWindow = this.mainWindow
+  ): void {
+    if (!targetWindow || targetWindow.isDestroyed()) return
     this.multiViewMode = true
-    const prevIds = new Set([...this.visibleBounds.keys(), ...this.occludedIds])
+    const winState = this.getWindowState(targetWindow)
+    const prevIds = new Set([...winState.visibleBounds.keys(), ...winState.occludedIds])
     const occluded = new Set(occludedAppIds ?? [])
-    this.visibleBounds.clear()
-    this.occludedIds = occluded
+    winState.visibleBounds.clear()
+    winState.occludedIds = occluded
 
     for (const [appId, rect] of Object.entries(boundsByAppId ?? {})) {
       if (!rect) continue
@@ -648,15 +721,15 @@ export class AppViewManager {
         height: Math.max(0, Math.round(rect.height))
       }
       if (normalized.width > 40 && normalized.height > 40) {
-        this.visibleBounds.set(appId, normalized)
+        winState.visibleBounds.set(appId, normalized)
       }
     }
 
-    // Destroy non-keepAlive views that are no longer docked in any pane (skip views
+    // Destroy non-keepAlive views that are no longer docked in any window (skip views
     // that are merely hidden behind a temporary floating overlay like a popover).
     const merged = this.getMergedApps()
     for (const prevId of prevIds) {
-      if (!this.visibleBounds.has(prevId) && !occluded.has(prevId)) {
+      if (!this.isAppReferencedInAnyWindow(prevId)) {
         const appItem = merged.find((a) => a.id === prevId)
         if (appItem && !appItem.keepAlive) {
           this.destroyView(prevId)
@@ -667,8 +740,10 @@ export class AppViewManager {
     this.syncVisibility()
   }
 
-  setOverlayActive(active: boolean): void {
-    this.overlayActive = active
+  setOverlayActive(active: boolean, targetWindow: BrowserWindow = this.mainWindow): void {
+    if (!targetWindow || targetWindow.isDestroyed()) return
+    const winState = this.getWindowState(targetWindow)
+    winState.overlayActive = active
     this.syncVisibility()
   }
 
@@ -853,22 +928,17 @@ export class AppViewManager {
   }
 
   private detachView(appId: string): void {
-    if (!this.attachedViewIds.has(appId)) return
+    const owner = this.attachedOwner.get(appId)
+    if (!owner) return
     const view = this.views.get(appId)
-    if (view && !this.mainWindow.isDestroyed()) {
+    if (view && !owner.isDestroyed()) {
       try {
-        this.mainWindow.contentView.removeChildView(view)
+        owner.contentView.removeChildView(view)
       } catch {
         // Ignore if already detached
       }
     }
-    this.attachedViewIds.delete(appId)
-  }
-
-  private detachAllViews(): void {
-    for (const appId of Array.from(this.attachedViewIds)) {
-      this.detachView(appId)
-    }
+    this.attachedOwner.delete(appId)
   }
 
   private destroyView(appId: string): void {
@@ -881,7 +951,10 @@ export class AppViewManager {
       // Ignore close errors
     }
     this.views.delete(appId)
-    this.visibleBounds.delete(appId)
+    for (const ws of this.windowStates.values()) {
+      ws.visibleBounds.delete(appId)
+      ws.occludedIds.delete(appId)
+    }
     delete this.appErrors[appId]
     if (this.loadingAppId === appId) {
       this.loadingAppId = null
@@ -889,33 +962,36 @@ export class AppViewManager {
   }
 
   private syncVisibility(): void {
-    if (this.mainWindow.isDestroyed()) return
-
-    if (this.overlayActive) {
-      this.detachAllViews()
-      return
-    }
-
-    const desired = new Map<string, RectBounds>()
+    const desired = new Map<string, { window: BrowserWindow; rect: RectBounds }>()
     if (this.multiViewMode) {
-      for (const [appId, rect] of this.visibleBounds) {
-        if (rect.width > 40 && rect.height > 40 && !this.appErrors[appId]) {
-          desired.set(appId, rect)
+      for (const [winId, ws] of Array.from(this.windowStates.entries())) {
+        if (ws.window.isDestroyed()) {
+          this.windowStates.delete(winId)
+          continue
+        }
+        if (ws.overlayActive) continue
+        for (const [appId, rect] of ws.visibleBounds) {
+          if (rect.width > 40 && rect.height > 40 && !this.appErrors[appId]) {
+            desired.set(appId, { window: ws.window, rect })
+          }
         }
       }
     } else if (
+      !this.mainWindow.isDestroyed() &&
+      !this.windowStates.get(this.mainWindow.id)?.overlayActive &&
       this.activeAppId &&
       this.currentBounds &&
       this.currentBounds.width > 40 &&
       this.currentBounds.height > 40 &&
       !this.appErrors[this.activeAppId]
     ) {
-      desired.set(this.activeAppId, this.currentBounds)
+      desired.set(this.activeAppId, { window: this.mainWindow, rect: this.currentBounds })
     }
 
-    // Detach any view not in the desired visible set
-    for (const attachedId of Array.from(this.attachedViewIds)) {
-      if (!desired.has(attachedId)) {
+    // Detach any view not in the desired visible set, or moving to another window
+    for (const [attachedId, owner] of Array.from(this.attachedOwner.entries())) {
+      const target = desired.get(attachedId)
+      if (!target || target.window !== owner || owner.isDestroyed()) {
         this.detachView(attachedId)
       }
     }
@@ -923,7 +999,8 @@ export class AppViewManager {
     if (desired.size === 0) return
 
     const merged = this.getMergedApps()
-    for (const [appId, rect] of desired) {
+    for (const [appId, { window: targetWin, rect }] of desired) {
+      if (targetWin.isDestroyed()) continue
       let appItem = merged.find((a) => a.id === appId)
       if (!appItem && appId === VIEWER_CARD_VIEW_ID && this.viewerCardUrl) {
         appItem = {
@@ -940,9 +1017,9 @@ export class AppViewManager {
         continue
       }
       const view = this.getOrCreateView(appItem)
-      if (!this.attachedViewIds.has(appId)) {
-        this.mainWindow.contentView.addChildView(view)
-        this.attachedViewIds.add(appId)
+      if (this.attachedOwner.get(appId) !== targetWin) {
+        targetWin.contentView.addChildView(view)
+        this.attachedOwner.set(appId, targetWin)
       }
       view.setBounds(rect)
     }

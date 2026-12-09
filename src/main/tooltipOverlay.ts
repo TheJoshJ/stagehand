@@ -110,7 +110,8 @@ export class TooltipOverlayManager {
   private win: BrowserWindow | null = null
   private ready = false
   private seq = 0
-  private pending: { seq: number; payload: TooltipPayload } | null = null
+  private pending: { seq: number; payload: TooltipPayload; anchorWindow: BrowserWindow } | null =
+    null
   private measuredHandler: (
     evt: Electron.IpcMainEvent,
     data: { seq: number; width: number; height: number }
@@ -123,24 +124,32 @@ export class TooltipOverlayManager {
     this.measuredHandler = (evt, data) => {
       if (!this.win || this.win.isDestroyed() || evt.sender.id !== this.win.webContents.id) return
       if (!this.pending || data.seq !== this.pending.seq) return
-      this.positionAndShow(this.pending.payload, data.width, data.height)
+      this.positionAndShow(
+        this.pending.payload,
+        this.pending.anchorWindow,
+        data.width,
+        data.height
+      )
     }
     ipcMain.on('tooltip:measured', this.measuredHandler)
 
-    const hide = () => this.hide()
-    mainWindow.on('blur', hide)
-    mainWindow.on('move', hide)
-    mainWindow.on('resize', hide)
-    mainWindow.on('minimize', hide)
-    mainWindow.on('hide', hide)
-
+    this.attachWindow(mainWindow)
     this.createWindow()
+  }
+
+  /** Hide the tooltip whenever a registered Stagehand window moves, resizes, or blurs. */
+  attachWindow(targetWindow: BrowserWindow): void {
+    const hide = () => this.hide()
+    targetWindow.on('blur', hide)
+    targetWindow.on('move', hide)
+    targetWindow.on('resize', hide)
+    targetWindow.on('minimize', hide)
+    targetWindow.on('hide', hide)
   }
 
   private createWindow(): void {
     if (this.mainWindow.isDestroyed()) return
     const win = new BrowserWindow({
-      parent: this.mainWindow,
       width: 320,
       height: 160,
       show: false,
@@ -156,6 +165,7 @@ export class TooltipOverlayManager {
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
+      alwaysOnTop: true,
       backgroundColor: '#00000000',
       webPreferences: {
         preload: this.preloadPath,
@@ -188,8 +198,8 @@ export class TooltipOverlayManager {
     })
   }
 
-  show(payload: TooltipPayload): void {
-    if (this.mainWindow.isDestroyed() || !this.mainWindow.isVisible()) return
+  show(payload: TooltipPayload, anchorWindow: BrowserWindow = this.mainWindow): void {
+    if (!anchorWindow || anchorWindow.isDestroyed() || !anchorWindow.isVisible()) return
     const title = payload.title?.trim()
     if (!title) {
       this.hide()
@@ -200,7 +210,7 @@ export class TooltipOverlayManager {
       this.createWindow()
     }
     const seq = ++this.seq
-    this.pending = { seq, payload: { ...payload, title } }
+    this.pending = { seq, payload: { ...payload, title }, anchorWindow }
     if (this.ready) {
       this.sendToOverlay(seq, this.pending.payload)
     }
@@ -227,11 +237,16 @@ export class TooltipOverlayManager {
     this.win = null
   }
 
-  private positionAndShow(payload: TooltipPayload, winW: number, winH: number): void {
-    if (!this.win || this.win.isDestroyed() || this.mainWindow.isDestroyed()) return
-    if (!this.mainWindow.isVisible() || this.mainWindow.isMinimized()) return
+  private positionAndShow(
+    payload: TooltipPayload,
+    anchorWindow: BrowserWindow,
+    winW: number,
+    winH: number
+  ): void {
+    if (!this.win || this.win.isDestroyed() || anchorWindow.isDestroyed()) return
+    if (!anchorWindow.isVisible() || anchorWindow.isMinimized()) return
 
-    const content = this.mainWindow.getContentBounds()
+    const content = anchorWindow.getContentBounds()
     const anchor = {
       left: content.x + payload.anchor.x,
       top: content.y + payload.anchor.y,
@@ -314,7 +329,7 @@ export class TooltipOverlayManager {
       height: Math.max(32, Math.round(winH))
     }
 
-    this.win.setAlwaysOnTop(this.mainWindow.isAlwaysOnTop(), 'pop-up-menu')
+    this.win.setAlwaysOnTop(true, 'pop-up-menu')
     this.win.setBounds(bounds)
     if (!this.win.isVisible()) {
       this.win.showInactive()

@@ -14,17 +14,19 @@ import type {
   AnnouncementColor,
   AppIcon,
   ChatSettings,
+  CrossDragStartInput,
   DashboardMode,
+  MainWindowAction,
+  PopoutPanelInput,
   RectBounds,
   StreamEventType,
   TooltipPayload,
   TwitchAuthMethod,
   TwitchClientConfigInput,
-  UpdateStreamInfoInput,
-  WindowState
+  UpdateStreamInfoInput
 } from '@shared/types'
 import { AppStore } from './store'
-import { AppViewManager } from './views/appViewManager'
+import { AppViewManager, VIEWER_CARD_VIEW_ID } from './views/appViewManager'
 import { TwitchAuthManager } from './twitch/authManager'
 import { TwitchService } from './twitch/twitchService'
 import { UpdaterManager } from './updater'
@@ -33,12 +35,14 @@ import { registerPluginSchemePrivileges } from './plugins/protocol'
 import { SafeLinkViewerManager } from './safeLinkViewer'
 import { fetchLinkPreview } from './linkPreview'
 import { TooltipOverlayManager } from './tooltipOverlay'
+import { WindowManager } from './windowManager'
 
 // Must register custom stagehand-plugin:// scheme privileges before app.whenReady()
 registerPluginSchemePrivileges()
 
 let mainWindow: BrowserWindow | null = null
 let store: AppStore
+let windowManager: WindowManager
 let appViewManager: AppViewManager | null = null
 let tooltipOverlay: TooltipOverlayManager | null = null
 let authManager: TwitchAuthManager
@@ -48,9 +52,15 @@ let pluginManager: PluginManager
 let safeLinkViewer: SafeLinkViewerManager
 
 function sendToRenderer(channel: string, payload: unknown): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if (windowManager) {
+    windowManager.broadcast(channel, payload)
+  } else if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload)
   }
+}
+
+function windowFromSender(sender: Electron.WebContents): BrowserWindow | null {
+  return BrowserWindow.fromWebContents(sender) ?? mainWindow
 }
 
 function resolveAppIconPath(): string | undefined {
@@ -104,17 +114,6 @@ function clampBoundsToVisibleDisplay(saved: {
   return { width, height, x, y, isMaximized: saved.isMaximized }
 }
 
-function getWindowState(): WindowState {
-  const openAtLogin = app.isPackaged
-    ? app.getLoginItemSettings().openAtLogin
-    : Boolean(store?.getConfig().openAtLogin)
-  return {
-    isMaximized: mainWindow?.isMaximized() ?? false,
-    alwaysOnTop: mainWindow?.isAlwaysOnTop() ?? false,
-    openAtLogin
-  }
-}
-
 function createWindow(): void {
   const saved = store.getConfig()
   const bounds = clampBoundsToVisibleDisplay(saved.windowBounds)
@@ -140,12 +139,15 @@ function createWindow(): void {
     }
   })
 
+  windowManager.registerMainWindow(mainWindow)
+
   if (bounds.isMaximized) {
     mainWindow.maximize()
   }
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show()
+    windowManager.restorePersistedPopouts()
   })
 
   // Open external links from renderer in system browser
@@ -173,11 +175,11 @@ function createWindow(): void {
 
   mainWindow.on('maximize', () => {
     persistBounds()
-    sendToRenderer(IPC.WINDOW_STATE_CHANGED, getWindowState())
+    if (mainWindow) windowManager.sendWindowState(mainWindow)
   })
   mainWindow.on('unmaximize', () => {
     persistBounds()
-    sendToRenderer(IPC.WINDOW_STATE_CHANGED, getWindowState())
+    if (mainWindow) windowManager.sendWindowState(mainWindow)
   })
   mainWindow.on('resize', persistBounds)
   mainWindow.on('move', persistBounds)
@@ -218,26 +220,27 @@ function createWindow(): void {
 }
 
 function registerIpcHandlers(): void {
-  // Window
-  ipcMain.handle(IPC.WINDOW_GET_STATE, () => getWindowState())
-  ipcMain.handle(IPC.WINDOW_MINIMIZE, () => {
-    mainWindow?.minimize()
+  // Window (scoped per sender BrowserWindow so popout windows have independent controls)
+  ipcMain.handle(IPC.WINDOW_GET_STATE, (evt) =>
+    windowManager.getWindowState(windowFromSender(evt.sender))
+  )
+  ipcMain.handle(IPC.WINDOW_MINIMIZE, (evt) => {
+    windowFromSender(evt.sender)?.minimize()
   })
-  ipcMain.handle(IPC.WINDOW_TOGGLE_MAXIMIZE, () => {
-    if (!mainWindow) return
-    if (mainWindow.isMaximized()) {
-      mainWindow.unmaximize()
+  ipcMain.handle(IPC.WINDOW_TOGGLE_MAXIMIZE, (evt) => {
+    const win = windowFromSender(evt.sender)
+    if (!win || win.isDestroyed()) return
+    if (win.isMaximized()) {
+      win.unmaximize()
     } else {
-      mainWindow.maximize()
+      win.maximize()
     }
   })
-  ipcMain.handle(IPC.WINDOW_CLOSE, () => {
-    mainWindow?.close()
+  ipcMain.handle(IPC.WINDOW_CLOSE, (evt) => {
+    windowFromSender(evt.sender)?.close()
   })
-  ipcMain.handle(IPC.WINDOW_SET_ALWAYS_ON_TOP, (_evt, value: boolean) => {
-    mainWindow?.setAlwaysOnTop(Boolean(value))
-    store.updateConfig({ alwaysOnTop: Boolean(value) })
-    sendToRenderer(IPC.WINDOW_STATE_CHANGED, getWindowState())
+  ipcMain.handle(IPC.WINDOW_SET_ALWAYS_ON_TOP, (evt, value: boolean) => {
+    windowManager.setAlwaysOnTop(windowFromSender(evt.sender), Boolean(value))
   })
   ipcMain.handle(IPC.WINDOW_SET_OPEN_AT_LOGIN, (_evt, value: boolean) => {
     const enabled = Boolean(value)
@@ -245,13 +248,55 @@ function registerIpcHandlers(): void {
     if (app.isPackaged) {
       app.setLoginItemSettings({ openAtLogin: enabled })
     }
-    sendToRenderer(IPC.WINDOW_STATE_CHANGED, getWindowState())
+    windowManager.broadcastWindowStates()
   })
   ipcMain.handle(IPC.SHELL_OPEN_EXTERNAL, (_evt, url: string) => {
     if (/^https?:\/\//i.test(url)) {
       return shell.openExternal(url)
     }
     return undefined
+  })
+
+  // Multi-window / Tear-off docking
+  ipcMain.handle(IPC.WINDOW_GET_BOOTSTRAP, (evt) =>
+    windowManager.getBootstrap(windowFromSender(evt.sender))
+  )
+  ipcMain.handle(IPC.WINDOW_GET_POPOUTS, () => windowManager.getPopoutSummary())
+  ipcMain.on(
+    IPC.WINDOW_REPORT_LAYOUT,
+    (evt, input: { panels: string[]; tree?: unknown }) => {
+      windowManager.reportLayout(windowFromSender(evt.sender), input)
+    }
+  )
+  ipcMain.handle(IPC.WINDOW_POPOUT_PANEL, (evt, input: PopoutPanelInput) =>
+    windowManager.popoutPanel(windowFromSender(evt.sender), input)
+  )
+  ipcMain.handle(IPC.WINDOW_FOCUS_PANEL, (_evt, panelId: string) =>
+    windowManager.focusPanel(panelId)
+  )
+  ipcMain.handle(IPC.WINDOW_CLAIM_PANEL, (evt, panelId: string) => {
+    windowManager.claimPanel(windowFromSender(evt.sender), panelId)
+  })
+  ipcMain.handle(IPC.WINDOW_DOCK_BACK, (evt, panels: string[]) => {
+    windowManager.dockBackToMain(windowFromSender(evt.sender), panels)
+  })
+  ipcMain.handle(IPC.WINDOW_CLOSE_ALL_POPOUTS, () => {
+    windowManager.closeAllPopouts()
+  })
+  ipcMain.handle(IPC.WINDOW_DISPATCH_MAIN_ACTION, (_evt, action: MainWindowAction) => {
+    windowManager.dispatchMainAction(action)
+  })
+  ipcMain.on(IPC.WINDOW_CROSS_DRAG_START, (evt, input: CrossDragStartInput) => {
+    windowManager.beginCrossDrag(windowFromSender(evt.sender), input)
+  })
+  ipcMain.on(IPC.WINDOW_CROSS_DRAG_UPDATE, (evt, input: { insideSource: boolean }) => {
+    windowManager.updateCrossDrag(windowFromSender(evt.sender), input)
+  })
+  ipcMain.handle(IPC.WINDOW_CROSS_DRAG_FINISH, (evt) =>
+    windowManager.finishCrossDrag(windowFromSender(evt.sender))
+  )
+  ipcMain.on(IPC.WINDOW_CROSS_DRAG_CANCEL, (evt) => {
+    windowManager.cancelCrossDrag(windowFromSender(evt.sender))
   })
 
   // Left-rail apps
@@ -266,11 +311,15 @@ function registerIpcHandlers(): void {
   )
   ipcMain.handle(
     IPC.APPS_SYNC_VISIBLE_BOUNDS,
-    (_evt, boundsByAppId: Record<string, RectBounds>, occludedAppIds?: string[]) =>
-      appViewManager?.syncVisibleBounds(boundsByAppId, occludedAppIds)
+    (evt, boundsByAppId: Record<string, RectBounds>, occludedAppIds?: string[]) =>
+      appViewManager?.syncVisibleBounds(
+        boundsByAppId,
+        occludedAppIds,
+        windowFromSender(evt.sender) ?? undefined
+      )
   )
-  ipcMain.handle(IPC.APPS_SET_OVERLAY_ACTIVE, (_evt, active: boolean) =>
-    appViewManager?.setOverlayActive(active)
+  ipcMain.handle(IPC.APPS_SET_OVERLAY_ACTIVE, (evt, active: boolean) =>
+    appViewManager?.setOverlayActive(active, windowFromSender(evt.sender) ?? undefined)
   )
   ipcMain.handle(IPC.APPS_SET_VIEWER_CARD_URL, (_evt, url: string | null) =>
     appViewManager?.setViewerCardUrl(url)
@@ -508,9 +557,9 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC.LINKS_OPEN_SAFE_VIEWER, (_evt, url: string) => safeLinkViewer.open(url))
   ipcMain.handle(IPC.LINKS_FETCH_PREVIEW, (_evt, url: string) => fetchLinkPreview(url))
 
-  // Stylized Floating Tooltip Overlay (floats above native WebContentsViews)
-  ipcMain.on(IPC.TOOLTIP_SHOW, (_evt, payload: TooltipPayload) => {
-    tooltipOverlay?.show(payload)
+  // Stylized Floating Tooltip Overlay (floats above native WebContentsViews in any Stagehand window)
+  ipcMain.on(IPC.TOOLTIP_SHOW, (evt, payload: TooltipPayload) => {
+    tooltipOverlay?.show(payload, windowFromSender(evt.sender) ?? undefined)
   })
   ipcMain.on(IPC.TOOLTIP_HIDE, () => {
     tooltipOverlay?.hide()
@@ -588,6 +637,24 @@ if (!gotSingleInstanceLock) {
   app.whenReady().then(async () => {
     store = new AppStore()
     await store.init()
+    windowManager = new WindowManager({
+      store,
+      preloadPath: join(__dirname, '../preload/index.js'),
+      iconPath: resolveAppIconPath(),
+      onPopoutCreated: (win) => {
+        tooltipOverlay?.attachWindow(win)
+      },
+      onPopoutClosed: (winId) => {
+        appViewManager?.unregisterWindow(winId)
+      },
+      onPanelTransferring: (panelId) => {
+        if (panelId.startsWith('app:')) {
+          appViewManager?.preserveDuringTransfer(panelId.slice(4))
+        } else if (panelId === 'viewer') {
+          appViewManager?.preserveDuringTransfer(VIEWER_CARD_VIEW_ID)
+        }
+      }
+    })
     authManager = new TwitchAuthManager(store, (state) =>
       sendToRenderer(IPC.TWITCH_AUTH_CHANGED, state)
     )
@@ -629,6 +696,7 @@ if (!gotSingleInstanceLock) {
   })
 
   app.on('window-all-closed', () => {
+    windowManager?.dispose()
     pluginManager?.dispose()
     twitchService?.dispose()
     updaterManager?.dispose()
