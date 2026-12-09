@@ -33,7 +33,14 @@ Every plugin has a `plugin.json` at its root. If it's in a `.zip`, it can be at 
   "permissions": [
     "twitch:events:read",
     "network:ws://127.0.0.1:4455/*",
-    "secrets"
+    "secrets",
+    "hotkeys"
+  ],
+
+  // ── Global hotkeys (requires the "hotkeys" permission) ─────
+  "hotkeys": [
+    { "id": "save-replay", "label": "Save replay", "defaultAccelerator": "CommandOrControl+Shift+R" },
+    { "id": "next-scene",  "label": "Next scene",  "description": "Cycle to the next mapped scene" }
   ],
 
   // ── Auto-rendered settings form ────────────────────────────
@@ -80,6 +87,7 @@ The comments above are for illustration only. Your real `plugin.json` must be st
 | `setupUi` | `string` | | Safe relative path to the setup window HTML. |
 | `permissions` | `string[]` | | See [Permissions](./permissions-and-security). **One invalid permission rejects the whole manifest.** Duplicates are removed. |
 | `settings` | `SettingField[]` | | Auto-rendered settings form. Invalid fields are silently skipped. |
+| `hotkeys` | `HotkeyDeclaration[]` | | Global hotkey actions the streamer can bind. See [Hotkeys](#hotkeys). Max **16**. |
 
 † At least one of `entry` or `ui` is required.
 
@@ -139,6 +147,28 @@ Each entry in `settings` renders as a form control in two places: the plugin's d
 
 See [Storage, Settings & Secrets](./storage-and-settings#secrets).
 :::
+
+## Hotkeys
+
+`hotkeys` declares named global-shortcut actions. Stagehand registers the OS shortcuts, lists them in **Plugin Settings** so the streamer can rebind or clear each one, and calls your [`hotkeys.onTrigger()`](./hotkeys-and-ui#_2-listen-for-triggers) handler when one fires. They only become active if the plugin also has the `hotkeys` permission.
+
+```json
+"permissions": ["hotkeys"],
+"hotkeys": [
+  { "id": "life-lost", "label": "Lose a life", "description": "Subtract one life", "defaultAccelerator": "F8" },
+  { "id": "reset",     "label": "Reset run",   "defaultAccelerator": "CommandOrControl+Shift+0" },
+  { "id": "kill",      "label": "Log a kill" }
+]
+```
+
+| Property | Type | Notes |
+|---|---|---|
+| `id` | `string` | **Required.** Must match `^[a-z0-9][a-z0-9_-]{0,47}$` (case-insensitive). The ID you pass to `hotkeys.onTrigger()`. |
+| `label` | `string` | **Required.** Shown in Plugin Settings. |
+| `description` | `string` | Help text in Plugin Settings. |
+| `defaultAccelerator` | `string` | Electron accelerator such as `CommandOrControl+Shift+R` or `F9`. Must include a modifier or be `F1`–`F24`. Leave it out to ship unbound. |
+
+Like `settings`, invalid entries (a bad `id`, an empty `label`, or a duplicate `id` ignoring case) are **skipped** without rejecting the manifest, and entries past the 16th are dropped. `defaultAccelerator` is checked when the plugin starts, not at install. An invalid or already-taken shortcut shows up as a `conflict` on the binding instead of an install error. See [Accelerator rules](./hotkeys-and-ui#accelerator-rules).
 
 ## Minimal manifests
 

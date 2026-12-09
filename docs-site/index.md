@@ -43,9 +43,24 @@ features:
     linkText: Network APIs
   - icon: <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4c4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v11H9l-5 4V4z"/><path d="M9 9h6"/></svg>
     title: Twitch events & chat
-    details: Subs, gifts, cheers, raids, follows, and Channel Point redemptions — plus chat, announcements, markers, stream info, and moderation.
+    details: Subs, gifts, cheers, raids, follows, and redemptions — plus chat, moderation, stream info, clips, polls, predictions, and redemption refunds.
     link: /reference/sdk#twitch
     linkText: Twitch API
+  - icon: <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4c4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg>
+    title: Managed chat commands
+    details: Register !commands with aliases, role gates, and global & per-user cooldowns. Stagehand parses chat once and blocks cross-plugin collisions.
+    link: /guide/chat-commands
+    linkText: Chat commands
+  - icon: <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4c4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8"/></svg>
+    title: Global hotkeys & host UI
+    details: Streamer-rebindable global shortcuts, native toasts, rail badges, and Ctrl+K Command Palette entries — usable mid-game with your panel closed.
+    link: /guide/hotkeys-and-ui
+    linkText: Hotkeys & UI
+  - icon: <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4c4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.3 11l9.4-4M7.3 13l9.4 4"/></svg>
+    title: Cross-plugin bus
+    details: Expose actions and emit events between plugins, so a tracker can flash the lights and save an OBS replay without either plugin knowing the other.
+    link: /guide/plugin-bus
+    linkText: Plugin bus
   - icon: <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4c4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
     title: Instant collection updates
     details: Publish a plugins.json feed with SHA-256 checksums. Stagehand hot-reloads safe updates in place and pauses any update that asks for new permissions.

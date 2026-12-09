@@ -500,4 +500,14 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   handleShell(IPC.PLUGINS_SET_AUTO_UPDATE, (_evt, enabled: boolean) =>
     pluginManager.setAutoUpdate(enabled)
   )
+  handleShell(
+    IPC.PLUGINS_SET_HOTKEY,
+    (_evt, pluginId: string, hotkeyId: string, accelerator: string | null) =>
+      pluginManager.setHotkeyBinding(pluginId, hotkeyId, accelerator)
+  )
+  handleShell(
+    IPC.PLUGINS_INVOKE_PALETTE_COMMAND,
+    (_evt, pluginId: string, commandId: string) =>
+      pluginManager.invokePaletteCommand(pluginId, commandId)
+  )
 }

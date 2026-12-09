@@ -32,7 +32,8 @@ import type {
 } from './types'
 import type {
   PluginInstallPreview,
-  PluginsState
+  PluginsState,
+  PluginToastPayload
 } from './plugin-types'
 
 export const IPC = {
@@ -166,6 +167,9 @@ export const IPC = {
   PLUGINS_CHECK_UPDATES: 'plugins:check-updates',
   PLUGINS_APPROVE_UPDATE: 'plugins:approve-update',
   PLUGINS_SET_AUTO_UPDATE: 'plugins:set-auto-update',
+  PLUGINS_SET_HOTKEY: 'plugins:set-hotkey',
+  PLUGINS_INVOKE_PALETTE_COMMAND: 'plugins:invoke-palette-command',
+  PLUGINS_TOAST: 'plugins:toast',
   PLUGINS_STATE_CHANGED: 'plugins:state-changed'
 } as const
 
@@ -327,6 +331,13 @@ export interface StagehandApi {
     checkUpdates: () => Promise<ActionResult<PluginsState>>
     approveUpdate: (pluginId: string) => Promise<ActionResult<PluginsState>>
     setAutoUpdate: (enabled: boolean) => Promise<PluginsState>
+    setHotkey: (
+      pluginId: string,
+      hotkeyId: string,
+      accelerator: string | null
+    ) => Promise<ActionResult<PluginsState>>
+    invokePaletteCommand: (pluginId: string, commandId: string) => Promise<ActionResult>
+    onToast: (cb: (payload: PluginToastPayload) => void) => Unsubscribe
     onStateChange: (cb: (state: PluginsState) => void) => Unsubscribe
   }
 }

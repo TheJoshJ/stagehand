@@ -23,6 +23,7 @@ import { dragJustEnded, useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { FlatTab, PLUGIN_STATUS_STYLE, PluginLogsView, PluginSettingsForm } from '@/components/slot/plugins-panel'
+import { PluginHotkeysSection } from '@/components/plugins/plugin-settings-form'
 import type { InstalledPluginView } from '@shared/plugin-types'
 import type { LeftAppItem } from '@shared/types'
 
@@ -331,6 +332,7 @@ function PluginSettingsSurface({
               </div>
             )}
             <PluginSettingsForm plugin={plugin} />
+            <PluginHotkeysSection plugin={plugin} className="mt-2" />
           </div>
         )}
       </div>

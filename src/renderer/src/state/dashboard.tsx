@@ -15,6 +15,7 @@ import { EMPTY_STREAM_INFO } from '@shared/constants'
 import type { PluginsState } from '@shared/plugin-types'
 import { playActivityChime } from '@/lib/activity-sound'
 import { isMainWindow } from '@/lib/window-context'
+import { toast } from '@/lib/toast'
 
 // Shell UI state lives in `./shell`; re-exported so existing imports keep working.
 export {
@@ -217,6 +218,27 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       cancelled = true
       for (const off of unsubs) off()
     }
+  }, [api])
+
+  // Plugin toasts: every window receives the push, but only the main window
+  // surfaces it so pop-outs don't stack duplicates.
+  React.useEffect(() => {
+    if (!api || !isMainWindow) return
+    return api.plugins.onToast((payload) => {
+      const title = payload.description ? `[${payload.pluginName}] ${payload.title}` : payload.title
+      const description = payload.description ?? payload.pluginName
+      switch (payload.level) {
+        case 'success':
+          toast.success(title, description)
+          break
+        case 'error':
+        case 'warn':
+          toast.error(title, description)
+          break
+        default:
+          toast.info(title, description)
+      }
+    })
   }, [api])
 
   // Twitch data depends on mode / connection / broadcaster / watched channel:

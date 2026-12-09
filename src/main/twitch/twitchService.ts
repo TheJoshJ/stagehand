@@ -15,6 +15,12 @@ import type {
   UpdateStreamInfoInput,
   UserCardData
 } from '@shared/types'
+import type {
+  TwitchClipResult,
+  TwitchPollInput,
+  TwitchPredictionInput,
+  TwitchRewardPatch
+} from '@shared/plugin-types'
 import type { TwitchAuthManager } from './authManager'
 import { AnonTwitchChatClient } from './anonChatClient'
 import {
@@ -582,6 +588,23 @@ export class TwitchService {
     return { ok: false, error: 'Connect Twitch in Settings to unlock live actions.' }
   }
 
+  private formatHelixError(err: unknown): string {
+    const statusCode =
+      err && typeof err === 'object' && 'statusCode' in err
+        ? Number((err as { statusCode?: unknown }).statusCode)
+        : undefined
+    const msg = err instanceof Error ? err.message : String(err)
+    if (
+      statusCode === 401 ||
+      statusCode === 403 ||
+      /\b(401|403)\b/.test(msg) ||
+      /missing scope|unauthorized|forbidden/i.test(msg)
+    ) {
+      return 'Missing Twitch permission — reconnect Twitch in Settings to grant it.'
+    }
+    return msg
+  }
+
   async updateStreamInfo(input: UpdateStreamInfoInput): Promise<ActionResult<StreamInfo>> {
     const authState = this.authManager.getAuthState()
     if (authState.mode === 'demo') {
@@ -761,7 +784,7 @@ export class TwitchService {
       await this.apiClient.channels.startChannelCommercial(this.activeBroadcasterId, length)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err) }
     }
   }
 
@@ -895,6 +918,175 @@ export class TwitchService {
     } catch {
       // Non-Affiliate/Partner channels return 403; degrade gracefully to empty list
       return []
+    }
+  }
+
+  async updateRedemptionStatus(
+    rewardId: string,
+    redemptionId: string,
+    status: 'FULFILLED' | 'CANCELED'
+  ): Promise<ActionResult> {
+    const cleanRewardId = rewardId.trim()
+    const cleanRedemptionId = redemptionId.trim()
+    if (!cleanRewardId || !cleanRedemptionId) {
+      return { ok: false, error: 'Reward ID and redemption ID are required.' }
+    }
+    if (status !== 'FULFILLED' && status !== 'CANCELED') {
+      return { ok: false, error: 'Redemption status must be FULFILLED or CANCELED.' }
+    }
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') return { ok: true }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      await this.apiClient.channelPoints.updateRedemptionStatusByIds(
+        this.activeBroadcasterId,
+        cleanRewardId,
+        [cleanRedemptionId],
+        status
+      )
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: this.formatHelixError(err) }
+    }
+  }
+
+  async updateReward(rewardId: string, patch: TwitchRewardPatch): Promise<ActionResult> {
+    const cleanRewardId = rewardId.trim()
+    if (!cleanRewardId) {
+      return { ok: false, error: 'Reward ID is required.' }
+    }
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') return { ok: true }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      await this.apiClient.channelPoints.updateCustomReward(
+        this.activeBroadcasterId,
+        cleanRewardId,
+        {
+          title: patch.title,
+          prompt: patch.prompt,
+          cost: patch.cost,
+          isEnabled: patch.isEnabled,
+          isPaused: patch.isPaused
+        }
+      )
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: this.formatHelixError(err) }
+    }
+  }
+
+  async createClip(): Promise<ActionResult<TwitchClipResult>> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      const id = `demo-clip-${Date.now().toString(36)}`
+      return {
+        ok: true,
+        data: {
+          id,
+          url: `https://clips.twitch.tv/${id}`,
+          editUrl: `https://clips.twitch.tv/${id}/edit`
+        }
+      }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      const clipId = await this.apiClient.clips.createClip({ channel: this.activeBroadcasterId })
+      return {
+        ok: true,
+        data: {
+          id: clipId,
+          url: `https://clips.twitch.tv/${clipId}`,
+          editUrl: `https://clips.twitch.tv/${clipId}/edit`
+        }
+      }
+    } catch (err) {
+      return { ok: false, error: this.formatHelixError(err) }
+    }
+  }
+
+  async createPoll(
+    input: TwitchPollInput
+  ): Promise<ActionResult<{ id: string; title: string }>> {
+    const title = input.title.trim()
+    if (!title) return { ok: false, error: 'Poll title cannot be empty.' }
+
+    const choices = input.choices.map((c) => c.trim()).filter(Boolean)
+    if (choices.length < 2 || choices.length > 5) {
+      return { ok: false, error: 'Polls require between 2 and 5 choices.' }
+    }
+
+    if (!Number.isFinite(input.durationSeconds)) {
+      return { ok: false, error: 'Poll duration must be a valid number of seconds.' }
+    }
+    const duration = Math.max(15, Math.min(1800, Math.round(input.durationSeconds)))
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      return {
+        ok: true,
+        data: { id: `demo-poll-${Date.now().toString(36)}`, title }
+      }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      const poll = await this.apiClient.polls.createPoll(this.activeBroadcasterId, {
+        title,
+        choices,
+        duration,
+        ...(input.channelPointsPerVote && input.channelPointsPerVote > 0
+          ? { channelPointsPerVote: Math.round(input.channelPointsPerVote) }
+          : {})
+      })
+      return { ok: true, data: { id: poll.id, title: poll.title } }
+    } catch (err) {
+      return { ok: false, error: this.formatHelixError(err) }
+    }
+  }
+
+  async createPrediction(
+    input: TwitchPredictionInput
+  ): Promise<ActionResult<{ id: string; title: string }>> {
+    const title = input.title.trim()
+    if (!title) return { ok: false, error: 'Prediction title cannot be empty.' }
+
+    const outcomes = input.outcomes.map((o) => o.trim()).filter(Boolean)
+    if (outcomes.length < 2 || outcomes.length > 10) {
+      return { ok: false, error: 'Predictions require between 2 and 10 outcomes.' }
+    }
+
+    if (!Number.isFinite(input.durationSeconds)) {
+      return { ok: false, error: 'Prediction duration must be a valid number of seconds.' }
+    }
+    const autoLockAfter = Math.max(30, Math.min(1800, Math.round(input.durationSeconds)))
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      return {
+        ok: true,
+        data: { id: `demo-prediction-${Date.now().toString(36)}`, title }
+      }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+
+    try {
+      const prediction = await this.apiClient.predictions.createPrediction(
+        this.activeBroadcasterId,
+        {
+          title,
+          outcomes,
+          autoLockAfter
+        }
+      )
+      return { ok: true, data: { id: prediction.id, title: prediction.title } }
+    } catch (err) {
+      return { ok: false, error: this.formatHelixError(err) }
     }
   }
 

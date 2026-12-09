@@ -26,12 +26,13 @@ import { useLayout } from '@/state/layout'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
-type GroupId = 'panels' | 'layouts' | 'actions'
+type GroupId = 'panels' | 'layouts' | 'actions' | 'plugin-commands'
 
 const GROUPS: ReadonlyArray<{ id: GroupId; label: string }> = [
   { id: 'panels', label: 'Panels & Apps' },
   { id: 'layouts', label: 'Layout Presets' },
-  { id: 'actions', label: 'Quick Actions' }
+  { id: 'actions', label: 'Quick Actions' },
+  { id: 'plugin-commands', label: 'Plugin Commands' }
 ]
 
 interface Command {
@@ -279,6 +280,31 @@ function useCommands(close: () => void): Command[] {
       }
     )
 
+    // Commands registered by enabled plugins (`stagehand.commands.register`).
+    for (const plugin of plugins.plugins) {
+      if (!plugin.enabled || !plugin.paletteCommands?.length) continue
+      const icon = plugin.manifest.icon
+      for (const cmd of plugin.paletteCommands) {
+        const pluginName = cmd.pluginName || plugin.manifest.name
+        cmds.push({
+          id: `plugin-cmd:${plugin.id}:${cmd.id}`,
+          group: 'plugin-commands',
+          label: cmd.label,
+          keywords: `${cmd.keywords ?? ''} ${cmd.description ?? ''} plugin command`,
+          hint: pluginName,
+          icon: icon ? <AppIconView icon={icon} className={ICON} /> : <IconPuzzle className={ICON} />,
+          run: () => {
+            void api.plugins
+              .invokePaletteCommand(cmd.pluginId || plugin.id, cmd.id)
+              .then((r) => {
+                if (!r.ok) toast.error(`${pluginName}: ${cmd.label} failed`, r.error)
+              })
+              .catch((err) => toast.error(`${pluginName}: ${cmd.label} failed`, errText(err)))
+          }
+        })
+      }
+    }
+
     // Close first so the palette's overlay lock releases before the action runs.
     return cmds.map((c) => ({
       ...c,
@@ -387,7 +413,7 @@ function PaletteBody({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search panels, plugins, layouts, actions…"
+          placeholder="Search panels, plugins, layouts, commands…"
           aria-label="Search commands"
           role="combobox"
           aria-expanded
@@ -478,6 +504,8 @@ export function CommandPalette() {
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
+      // A plugin hotkey recorder owns the keyboard while it listens.
+      if (document.activeElement?.closest('[data-hotkey-recording]')) return
       e.preventDefault()
       if (e.repeat) return
       setOpen((o) => !o)

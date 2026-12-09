@@ -4,10 +4,12 @@ import {
   IconBroadcast,
   IconGavel,
   IconKey,
+  IconKeyboard,
   IconMessage,
   IconPencil,
   IconRefresh,
   IconSend,
+  IconPlugConnected,
   IconShieldCheck,
   IconWorld
 } from '@tabler/icons-react'
@@ -25,7 +27,7 @@ import { SectionTitle } from './plugin-primitives'
 /* Permission copy                                                     */
 /* ------------------------------------------------------------------ */
 
-export const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent }> = {
+export const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; note?: string }> = {
   'twitch:events:read': { label: 'Read Twitch stream events (subs, redemptions, bits, raids)', Icon: IconBolt },
   'twitch:chat:read': { label: 'Read Twitch chat messages', Icon: IconMessage },
   'twitch:chat:send': { label: 'Send Twitch chat messages & announcements', Icon: IconSend },
@@ -33,7 +35,17 @@ export const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconCompo
   'twitch:stream:write': { label: 'Edit stream title, category, tags & markers', Icon: IconPencil },
   'twitch:mod': { label: 'Moderate chat (delete, timeout, ban, unban)', Icon: IconGavel },
   secrets: { label: 'Access its own encrypted secrets', Icon: IconKey },
-  overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconBroadcast }
+  overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconBroadcast },
+  hotkeys: {
+    label: 'Global keyboard shortcuts',
+    note: 'Register system-wide hotkeys that trigger plugin actions while other apps are focused',
+    Icon: IconKeyboard
+  },
+  'plugins:bus': {
+    label: 'Cross-plugin automation',
+    note: 'Listen for events from other plugins and invoke their exposed actions',
+    Icon: IconPlugConnected
+  }
 }
 
 export function PermissionLine({
@@ -47,6 +59,7 @@ export function PermissionLine({
 }) {
   let Icon: IconComponent = IconShieldCheck
   let label: React.ReactNode = permission
+  let note: string | undefined
   if (permission.startsWith('network:')) {
     Icon = IconWorld
     label = (
@@ -58,6 +71,7 @@ export function PermissionLine({
   } else if (STATIC_PERMISSIONS[permission]) {
     Icon = STATIC_PERMISSIONS[permission].Icon
     label = STATIC_PERMISSIONS[permission].label
+    note = STATIC_PERMISSIONS[permission].note
   }
   return (
     <li
@@ -68,7 +82,15 @@ export function PermissionLine({
       )}
     >
       <Icon className={cn('size-3.5 shrink-0', isNew ? 'text-primary' : 'text-muted-foreground')} />
-      <span className={cn('min-w-0 flex-1', compact ? 'text-foreground/80' : 'text-foreground/90')}>{label}</span>
+      <span
+        className={cn('min-w-0 flex-1', compact ? 'text-foreground/80' : 'text-foreground/90')}
+        title={compact ? note : undefined}
+      >
+        {label}
+        {note && !compact && (
+          <span className="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground">{note}</span>
+        )}
+      </span>
       {isNew && <span className="shrink-0 text-[10.5px] font-medium text-primary">New</span>}
     </li>
   )

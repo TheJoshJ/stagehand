@@ -145,6 +145,11 @@ const api: StagehandApi = {
     checkUpdates: () => ipcRenderer.invoke(IPC.PLUGINS_CHECK_UPDATES),
     approveUpdate: (pluginId) => ipcRenderer.invoke(IPC.PLUGINS_APPROVE_UPDATE, pluginId),
     setAutoUpdate: (enabled) => ipcRenderer.invoke(IPC.PLUGINS_SET_AUTO_UPDATE, enabled),
+    setHotkey: (pluginId, hotkeyId, accelerator) =>
+      ipcRenderer.invoke(IPC.PLUGINS_SET_HOTKEY, pluginId, hotkeyId, accelerator),
+    invokePaletteCommand: (pluginId, commandId) =>
+      ipcRenderer.invoke(IPC.PLUGINS_INVOKE_PALETTE_COMMAND, pluginId, commandId),
+    onToast: (cb) => subscribe(IPC.PLUGINS_TOAST, cb),
     onStateChange: (cb) => subscribe(IPC.PLUGINS_STATE_CHANGED, cb)
   }
 }

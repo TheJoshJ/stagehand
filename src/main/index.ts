@@ -365,7 +365,10 @@ if (!gotSingleInstanceLock) {
       sendToRenderer(IPC.TWITCH_AUTH_CHANGED, state)
     )
     twitchService = new TwitchService(authManager, {
-      onStreamInfoChanged: (info) => sendToRenderer(IPC.TWITCH_STREAM_INFO_CHANGED, info),
+      onStreamInfoChanged: (info) => {
+        sendToRenderer(IPC.TWITCH_STREAM_INFO_CHANGED, info)
+        pluginManager?.dispatchTwitchStreamInfo(info)
+      },
       onChatSettingsChanged: (settings) =>
         sendToRenderer(IPC.TWITCH_CHAT_SETTINGS_CHANGED, settings),
       onEventReceived: (evt) => {
@@ -376,7 +379,10 @@ if (!gotSingleInstanceLock) {
         sendToRenderer(IPC.TWITCH_CHAT_RECEIVED, msg)
         pluginManager?.dispatchTwitchChat(msg)
       },
-      onChatDeleted: (messageId) => sendToRenderer(IPC.TWITCH_CHAT_DELETED, messageId),
+      onChatDeleted: (messageId) => {
+        sendToRenderer(IPC.TWITCH_CHAT_DELETED, messageId)
+        pluginManager?.dispatchTwitchChatDeleted(messageId)
+      },
       onEmotesChanged: (catalog) => sendToRenderer(IPC.TWITCH_EMOTES_CHANGED, catalog)
     })
     safeLinkViewer = new SafeLinkViewerManager(join(__dirname, '../preload/safeLinkToolbar.js'))
@@ -391,7 +397,8 @@ if (!gotSingleInstanceLock) {
       getMainWindow: () => mainWindow,
       onStateChanged: (state) => sendToRenderer(IPC.PLUGINS_STATE_CHANGED, state),
       onRailItemsChanged: (items, reloadPluginId) =>
-        appViewManager?.setPluginItems(items, reloadPluginId)
+        appViewManager?.setPluginItems(items, reloadPluginId),
+      onPluginToast: (payload) => sendToRenderer(IPC.PLUGINS_TOAST, payload)
     })
 
     registerIpcHandlers({

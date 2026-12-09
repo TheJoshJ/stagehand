@@ -2,12 +2,63 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { WebContents } from 'electron'
+import type { PluginPermission } from '@shared/plugin-types'
+import type { TwitchService } from '../twitch/twitchService'
+import { PluginCommandRegistry } from './commandRegistry'
+import { PluginHotkeyManager } from './hotkeyManager'
+import type { PluginOverlayServer } from './overlayServer'
+import { MAX_BUS_PAYLOAD_BYTES, PluginBus } from './pluginBus'
+import type { PluginSocketManager } from './pluginSockets'
+
+const ipcHarness = vi.hoisted(() => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handlers = new Map<string, (evt: any, ...args: any[]) => unknown>()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const listeners = new Map<string, Set<(evt: any, ...args: any[]) => void>>()
+  return {
+    handlers,
+    listeners,
+    ipcMain: {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      handle: (ch: string, fn: (evt: any, ...args: any[]) => unknown) => {
+        handlers.set(ch, fn)
+      },
+      removeHandler: (ch: string) => {
+        handlers.delete(ch)
+      },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      on: (ch: string, fn: (evt: any, ...args: any[]) => void) => {
+        let set = listeners.get(ch)
+        if (!set) {
+          set = new Set()
+          listeners.set(ch, set)
+        }
+        set.add(fn)
+      },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      removeListener: (ch: string, fn: (evt: any, ...args: any[]) => void) => {
+        listeners.get(ch)?.delete(fn)
+      }
+    }
+  }
+})
+
+vi.mock('electron', () => ({
+  ipcMain: ipcHarness.ipcMain,
+  shell: { openExternal: vi.fn() },
+  globalShortcut: { register: vi.fn(() => true), unregister: vi.fn(), isRegistered: vi.fn(() => false) }
+}))
+
 import {
   MAX_PLUGIN_HTTP_RESPONSE_BYTES,
   MAX_PLUGIN_STORAGE_BYTES,
   executePluginHttpFetch,
   readPluginStorageSafe,
-  writePluginStorageSafe
+  registerSandboxIpc,
+  writePluginStorageSafe,
+  type SandboxIpcContext,
+  type SandboxPluginRecord
 } from './pluginSandboxIpc'
 
 describe('executePluginHttpFetch security controls', () => {
@@ -162,5 +213,362 @@ describe('executePluginHttpFetch security controls', () => {
     const huge = Object.create(null) as Record<string, unknown>
     huge['data'] = 'x'.repeat(MAX_PLUGIN_STORAGE_BYTES + 1024)
     expect(() => writePluginStorageSafe(filePath, huge)).toThrow(/2 MB/i)
+  })
+})
+
+function makePluginRecord(
+  id: string,
+  grantedPermissions: PluginPermission[]
+): SandboxPluginRecord {
+  return {
+    id,
+    manifest: {
+      id,
+      name: `Plugin ${id}`,
+      version: '1.0.0',
+      entry: 'plugin.js',
+      permissions: grantedPermissions
+    },
+    enabled: true,
+    grantedPermissions,
+    settingsValues: {}
+  }
+}
+
+describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
+  afterEach(() => {
+    ipcHarness.handlers.clear()
+    ipcHarness.listeners.clear()
+    vi.restoreAllMocks()
+  })
+
+  function setupIpc(pluginsBySender: Map<number, SandboxPluginRecord>) {
+    const commandRegistry = new PluginCommandRegistry()
+    const hotkeyManager = new PluginHotkeyManager(vi.fn(), {
+      register: vi.fn(() => true),
+      unregister: vi.fn(),
+      isRegistered: vi.fn(() => false)
+    })
+    const pluginBus = new PluginBus()
+    const webContentsByKey = new Map<string, WebContents>()
+    const broadcastBusEvent = vi.fn()
+    const emitPluginToast = vi.fn()
+    const setPluginBadge = vi.fn()
+    const registerPaletteCommand = vi.fn()
+    const unregisterPaletteCommand = vi.fn()
+
+    const twitchService = {
+      getChatSettings: vi.fn(() => ({
+        slowMode: true,
+        slowModeWaitTime: 5,
+        followerMode: false,
+        followerModeDuration: 0,
+        subscriberMode: false,
+        emoteMode: false,
+        uniqueChatMode: false
+      })),
+      updateChatSettings: vi.fn(async () => ({ ok: true })),
+      runCommercial: vi.fn(async () => ({ ok: true })),
+      shoutout: vi.fn(async () => ({ ok: true })),
+      updateRedemptionStatus: vi.fn(async () => ({ ok: true })),
+      updateReward: vi.fn(async () => ({ ok: true })),
+      createClip: vi.fn(async () => ({
+        ok: true,
+        data: { id: 'c1', url: 'https://clips.twitch.tv/c1', editUrl: 'https://clips.twitch.tv/c1/edit' }
+      })),
+      createPoll: vi.fn(async () => ({ ok: true, data: { id: 'p1', title: 'Test Poll' } })),
+      createPrediction: vi.fn(async () => ({ ok: true, data: { id: 'pr1', title: 'Test Pred' } }))
+    } as unknown as TwitchService
+
+    const pluginsById = new Map<string, SandboxPluginRecord>()
+    for (const rec of pluginsBySender.values()) {
+      pluginsById.set(rec.id, rec)
+    }
+
+    const ctx: SandboxIpcContext = {
+      requireCaller: (senderId) => {
+        const rec = pluginsBySender.get(senderId)
+        if (!rec) throw new Error('Unauthorized caller')
+        return rec
+      },
+      getSenderIdentity: (senderId) => {
+        const rec = pluginsBySender.get(senderId)
+        return rec ? { pluginId: rec.id, role: 'worker' } : undefined
+      },
+      getEnabledPlugin: (pluginId) => pluginsById.get(pluginId),
+      getPluginSecrets: () => ({}),
+      resolveEffectiveSettings: () => ({}),
+      getPluginStoragePath: () => '',
+      socketManager: {} as PluginSocketManager,
+      overlayServer: {} as PluginOverlayServer,
+      twitchService,
+      commandRegistry,
+      hotkeyManager,
+      pluginBus,
+      getWorkerWindow: () => undefined,
+      getWorkerReadyPromise: () => undefined,
+      getPanelWebContents: () => undefined,
+      findPluginWebContents: (pluginId, wcId) =>
+        webContentsByKey.get(`${pluginId}:${wcId}`) ?? null,
+      broadcastBusEvent,
+      emitPluginToast,
+      setPluginBadge,
+      registerPaletteCommand,
+      unregisterPaletteCommand,
+      appendLog: vi.fn(),
+      openSetupWindow: vi.fn(() => ({ ok: true }))
+    }
+
+    const controller = registerSandboxIpc(ctx)
+    const invoke = (channel: string, senderId: number, ...args: unknown[]) => {
+      const fn = ipcHarness.handlers.get(channel)
+      if (!fn) throw new Error(`Missing handler for ${channel}`)
+      return fn({ sender: { id: senderId } }, ...args)
+    }
+    const emit = (channel: string, senderId: number, ...args: unknown[]) => {
+      const fns = ipcHarness.listeners.get(channel)
+      if (!fns) return
+      for (const fn of fns) {
+        fn({ sender: { id: senderId } }, ...args)
+      }
+    }
+
+    return {
+      controller,
+      invoke,
+      emit,
+      commandRegistry,
+      hotkeyManager,
+      pluginBus,
+      webContentsByKey,
+      twitchService,
+      broadcastBusEvent,
+      emitPluginToast,
+      setPluginBadge,
+      registerPaletteCommand,
+      unregisterPaletteCommand
+    }
+  }
+
+  it('enforces twitch:chat:read on commands handlers and registers/unregisters commands', () => {
+    const allowed = makePluginRecord('alpha', ['twitch:chat:read'])
+    const denied = makePluginRecord('beta', [])
+    const { controller, invoke } = setupIpc(
+      new Map([
+        [10, allowed],
+        [20, denied]
+      ])
+    )
+
+    expect(() => invoke('stagehand-plugin:commands-register', 20, { trigger: '!hello' })).toThrow(
+      /twitch:chat:read/
+    )
+    expect(() => invoke('stagehand-plugin:commands-list', 20)).toThrow(/twitch:chat:read/)
+
+    const reg = invoke('stagehand-plugin:commands-register', 10, {
+      trigger: 'hello',
+      description: 'Say hi'
+    }) as { trigger: string; pluginId: string }
+    expect(reg.trigger).toBe('!hello')
+    expect(reg.pluginId).toBe('alpha')
+
+    const list = invoke('stagehand-plugin:commands-list', 10) as Array<{ trigger: string }>
+    expect(list).toHaveLength(1)
+    expect(list[0].trigger).toBe('!hello')
+
+    expect(invoke('stagehand-plugin:commands-unregister', 10, '!hello')).toBe(true)
+    expect(invoke('stagehand-plugin:commands-list', 10)).toEqual([])
+    controller.dispose()
+  })
+
+  it('enforces hotkeys permission on hotkeys-list', () => {
+    const allowed = makePluginRecord('hk-ok', ['hotkeys'])
+    const denied = makePluginRecord('hk-no', [])
+    const { controller, invoke, hotkeyManager } = setupIpc(
+      new Map([
+        [10, allowed],
+        [20, denied]
+      ])
+    )
+
+    hotkeyManager.syncPlugin('hk-ok', true, true, [
+      { id: 'clip', label: 'Create Clip', defaultAccelerator: 'CommandOrControl+Shift+C' }
+    ])
+
+    expect(() => invoke('stagehand-plugin:hotkeys-list', 20)).toThrow(/hotkeys/)
+    const bindings = invoke('stagehand-plugin:hotkeys-list', 10) as Array<{
+      id: string
+      active: boolean
+    }>
+    expect(bindings).toHaveLength(1)
+    expect(bindings[0].id).toBe('clip')
+    expect(bindings[0].active).toBe(true)
+    controller.dispose()
+  })
+
+  it('routes bus-invoke with sender verification and rejects unauthorized or oversized calls', async () => {
+    const provider = makePluginRecord('provider', ['plugins:bus'])
+    const caller = makePluginRecord('caller', ['plugins:bus'])
+    const noBus = makePluginRecord('nobus', [])
+    const { controller, invoke, emit, webContentsByKey, broadcastBusEvent } = setupIpc(
+      new Map([
+        [100, provider],
+        [200, caller],
+        [300, noBus]
+      ])
+    )
+
+    expect(() => invoke('stagehand-plugin:bus-expose', 300, 'ping')).toThrow(/plugins:bus/)
+    expect(() => invoke('stagehand-plugin:bus-emit', 300, 'status')).toThrow(/plugins:bus/)
+
+    const sentRequests: Array<{ channel: string; payload: { requestId: string; action: string } }> = []
+    webContentsByKey.set('provider:100', {
+      id: 100,
+      isDestroyed: () => false,
+      send: (channel: string, payload: { requestId: string; action: string }) => {
+        sentRequests.push({ channel, payload })
+      }
+    } as unknown as WebContents)
+
+    invoke('stagehand-plugin:bus-expose', 100, 'get-count', 'Returns count')
+    expect(invoke('stagehand-plugin:bus-list-actions', 200)).toEqual([
+      { pluginId: 'provider', pluginName: 'Plugin provider', action: 'get-count', description: 'Returns count' }
+    ])
+
+    invoke('stagehand-plugin:bus-emit', 200, 'alert.fired', { ok: true })
+    expect(broadcastBusEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ fromPluginId: 'caller', topic: 'alert.fired', payload: { ok: true } })
+    )
+
+    // Oversized payload is rejected before dispatch
+    const oversized = await invoke(
+      'stagehand-plugin:bus-invoke',
+      200,
+      'provider',
+      'get-count',
+      'x'.repeat(MAX_BUS_PAYLOAD_BYTES + 10)
+    )
+    expect(oversized).toEqual({ ok: false, error: expect.stringMatching(/256 KB/i) })
+
+    const pendingPromise = invoke('stagehand-plugin:bus-invoke', 200, 'provider', 'get-count', {
+      inc: 1
+    })
+    expect(sentRequests).toHaveLength(1)
+    expect(sentRequests[0].channel).toBe('stagehand-plugin:bus-action-request')
+    const { requestId } = sentRequests[0].payload
+
+    // Spoofed response from another sender ID must be ignored
+    emit('stagehand-plugin:bus-action-response', 300, {
+      requestId,
+      ok: true,
+      data: 'spoofed'
+    })
+
+    // Legitimate response from expected owner WebContents resolves the promise
+    emit('stagehand-plugin:bus-action-response', 100, {
+      requestId,
+      ok: true,
+      data: { count: 42 }
+    })
+
+    await expect(pendingPromise).resolves.toEqual({ ok: true, data: { count: 42 }, error: undefined })
+    controller.dispose()
+  })
+
+  it('allows ui helpers without extra dangerous permissions and forwards to manager callbacks', () => {
+    const basic = makePluginRecord('basic', [])
+    const {
+      controller,
+      invoke,
+      emitPluginToast,
+      setPluginBadge,
+      registerPaletteCommand,
+      unregisterPaletteCommand
+    } = setupIpc(new Map([[42, basic]]))
+
+    invoke('stagehand-plugin:ui-toast', 42, { title: 'Saved', level: 'success' })
+    expect(emitPluginToast).toHaveBeenCalledWith(basic, { title: 'Saved', level: 'success' })
+
+    invoke('stagehand-plugin:ui-set-badge', 42, 'LIVE')
+    expect(setPluginBadge).toHaveBeenCalledWith('basic', 'LIVE')
+
+    invoke('stagehand-plugin:ui-register-palette-command', 42, { id: 'run', label: 'Run Task' })
+    expect(registerPaletteCommand).toHaveBeenCalledWith(basic, 42, { id: 'run', label: 'Run Task' })
+
+    invoke('stagehand-plugin:ui-unregister-palette-command', 42, 'run')
+    expect(unregisterPaletteCommand).toHaveBeenCalledWith('basic', 'run')
+    controller.dispose()
+  })
+
+  it('enforces twitch:stream:read and twitch:stream:write on expanded Twitch handlers', async () => {
+    const readOnly = makePluginRecord('reader', ['twitch:stream:read'])
+    const writer = makePluginRecord('writer', ['twitch:stream:read', 'twitch:stream:write'])
+    const { controller, invoke, twitchService } = setupIpc(
+      new Map([
+        [1, readOnly],
+        [2, writer]
+      ])
+    )
+
+    expect(invoke('stagehand-plugin:twitch-get-chat-settings', 1)).toEqual(
+      expect.objectContaining({ slowMode: true })
+    )
+    expect(() => invoke('stagehand-plugin:twitch-update-chat-settings', 1, { emoteMode: true })).toThrow(
+      /twitch:stream:write/
+    )
+    expect(() => invoke('stagehand-plugin:twitch-run-commercial', 1, 30)).toThrow(
+      /twitch:stream:write/
+    )
+    expect(() => invoke('stagehand-plugin:twitch-shoutout', 1, 'someone')).toThrow(
+      /twitch:stream:write/
+    )
+    expect(() =>
+      invoke('stagehand-plugin:twitch-update-redemption', 1, 'r1', 'red1', 'FULFILLED')
+    ).toThrow(/twitch:stream:write/)
+    expect(() => invoke('stagehand-plugin:twitch-update-reward', 1, 'r1', { cost: 100 })).toThrow(
+      /twitch:stream:write/
+    )
+    expect(() => invoke('stagehand-plugin:twitch-create-clip', 1)).toThrow(/twitch:stream:write/)
+    expect(() =>
+      invoke('stagehand-plugin:twitch-create-poll', 1, {
+        title: 'Q',
+        choices: ['A', 'B'],
+        durationSeconds: 60
+      })
+    ).toThrow(/twitch:stream:write/)
+    expect(() =>
+      invoke('stagehand-plugin:twitch-create-prediction', 1, {
+        title: 'P',
+        outcomes: ['Y', 'N'],
+        durationSeconds: 60
+      })
+    ).toThrow(/twitch:stream:write/)
+
+    await invoke('stagehand-plugin:twitch-update-chat-settings', 2, { emoteMode: true })
+    await invoke('stagehand-plugin:twitch-run-commercial', 2, 60)
+    await invoke('stagehand-plugin:twitch-shoutout', 2, 'friend')
+    await invoke('stagehand-plugin:twitch-update-redemption', 2, 'r1', 'red1', 'FULFILLED')
+    await invoke('stagehand-plugin:twitch-update-reward', 2, 'r1', { isPaused: true })
+    await invoke('stagehand-plugin:twitch-create-clip', 2)
+    await invoke('stagehand-plugin:twitch-create-poll', 2, {
+      title: 'Q',
+      choices: ['A', 'B'],
+      durationSeconds: 60
+    })
+    await invoke('stagehand-plugin:twitch-create-prediction', 2, {
+      title: 'P',
+      outcomes: ['Y', 'N'],
+      durationSeconds: 60
+    })
+
+    expect(twitchService.updateChatSettings).toHaveBeenCalledWith({ emoteMode: true })
+    expect(twitchService.runCommercial).toHaveBeenCalledWith(60)
+    expect(twitchService.shoutout).toHaveBeenCalledWith('friend')
+    expect(twitchService.updateRedemptionStatus).toHaveBeenCalledWith('r1', 'red1', 'FULFILLED')
+    expect(twitchService.updateReward).toHaveBeenCalledWith('r1', { isPaused: true })
+    expect(twitchService.createClip).toHaveBeenCalled()
+    expect(twitchService.createPoll).toHaveBeenCalled()
+    expect(twitchService.createPrediction).toHaveBeenCalled()
+    controller.dispose()
   })
 })

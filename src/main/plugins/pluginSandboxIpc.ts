@@ -1,15 +1,28 @@
 import { randomUUID } from 'crypto'
-import { ipcMain, shell, type BrowserWindow, type WebContents } from 'electron'
+import {
+  ipcMain,
+  shell,
+  type BrowserWindow,
+  type IpcMainEvent,
+  type WebContents
+} from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
-import type { ActionResult, AnnouncementColor } from '@shared/types'
+import type { ActionResult, AnnouncementColor, ChatSettings } from '@shared/types'
 import type {
+  ChatCommandDefinition,
+  PluginBusEvent,
   PluginHttpRequestInit,
   PluginHttpResponse,
   PluginManifest,
-  PluginPermission
+  PluginPermission,
+  TwitchPollInput,
+  TwitchPredictionInput,
+  TwitchRewardPatch
 } from '@shared/plugin-types'
 import { fetchWithSafeRedirects } from '../net/urlGuard'
 import type { TwitchService } from '../twitch/twitchService'
+import type { PluginCommandRegistry } from './commandRegistry'
+import type { PluginHotkeyManager } from './hotkeyManager'
 import type { PluginOverlayServer } from './overlayServer'
 import {
   hasPermission,
@@ -17,6 +30,7 @@ import {
   isUrlAllowedByPermissions,
   resolveSecretPlaceholders
 } from './permissions'
+import { MAX_BUS_PAYLOAD_BYTES, type PluginBus } from './pluginBus'
 import type { PluginSocketManager } from './pluginSockets'
 
 export const MAX_PLUGIN_HTTP_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -41,15 +55,32 @@ export interface SandboxPluginRecord {
 export interface SandboxIpcContext {
   requireCaller: (senderId: number) => SandboxPluginRecord
   getSenderIdentity: (senderId: number) => { pluginId: string; role: 'worker' | 'panel' } | undefined
+  getEnabledPlugin: (pluginId: string) => SandboxPluginRecord | undefined
   getPluginSecrets: (pluginId: string) => Record<string, string>
   resolveEffectiveSettings: (rec: SandboxPluginRecord) => Record<string, string | number | boolean>
   getPluginStoragePath: (pluginId: string) => string
   socketManager: PluginSocketManager
   overlayServer: PluginOverlayServer
   twitchService: TwitchService
+  commandRegistry: PluginCommandRegistry
+  hotkeyManager: PluginHotkeyManager
+  pluginBus: PluginBus
   getWorkerWindow: (pluginId: string) => BrowserWindow | undefined
   getWorkerReadyPromise: (pluginId: string) => Promise<void> | undefined
   getPanelWebContents: (pluginId: string) => Set<WebContents> | undefined
+  findPluginWebContents: (pluginId: string, wcId: number) => WebContents | null
+  broadcastBusEvent: (event: PluginBusEvent) => void
+  emitPluginToast: (
+    rec: SandboxPluginRecord,
+    opts: { level?: 'info' | 'success' | 'warn' | 'error'; title: string; description?: string }
+  ) => void
+  setPluginBadge: (pluginId: string, badge: string | null) => void
+  registerPaletteCommand: (
+    rec: SandboxPluginRecord,
+    ownerWcId: number,
+    cmd: { id: string; label: string; description?: string; keywords?: string }
+  ) => void
+  unregisterPaletteCommand: (pluginId: string, commandId: string) => void
   appendLog: (pluginId: string, level: 'info' | 'warn' | 'error', message: string) => void
   openSetupWindow: (pluginId: string) => ActionResult
 }
@@ -212,8 +243,27 @@ export interface SandboxIpcController {
 
 export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController {
   const pendingRpcs = new Map<string, PendingRpc>()
+  const pendingBusRpcs = new Map<string, PendingRpc>()
+  const handledChannels: string[] = []
+  const registeredListeners: Array<{
+    channel: string
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    listener: (evt: IpcMainEvent, ...args: any[]) => void
+  }> = []
 
-  ipcMain.handle('stagehand-plugin:get-info', (evt) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handle = (channel: string, listener: (evt: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => {
+    handledChannels.push(channel)
+    ipcMain.handle(channel, listener)
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const on = (channel: string, listener: (evt: IpcMainEvent, ...args: any[]) => void) => {
+    registeredListeners.push({ channel, listener })
+    ipcMain.on(channel, listener)
+  }
+
+  handle('stagehand-plugin:get-info', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     return {
       id: rec.id,
@@ -223,7 +273,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   })
 
-  ipcMain.handle(
+  handle(
     'stagehand-plugin:http-fetch',
     async (evt, url: string, init?: PluginHttpRequestInit): Promise<PluginHttpResponse> => {
       const rec = ctx.requireCaller(evt.sender.id)
@@ -242,23 +292,23 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
   )
 
   // Permission-gated WebSockets (for OBS Studio WebSocket v5, local bridges, etc.)
-  ipcMain.handle('stagehand-plugin:ws-connect', (evt, url: string) => {
+  handle('stagehand-plugin:ws-connect', (evt, url: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     return ctx.socketManager.connect(rec.id, evt.sender, url, rec.grantedPermissions)
   })
 
-  ipcMain.handle('stagehand-plugin:ws-send', (evt, socketId: string, data: string) => {
+  handle('stagehand-plugin:ws-send', (evt, socketId: string, data: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     ctx.socketManager.send(rec.id, socketId, data)
   })
 
-  ipcMain.handle('stagehand-plugin:ws-close', (evt, socketId: string) => {
+  handle('stagehand-plugin:ws-close', (evt, socketId: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     ctx.socketManager.close(rec.id, socketId)
   })
 
   // Guarded Twitch APIs
-  ipcMain.handle('stagehand-plugin:twitch-get-stream-info', (evt) => {
+  handle('stagehand-plugin:twitch-get-stream-info', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'twitch:stream:read')) {
       throw new Error('Missing permission: twitch:stream:read')
@@ -266,7 +316,23 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return ctx.twitchService.getStreamInfo()
   })
 
-  ipcMain.handle('stagehand-plugin:twitch-get-rewards', (evt) => {
+  handle('stagehand-plugin:twitch-get-chat-settings', (evt) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:stream:read')) {
+      throw new Error('Missing permission: twitch:stream:read')
+    }
+    return ctx.twitchService.getChatSettings()
+  })
+
+  handle('stagehand-plugin:twitch-update-chat-settings', (evt, patch: Partial<ChatSettings>) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+      throw new Error('Missing permission: twitch:stream:write')
+    }
+    return ctx.twitchService.updateChatSettings(patch)
+  })
+
+  handle('stagehand-plugin:twitch-get-rewards', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'twitch:events:read')) {
       throw new Error('Missing permission: twitch:events:read')
@@ -274,7 +340,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return ctx.twitchService.getChannelPointRewards()
   })
 
-  ipcMain.handle(
+  handle(
     'stagehand-plugin:twitch-send-chat',
     (evt, message: string, replyParentMessageId?: string) => {
       const rec = ctx.requireCaller(evt.sender.id)
@@ -285,7 +351,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   )
 
-  ipcMain.handle(
+  handle(
     'stagehand-plugin:twitch-send-announcement',
     (evt, message: string, color?: AnnouncementColor) => {
       const rec = ctx.requireCaller(evt.sender.id)
@@ -296,7 +362,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   )
 
-  ipcMain.handle('stagehand-plugin:twitch-create-marker', (evt, description?: string) => {
+  handle('stagehand-plugin:twitch-create-marker', (evt, description?: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
       throw new Error('Missing permission: twitch:stream:write')
@@ -304,7 +370,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return ctx.twitchService.createStreamMarker(description)
   })
 
-  ipcMain.handle(
+  handle(
     'stagehand-plugin:twitch-update-stream-info',
     (evt, patch: { title?: string; categoryId?: string; tags?: string[] }) => {
       const rec = ctx.requireCaller(evt.sender.id)
@@ -315,7 +381,69 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   )
 
-  ipcMain.handle(
+  handle(
+    'stagehand-plugin:twitch-run-commercial',
+    (evt, length: 30 | 60 | 90 | 120 | 150 | 180) => {
+      const rec = ctx.requireCaller(evt.sender.id)
+      if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+        throw new Error('Missing permission: twitch:stream:write')
+      }
+      return ctx.twitchService.runCommercial(length)
+    }
+  )
+
+  handle('stagehand-plugin:twitch-shoutout', (evt, targetLogin: string) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+      throw new Error('Missing permission: twitch:stream:write')
+    }
+    return ctx.twitchService.shoutout(targetLogin)
+  })
+
+  handle(
+    'stagehand-plugin:twitch-update-redemption',
+    (evt, rewardId: string, redemptionId: string, status: 'FULFILLED' | 'CANCELED') => {
+      const rec = ctx.requireCaller(evt.sender.id)
+      if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+        throw new Error('Missing permission: twitch:stream:write')
+      }
+      return ctx.twitchService.updateRedemptionStatus(rewardId, redemptionId, status)
+    }
+  )
+
+  handle('stagehand-plugin:twitch-update-reward', (evt, rewardId: string, patch: TwitchRewardPatch) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+      throw new Error('Missing permission: twitch:stream:write')
+    }
+    return ctx.twitchService.updateReward(rewardId, patch)
+  })
+
+  handle('stagehand-plugin:twitch-create-clip', (evt) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+      throw new Error('Missing permission: twitch:stream:write')
+    }
+    return ctx.twitchService.createClip()
+  })
+
+  handle('stagehand-plugin:twitch-create-poll', (evt, input: TwitchPollInput) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+      throw new Error('Missing permission: twitch:stream:write')
+    }
+    return ctx.twitchService.createPoll(input)
+  })
+
+  handle('stagehand-plugin:twitch-create-prediction', (evt, input: TwitchPredictionInput) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
+      throw new Error('Missing permission: twitch:stream:write')
+    }
+    return ctx.twitchService.createPrediction(input)
+  })
+
+  handle(
     'stagehand-plugin:twitch-ban-user',
     (evt, input: { userId: string; durationSeconds?: number; reason?: string }) => {
       const rec = ctx.requireCaller(evt.sender.id)
@@ -326,7 +454,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   )
 
-  ipcMain.handle('stagehand-plugin:twitch-unban-user', (evt, userId: string) => {
+  handle('stagehand-plugin:twitch-unban-user', (evt, userId: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'twitch:mod')) {
       throw new Error('Missing permission: twitch:mod')
@@ -334,7 +462,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return ctx.twitchService.unbanUser(userId)
   })
 
-  ipcMain.handle('stagehand-plugin:twitch-delete-message', (evt, messageId: string) => {
+  handle('stagehand-plugin:twitch-delete-message', (evt, messageId: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'twitch:mod')) {
       throw new Error('Missing permission: twitch:mod')
@@ -342,26 +470,213 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return ctx.twitchService.deleteMessage(messageId)
   })
 
+  // Managed Chat Commands (requires `twitch:chat:read`)
+  handle('stagehand-plugin:commands-register', (evt, def: ChatCommandDefinition) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:chat:read')) {
+      throw new Error('Missing permission: twitch:chat:read')
+    }
+    return ctx.commandRegistry.register(rec.id, rec.manifest.name, evt.sender.id, def)
+  })
+
+  handle('stagehand-plugin:commands-unregister', (evt, trigger: string) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:chat:read')) {
+      throw new Error('Missing permission: twitch:chat:read')
+    }
+    return ctx.commandRegistry.unregister(rec.id, trigger)
+  })
+
+  handle('stagehand-plugin:commands-list', (evt) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'twitch:chat:read')) {
+      throw new Error('Missing permission: twitch:chat:read')
+    }
+    return ctx.commandRegistry.list()
+  })
+
+  // Global Hotkeys (requires `hotkeys`)
+  handle('stagehand-plugin:hotkeys-list', (evt) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'hotkeys')) {
+      throw new Error('Missing permission: hotkeys')
+    }
+    return ctx.hotkeyManager.getBindings(rec.id)
+  })
+
+  // Inter-plugin Event & Action Bus (requires `plugins:bus`)
+  handle('stagehand-plugin:bus-expose', (evt, action: string, description?: string) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'plugins:bus')) {
+      throw new Error('Missing permission: plugins:bus')
+    }
+    ctx.pluginBus.exposeAction(rec.id, rec.manifest.name, evt.sender.id, action, description)
+  })
+
+  handle('stagehand-plugin:bus-unexpose', (evt, action: string) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'plugins:bus')) {
+      throw new Error('Missing permission: plugins:bus')
+    }
+    ctx.pluginBus.removeAction(rec.id, action)
+  })
+
+  handle('stagehand-plugin:bus-list-actions', (evt) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'plugins:bus')) {
+      throw new Error('Missing permission: plugins:bus')
+    }
+    return ctx.pluginBus.listActions()
+  })
+
+  handle('stagehand-plugin:bus-emit', (evt, topic: string, payload?: unknown) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'plugins:bus')) {
+      throw new Error('Missing permission: plugins:bus')
+    }
+    const busEvent = ctx.pluginBus.createEvent(rec.id, rec.manifest.name, topic, payload)
+    ctx.broadcastBusEvent(busEvent)
+  })
+
+  handle(
+    'stagehand-plugin:bus-invoke',
+    async (evt, targetPluginId: string, action: string, payload?: unknown) => {
+      const rec = ctx.requireCaller(evt.sender.id)
+      if (!hasPermission(rec.grantedPermissions, 'plugins:bus')) {
+        throw new Error('Missing permission: plugins:bus')
+      }
+      if (typeof targetPluginId !== 'string' || !targetPluginId.trim()) {
+        return { ok: false, error: 'Target plugin ID is required.' }
+      }
+      if (typeof action !== 'string' || !action.trim()) {
+        return { ok: false, error: 'Bus action name is required.' }
+      }
+      if (payload !== undefined) {
+        let serialized: string | undefined
+        try {
+          serialized = JSON.stringify(payload)
+        } catch {
+          return { ok: false, error: 'Bus payload must be JSON-serializable.' }
+        }
+        if (
+          serialized !== undefined &&
+          Buffer.byteLength(serialized, 'utf-8') > MAX_BUS_PAYLOAD_BYTES
+        ) {
+          return {
+            ok: false,
+            error: `Bus payload exceeds maximum size of ${MAX_BUS_PAYLOAD_BYTES} bytes (256 KB).`
+          }
+        }
+      }
+
+      const cleanTargetId = targetPluginId.trim()
+      const cleanAction = action.trim()
+      const targetRec = ctx.getEnabledPlugin(cleanTargetId)
+      if (!targetRec || !hasPermission(targetRec.grantedPermissions, 'plugins:bus')) {
+        return { ok: false, error: `Plugin "${cleanTargetId}" is not available on the plugin bus.` }
+      }
+
+      const owner = ctx.pluginBus.findActionOwner(cleanTargetId, cleanAction)
+      if (!owner) {
+        return {
+          ok: false,
+          error: `Action "${cleanAction}" is not exposed by plugin "${cleanTargetId}".`
+        }
+      }
+
+      const targetWc = ctx.findPluginWebContents(cleanTargetId, owner.ownerWcId)
+      if (!targetWc || targetWc.isDestroyed()) {
+        return {
+          ok: false,
+          error: `Target plugin "${cleanTargetId}" handler is no longer running.`
+        }
+      }
+
+      const requestId = randomUUID()
+      const expectedOwnerWcId = owner.ownerWcId
+      return new Promise<ActionResult<unknown>>((resolve) => {
+        const timer = setTimeout(() => {
+          pendingBusRpcs.delete(requestId)
+          resolve({
+            ok: false,
+            error: `Plugin bus action "${cleanTargetId}:${cleanAction}" timed out.`
+          })
+        }, 15_000)
+        pendingBusRpcs.set(requestId, { resolve, timer, expectedWorkerWcId: expectedOwnerWcId })
+        targetWc.send('stagehand-plugin:bus-action-request', {
+          requestId,
+          action: cleanAction,
+          payload,
+          fromPluginId: rec.id,
+          fromPluginName: rec.manifest.name
+        })
+      })
+    }
+  )
+
+  on(
+    'stagehand-plugin:bus-action-response',
+    (evt, res: { requestId: string; ok: boolean; data?: unknown; error?: string }) => {
+      if (!res || typeof res.requestId !== 'string') return
+      const pending = pendingBusRpcs.get(res.requestId)
+      if (!pending) return
+      if (evt.sender.id !== pending.expectedWorkerWcId) return
+      clearTimeout(pending.timer)
+      pendingBusRpcs.delete(res.requestId)
+      pending.resolve({ ok: Boolean(res.ok), data: res.data, error: res.error })
+    }
+  )
+
+  // Plugin UI Helpers (bounded & rate-limited, no extra dangerous permission needed)
+  handle(
+    'stagehand-plugin:ui-toast',
+    (
+      evt,
+      opts: { level?: 'info' | 'success' | 'warn' | 'error'; title: string; description?: string }
+    ) => {
+      const rec = ctx.requireCaller(evt.sender.id)
+      ctx.emitPluginToast(rec, opts)
+    }
+  )
+
+  handle('stagehand-plugin:ui-set-badge', (evt, badge: string | null) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    ctx.setPluginBadge(rec.id, badge)
+  })
+
+  handle(
+    'stagehand-plugin:ui-register-palette-command',
+    (evt, cmd: { id: string; label: string; description?: string; keywords?: string }) => {
+      const rec = ctx.requireCaller(evt.sender.id)
+      ctx.registerPaletteCommand(rec, evt.sender.id, cmd)
+    }
+  )
+
+  handle('stagehand-plugin:ui-unregister-palette-command', (evt, commandId: string) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    ctx.unregisterPaletteCommand(rec.id, commandId)
+  })
+
   // Plugin Settings
-  ipcMain.handle('stagehand-plugin:settings-get-all', (evt) => {
+  handle('stagehand-plugin:settings-get-all', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     return ctx.resolveEffectiveSettings(rec)
   })
 
-  ipcMain.handle('stagehand-plugin:settings-get', (evt, key: string) => {
+  handle('stagehand-plugin:settings-get', (evt, key: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     const settings = ctx.resolveEffectiveSettings(rec)
     return Object.prototype.hasOwnProperty.call(settings, key) ? settings[key] : undefined
   })
 
   // Plugin Secrets
-  ipcMain.handle('stagehand-plugin:secrets-has', (evt, key: string) => {
+  handle('stagehand-plugin:secrets-has', (evt, key: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     const secrets = ctx.getPluginSecrets(rec.id)
     return Boolean(Object.prototype.hasOwnProperty.call(secrets, key) ? secrets[key] : undefined)
   })
 
-  ipcMain.handle('stagehand-plugin:secrets-get', (evt, key: string) => {
+  handle('stagehand-plugin:secrets-get', (evt, key: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'secrets')) {
       throw new Error('Missing permission: secrets')
@@ -371,12 +686,12 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
   })
 
   // Namespaced Plugin KV Storage
-  ipcMain.handle('stagehand-plugin:storage-get-all', (evt) => {
+  handle('stagehand-plugin:storage-get-all', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     return readPluginStorageSafe(ctx.getPluginStoragePath(rec.id))
   })
 
-  ipcMain.handle('stagehand-plugin:storage-get', (evt, key: unknown) => {
+  handle('stagehand-plugin:storage-get', (evt, key: unknown) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!isSafeStorageKey(key)) {
       throw new Error('Invalid storage key.')
@@ -385,7 +700,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return data[key]
   })
 
-  ipcMain.handle('stagehand-plugin:storage-set', (evt, key: unknown, value: unknown) => {
+  handle('stagehand-plugin:storage-set', (evt, key: unknown, value: unknown) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!isSafeStorageKey(key)) {
       throw new Error('Invalid storage key.')
@@ -396,7 +711,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     writePluginStorageSafe(filePath, data)
   })
 
-  ipcMain.handle('stagehand-plugin:storage-delete', (evt, key: unknown) => {
+  handle('stagehand-plugin:storage-delete', (evt, key: unknown) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!isSafeStorageKey(key)) {
       throw new Error('Invalid storage key.')
@@ -408,7 +723,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
   })
 
   // Local OBS Browser Source Overlay Server (requires `overlay` permission)
-  ipcMain.handle('stagehand-plugin:overlay-get-base-url', async (evt) => {
+  handle('stagehand-plugin:overlay-get-base-url', async (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'overlay')) {
       throw new Error('Missing permission: overlay')
@@ -416,7 +731,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return ctx.overlayServer.getBaseUrl(rec.id)
   })
 
-  ipcMain.handle('stagehand-plugin:overlay-set-state', async (evt, state: unknown) => {
+  handle('stagehand-plugin:overlay-set-state', async (evt, state: unknown) => {
     const rec = ctx.requireCaller(evt.sender.id)
     if (!hasPermission(rec.grantedPermissions, 'overlay')) {
       throw new Error('Missing permission: overlay')
@@ -425,7 +740,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
   })
 
   // Intra-plugin RPC (panel.html -> same plugin's background worker)
-  ipcMain.handle(
+  handle(
     'stagehand-plugin:rpc-invoke',
     async (evt, channel: string, payload?: unknown) => {
       const rec = ctx.requireCaller(evt.sender.id)
@@ -457,7 +772,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   )
 
-  ipcMain.on(
+  on(
     'stagehand-plugin:rpc-response',
     (evt, res: { requestId: string; ok: boolean; data?: unknown; error?: string }) => {
       const pending = pendingRpcs.get(res.requestId)
@@ -469,7 +784,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   )
 
-  ipcMain.on('stagehand-plugin:rpc-emit', (evt, channel: string, payload?: unknown) => {
+  on('stagehand-plugin:rpc-emit', (evt, channel: string, payload?: unknown) => {
     const identity = ctx.getSenderIdentity(evt.sender.id)
     if (!identity) return
     const panels = ctx.getPanelWebContents(identity.pluginId)
@@ -481,7 +796,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   })
 
-  ipcMain.on(
+  on(
     'stagehand-plugin:log',
     (evt, level: 'info' | 'warn' | 'error', message: string) => {
       const identity = ctx.getSenderIdentity(evt.sender.id)
@@ -490,7 +805,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     }
   )
 
-  ipcMain.handle('stagehand-plugin:open-external', (evt, url: string) => {
+  handle('stagehand-plugin:open-external', (evt, url: string) => {
     ctx.requireCaller(evt.sender.id)
     if (typeof url !== 'string') return undefined
     try {
@@ -504,18 +819,31 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     return undefined
   })
 
-  ipcMain.handle('stagehand-plugin:open-setup', (evt) => {
+  handle('stagehand-plugin:open-setup', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     return ctx.openSetupWindow(rec.id)
   })
 
   return {
     dispose: () => {
+      for (const ch of handledChannels) {
+        ipcMain.removeHandler(ch)
+      }
+      handledChannels.length = 0
+      for (const { channel, listener } of registeredListeners) {
+        ipcMain.removeListener(channel, listener)
+      }
+      registeredListeners.length = 0
       for (const [, pending] of pendingRpcs) {
         clearTimeout(pending.timer)
         pending.resolve({ ok: false, error: 'Application shutting down' })
       }
       pendingRpcs.clear()
+      for (const [, pending] of pendingBusRpcs) {
+        clearTimeout(pending.timer)
+        pending.resolve({ ok: false, error: 'Application shutting down' })
+      }
+      pendingBusRpcs.clear()
     }
   }
 }

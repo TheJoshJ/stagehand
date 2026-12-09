@@ -37,7 +37,7 @@ import {
 } from './plugin-helpers'
 import { BuiltInTag, PluginIcon, SectionTitle, StatusDot, Tag } from './plugin-primitives'
 import { PermissionLine, PermissionList } from './plugin-install-review'
-import { PluginSettingsForm } from './plugin-settings-form'
+import { PluginHotkeysSection, PluginSettingsForm } from './plugin-settings-form'
 import { PluginLogsView } from './plugin-logs'
 import { BannerBadge, PluginBanner } from './plugin-card'
 
@@ -80,7 +80,8 @@ function SubTab({ active, onClick, children }: { active: boolean; onClick: () =>
 }
 
 function InstalledDetailBody({ plugin }: { plugin: InstalledPluginView }) {
-  const hasSettings = (plugin.manifest.settings ?? []).length > 0
+  const hasSettings =
+    (plugin.manifest.settings ?? []).length > 0 || (plugin.hotkeyBindings ?? []).length > 0
   const [tab, setTab] = React.useState<DetailTab>(() => (hasSettings ? 'settings' : 'permissions'))
 
   return (
@@ -107,6 +108,7 @@ function InstalledDetailBody({ plugin }: { plugin: InstalledPluginView }) {
             </div>
           )}
           <PluginSettingsForm plugin={plugin} />
+          <PluginHotkeysSection plugin={plugin} className="mt-2" />
         </div>
       )}
       {tab === 'permissions' && (

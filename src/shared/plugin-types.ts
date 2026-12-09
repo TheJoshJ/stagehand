@@ -1,4 +1,4 @@
-import type { AppIcon } from './types'
+import type { AppIcon, ChatMessage } from './types'
 
 export type PluginStaticPermission =
   | 'twitch:events:read'
@@ -9,8 +9,125 @@ export type PluginStaticPermission =
   | 'twitch:mod'
   | 'secrets'
   | 'overlay'
+  | 'hotkeys'
+  | 'plugins:bus'
 
 export type PluginPermission = PluginStaticPermission | `network:${string}`
+
+export interface PluginHotkeyDeclaration {
+  id: string
+  label: string
+  description?: string
+  defaultAccelerator?: string
+}
+
+export interface PluginHotkeyBinding {
+  id: string
+  label: string
+  description?: string
+  defaultAccelerator?: string
+  accelerator: string | null
+  active: boolean
+  conflict?: string
+}
+
+export interface PluginPaletteCommand {
+  id: string
+  pluginId: string
+  pluginName: string
+  label: string
+  description?: string
+  keywords?: string
+}
+
+export interface PluginToastPayload {
+  pluginId: string
+  pluginName: string
+  level: 'info' | 'success' | 'warn' | 'error'
+  title: string
+  description?: string
+}
+
+export type ChatCommandRole = 'everyone' | 'subscriber' | 'vip' | 'moderator' | 'broadcaster'
+
+export interface ChatCommandDefinition {
+  trigger: string
+  aliases?: string[]
+  description?: string
+  usage?: string
+  minRole?: ChatCommandRole
+  cooldownSec?: number
+  userCooldownSec?: number
+  broadcasterBypassCooldown?: boolean
+  enabled?: boolean
+}
+
+export interface RegisteredChatCommand {
+  trigger: string
+  aliases: string[]
+  description: string
+  usage?: string
+  minRole: ChatCommandRole
+  cooldownSec: number
+  userCooldownSec: number
+  broadcasterBypassCooldown: boolean
+  enabled: boolean
+  pluginId: string
+  pluginName: string
+  usageCount: number
+  lastUsedAt: number | null
+}
+
+export interface ChatCommandInvocation {
+  trigger: string
+  matchedAlias: string
+  args: string[]
+  rawArgs: string
+  target?: string
+  message: ChatMessage
+}
+
+export interface PluginBusActionInfo {
+  pluginId: string
+  pluginName: string
+  action: string
+  description?: string
+}
+
+export interface PluginBusEvent {
+  fromPluginId: string
+  fromPluginName: string
+  topic: string
+  payload: unknown
+  timestamp: number
+}
+
+export interface TwitchRewardPatch {
+  title?: string
+  prompt?: string
+  cost?: number
+  isEnabled?: boolean
+  isPaused?: boolean
+}
+
+export interface TwitchPollInput {
+  title: string
+  choices: string[]
+  durationSeconds: number
+  channelPointsPerVote?: number
+}
+
+export interface TwitchPredictionInput {
+  title: string
+  outcomes: string[]
+  durationSeconds: number
+}
+
+export interface TwitchClipResult {
+  id: string
+  editUrl: string
+  url: string
+}
 
 export type PluginSettingFieldType = 'text' | 'secret' | 'number' | 'boolean' | 'select'
 
@@ -49,6 +166,7 @@ export interface PluginManifest {
   setupUi?: string
   permissions: PluginPermission[]
   settings?: PluginSettingField[]
+  hotkeys?: PluginHotkeyDeclaration[]
 }
 
 export type PluginSource =
@@ -102,6 +220,9 @@ export interface InstalledPluginView {
   configuredSecretKeys: string[]
   logs: PluginLogEntry[]
   pendingUpdate?: PendingPluginUpdate | null
+  badge?: string | null
+  hotkeyBindings?: PluginHotkeyBinding[]
+  paletteCommands?: PluginPaletteCommand[]
 }
 
 export interface PluginFeedEntry {

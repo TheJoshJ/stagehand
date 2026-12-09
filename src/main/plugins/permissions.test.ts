@@ -168,4 +168,90 @@ describe('plugin permissions & manifest validation', () => {
     expect(() => extractPluginZipSafe(zip.toBuffer(), '', destDir)).toThrow(/symlink/i)
     expect(existsSync(destDir)).toBe(false)
   })
+
+  it('accepts hotkeys and plugins:bus static permissions', () => {
+    expect(isValidPermission('hotkeys')).toBe(true)
+    expect(isValidPermission('plugins:bus')).toBe(true)
+    expect(isValidPermission('plugins:unknown')).toBe(false)
+
+    const res = validatePluginManifest({
+      id: 'tier1-plugin',
+      name: 'Tier 1 Plugin',
+      version: '1.0.0',
+      entry: 'plugin.js',
+      permissions: ['hotkeys', 'plugins:bus']
+    })
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.manifest.permissions).toEqual(['hotkeys', 'plugins:bus'])
+    }
+  })
+
+  it('parses, validates, deduplicates, and caps manifest.hotkeys', () => {
+    const res = validatePluginManifest({
+      id: 'hotkey-plugin',
+      name: 'Hotkey Plugin',
+      version: '1.0.0',
+      entry: 'plugin.js',
+      permissions: ['hotkeys'],
+      hotkeys: [
+        {
+          id: 'toggle-lights',
+          label: 'Toggle Lights',
+          description: 'Turn studio lights on or off',
+          defaultAccelerator: 'CommandOrControl+Shift+L'
+        },
+        // Duplicate ID (different casing) should be dropped
+        {
+          id: 'TOGGLE-LIGHTS',
+          label: 'Duplicate Toggle'
+        },
+        // Invalid IDs / missing label should be skipped
+        { id: '-bad-start', label: 'Bad Start' },
+        { id: 'bad id!', label: 'Bad Chars' },
+        { id: 'a'.repeat(49), label: 'Too Long' },
+        { id: 'empty-label', label: '   ' },
+        null,
+        'not-an-object',
+        // Valid minimal hotkey
+        { id: 'clip_now', label: 'Create Clip' }
+      ]
+    })
+
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.manifest.hotkeys).toEqual([
+        {
+          id: 'toggle-lights',
+          label: 'Toggle Lights',
+          description: 'Turn studio lights on or off',
+          defaultAccelerator: 'CommandOrControl+Shift+L'
+        },
+        {
+          id: 'clip_now',
+          label: 'Create Clip'
+        }
+      ])
+    }
+
+    // Cap at 16 hotkeys per plugin
+    const manyHotkeys = Array.from({ length: 20 }, (_, i) => ({
+      id: `hk-${i}`,
+      label: `Hotkey ${i}`
+    }))
+    const capped = validatePluginManifest({
+      id: 'many-hotkeys',
+      name: 'Many Hotkeys',
+      version: '1.0.0',
+      entry: 'plugin.js',
+      permissions: ['hotkeys'],
+      hotkeys: manyHotkeys
+    })
+    expect(capped.ok).toBe(true)
+    if (capped.ok) {
+      expect(capped.manifest.hotkeys).toHaveLength(16)
+      expect(capped.manifest.hotkeys?.[0].id).toBe('hk-0')
+      expect(capped.manifest.hotkeys?.[15].id).toBe('hk-15')
+    }
+  })
 })

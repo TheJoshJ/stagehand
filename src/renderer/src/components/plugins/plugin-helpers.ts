@@ -211,6 +211,8 @@ export const CAPABILITY_TAGS: Array<[(p: PluginPermission) => boolean, string]> 
   [(p) => p === 'twitch:stream:read' || p === 'twitch:stream:write', 'Stream Controls'],
   [(p) => p === 'twitch:mod', 'Moderation'],
   [(p) => p === 'overlay', 'OBS Overlay'],
+  [(p) => p === 'hotkeys', 'Global Hotkeys'],
+  [(p) => p === 'plugins:bus', 'Automation'],
   [(p) => p.startsWith('network:'), 'Network']
 ]
 

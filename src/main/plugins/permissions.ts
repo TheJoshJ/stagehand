@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname, isAbsolute, normalize, relative, resolve } from 'path'
 import AdmZip from 'adm-zip'
 import type {
+  PluginHotkeyDeclaration,
   PluginManifest,
   PluginPermission,
   PluginSettingField,
@@ -19,10 +20,14 @@ const STATIC_PERMISSIONS = new Set<PluginStaticPermission>([
   'twitch:stream:write',
   'twitch:mod',
   'secrets',
-  'overlay'
+  'overlay',
+  'hotkeys',
+  'plugins:bus'
 ])
 
 const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/
+const HOTKEY_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i
+const MAX_HOTKEYS_PER_PLUGIN = 16
 const FORBIDDEN_STORAGE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 export const MAX_ZIP_FILES = 1000
@@ -295,6 +300,36 @@ export function validatePluginManifest(raw: unknown): {
     }
   }
 
+  const hotkeys: PluginHotkeyDeclaration[] = []
+  if (Array.isArray(obj.hotkeys)) {
+    const seenHotkeyIds = new Set<string>()
+    for (const rawHotkey of obj.hotkeys) {
+      if (hotkeys.length >= MAX_HOTKEYS_PER_PLUGIN) break
+      if (!rawHotkey || typeof rawHotkey !== 'object') continue
+      const hk = rawHotkey as Record<string, unknown>
+      const hkId = typeof hk.id === 'string' ? hk.id.trim() : ''
+      const hkLabel = typeof hk.label === 'string' ? hk.label.trim() : ''
+      if (!HOTKEY_ID_RE.test(hkId) || !hkLabel) continue
+      const dedupeKey = hkId.toLowerCase()
+      if (seenHotkeyIds.has(dedupeKey)) continue
+      seenHotkeyIds.add(dedupeKey)
+      const description =
+        typeof hk.description === 'string' && hk.description.trim()
+          ? hk.description.trim()
+          : undefined
+      const defaultAccelerator =
+        typeof hk.defaultAccelerator === 'string' && hk.defaultAccelerator.trim()
+          ? hk.defaultAccelerator.trim()
+          : undefined
+      hotkeys.push({
+        id: hkId,
+        label: hkLabel,
+        ...(description ? { description } : {}),
+        ...(defaultAccelerator ? { defaultAccelerator } : {})
+      })
+    }
+  }
+
   const manifest: PluginManifest = {
     id,
     name,
@@ -324,7 +359,8 @@ export function validatePluginManifest(raw: unknown): {
     ui,
     setupUi,
     permissions,
-    settings: settings.length > 0 ? settings : undefined
+    settings: settings.length > 0 ? settings : undefined,
+    hotkeys: hotkeys.length > 0 ? hotkeys : undefined
   }
 
   return { ok: true, manifest }

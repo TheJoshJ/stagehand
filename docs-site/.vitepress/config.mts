@@ -63,7 +63,10 @@ export default defineConfig({
           { text: 'Live Panels & Setup Windows', link: '/guide/panels' },
           { text: 'Local OBS Overlays', link: '/guide/overlays' },
           { text: 'WebSockets & External APIs', link: '/guide/websockets-and-http' },
-          { text: 'Storage, Settings & Secrets', link: '/guide/storage-and-settings' }
+          { text: 'Storage, Settings & Secrets', link: '/guide/storage-and-settings' },
+          { text: 'Managed Chat Commands', link: '/guide/chat-commands' },
+          { text: 'Global Hotkeys & Host UI', link: '/guide/hotkeys-and-ui' },
+          { text: 'Cross-Plugin Bus', link: '/guide/plugin-bus' }
         ]
       },
       {

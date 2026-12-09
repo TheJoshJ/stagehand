@@ -166,11 +166,17 @@ function DockTab({
 }) {
   const { activateTab, closePanel, beginPanelDrag, isMainWindow } = useLayout()
   const { closeUserCard } = useShell()
-  const { apps } = useDashboard()
+  const { apps, plugins } = useDashboard()
   const label = usePanelLabel(panelId)
   const isApp = isAppPanel(panelId)
   const appId = appIdOf(panelId)
   const failed = appId != null && Boolean(apps.appErrors[appId])
+  const pluginId = appId != null ? apps.apps.find((a) => a.id === appId)?.pluginId : undefined
+  const pluginBadge = React.useMemo(() => {
+    if (!pluginId) return ''
+    const plugin = plugins.plugins.find((p) => p.id === pluginId)
+    return plugin?.enabled ? (plugin.badge?.trim() ?? '') : ''
+  }, [plugins.plugins, pluginId])
 
   return (
     <div
@@ -200,6 +206,11 @@ function DockTab({
         <span className="max-w-[160px] truncate">{label}</span>
         {/* Healthy apps stay quiet; only a failure earns a mark. */}
         {failed && <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-destructive" />}
+        {pluginBadge && (
+          <span className="max-w-[12ch] truncate text-[11px] font-normal text-muted-foreground tabular-nums">
+            {pluginBadge.length > 12 ? pluginBadge.slice(0, 12) : pluginBadge}
+          </span>
+        )}
         {panelId === 'activity' && (
           <span className={cn('contents', active && 'invisible')}>
             <ActivityBadge />

@@ -74,6 +74,14 @@ export function AppRail() {
   } = useShell()
   const { visiblePanels, panelsInTree, poppedOutPanels, openPanel, beginPanelDrag } = useLayout()
   const pluginUpdates = plugins.plugins.filter((p) => p.pendingUpdate).length
+  const pluginBadges = React.useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of plugins.plugins) {
+      const badge = p.enabled ? p.badge?.trim() : ''
+      if (badge) map.set(p.id, badge)
+    }
+    return map
+  }, [plugins.plugins])
 
   const onAppClick = (appId: string) => {
     if (dragJustEnded()) return
@@ -133,6 +141,7 @@ export function AppRail() {
           // Lives in a popout window: clicking focuses that window (see `openPanel`).
           const isPoppedOut = !isDocked && Boolean(poppedOutPanels[panelId])
           const hasError = Boolean(apps.appErrors[app.id])
+          const badge = app.pluginId ? pluginBadges.get(app.pluginId) : undefined
           return (
             <div key={app.id} className="relative flex w-full justify-center">
               {(isDocked || isPoppedOut) && (
@@ -146,7 +155,13 @@ export function AppRail() {
               )}
               <RailButton
                 label={app.name}
-                description={hasError ? 'Failed to load' : (app.description ?? hostFromUrl(app.url))}
+                description={
+                  hasError
+                    ? 'Failed to load'
+                    : badge
+                      ? `${app.description ?? hostFromUrl(app.url)} · ${badge}`
+                      : (app.description ?? hostFromUrl(app.url))
+                }
                 hint={
                   isPoppedOut
                     ? 'Open in popout window · Click to focus'
@@ -159,6 +174,15 @@ export function AppRail() {
                 onContextMenu={(e) => void onAppContextMenu(e, app)}
               >
                 <AppIconView icon={app.icon} className="size-[18px]" />
+                {/* Plugin-set counter/tag: neutral so it never reads as an error. */}
+                {badge && (
+                  <span
+                    aria-hidden
+                    className="absolute top-0.5 right-0.5 flex h-3.5 max-w-[26px] min-w-3.5 items-center justify-center overflow-hidden rounded-[3px] border border-[#3a3937] bg-[#2a2927] px-[3px] text-[9px] leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-sidebar select-none"
+                  >
+                    {badge.length > 4 ? badge.slice(0, 4) : badge}
+                  </span>
+                )}
                 {/* Healthy apps stay quiet; only a failure earns a mark. */}
                 {hasError && (
                   <span

@@ -2,21 +2,28 @@ import { randomUUID } from 'crypto'
 import { app, BrowserWindow, dialog, session, type WebContents } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import type { ActionResult, ChatMessage, LeftAppItem, StreamEvent } from '@shared/types'
+import type { ActionResult, ChatMessage, LeftAppItem, StreamEvent, StreamInfo } from '@shared/types'
 import type {
   InstalledPluginView,
   PendingPluginUpdate,
+  PluginBusEvent,
   PluginFeed,
+  PluginHotkeyBinding,
   PluginInstallPreview,
   PluginLogEntry,
   PluginManifest,
+  PluginPaletteCommand,
   PluginPermission,
   PluginRuntimeStatus,
   PluginSource,
-  PluginsState
+  PluginsState,
+  PluginToastPayload,
+  RegisteredChatCommand
 } from '@shared/plugin-types'
 import type { AppStore } from '../store'
 import type { TwitchService } from '../twitch/twitchService'
+import { PluginCommandRegistry } from './commandRegistry'
+import { PluginHotkeyManager, validateAccelerator } from './hotkeyManager'
 import { PluginOverlayServer } from './overlayServer'
 import {
   diffPermissions,
@@ -26,6 +33,7 @@ import {
   sha256Hex,
   validatePluginManifest
 } from './permissions'
+import { PluginBus } from './pluginBus'
 import {
   assertSafeRemoteHttpsUrl,
   downloadBuffer,
@@ -50,6 +58,7 @@ interface PersistedPluginRecord extends SandboxPluginRecord {
   source: PluginSource
   installedAt: number
   updatedAt: number
+  hotkeyOverrides?: Record<string, string | null>
 }
 
 interface PersistedFeedRecord {
@@ -71,6 +80,16 @@ interface StagedPreview {
 }
 
 const MAX_LOGS_PER_PLUGIN = 80
+const MAX_BADGE_LENGTH = 12
+const MAX_PALETTE_COMMANDS_PER_PLUGIN = 16
+const MAX_PALETTE_ID_LENGTH = 64
+const MAX_PALETTE_LABEL_LENGTH = 64
+const MAX_PALETTE_DESCRIPTION_LENGTH = 160
+const MAX_PALETTE_KEYWORDS_LENGTH = 120
+const MAX_TOAST_TITLE_LENGTH = 120
+const MAX_TOAST_DESCRIPTION_LENGTH = 240
+const TOAST_RATE_LIMIT_MAX = 5
+const TOAST_RATE_LIMIT_WINDOW_MS = 10_000
 const AUTO_UPDATE_INTERVAL_MS = 15 * 60_000
 const DEFAULT_OFFICIAL_FEED: PersistedFeedRecord = {
   url: 'https://raw.githubusercontent.com/TheJoshJ/stagehand-plugins/main/plugins.json',
@@ -84,6 +103,7 @@ export class PluginManager {
   private getMainWindow: () => BrowserWindow | null
   private onStateChanged: (state: PluginsState) => void
   private onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
+  private onPluginToast?: (payload: PluginToastPayload) => void
 
   private pluginsDir: string
   private pluginDataDir: string
@@ -108,6 +128,16 @@ export class PluginManager {
   private lockedPartitions = new Set<string>()
   private socketManager = new PluginSocketManager()
   private overlayServer: PluginOverlayServer
+  private commandRegistry: PluginCommandRegistry
+  private hotkeyManager: PluginHotkeyManager
+  private pluginBus = new PluginBus()
+
+  private pluginBadges = new Map<string, string | null>()
+  private pluginPaletteCommands = new Map<
+    string,
+    Map<string, { command: PluginPaletteCommand; ownerWcId: number }>
+  >()
+  private pluginToastTimestamps = new Map<string, number[]>()
 
   private lastUpdateCheckAt: number | null = null
   private checkingUpdates = false
@@ -121,6 +151,7 @@ export class PluginManager {
     getMainWindow: () => BrowserWindow | null
     onStateChanged: (state: PluginsState) => void
     onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
+    onPluginToast?: (payload: PluginToastPayload) => void
   }) {
     this.store = options.store
     this.twitchService = options.twitchService
@@ -128,6 +159,7 @@ export class PluginManager {
     this.getMainWindow = options.getMainWindow
     this.onStateChanged = options.onStateChanged
     this.onRailItemsChanged = options.onRailItemsChanged
+    this.onPluginToast = options.onPluginToast
 
     const userData = app.getPath('userData')
     this.pluginsDir = join(userData, 'plugins')
@@ -146,6 +178,12 @@ export class PluginManager {
         }
         return this.getPluginDirectory(rec.id)
       }
+    })
+    this.commandRegistry = new PluginCommandRegistry((commands) => {
+      this.broadcastCommandsChanged(commands)
+    })
+    this.hotkeyManager = new PluginHotkeyManager((pluginId, hotkeyId) => {
+      this.handleHotkeyTriggered(pluginId, hotkeyId)
     })
     for (const f of this.meta.feeds) {
       this.feedCache.set(f.url, {
@@ -172,15 +210,30 @@ export class PluginManager {
       this.sandboxIpc = registerSandboxIpc({
         requireCaller: (senderId) => this.requireCaller(senderId),
         getSenderIdentity: (senderId) => this.senderToPlugin.get(senderId),
+        getEnabledPlugin: (pluginId) => {
+          const rec = this.meta.plugins.find((p) => p.id === pluginId)
+          return rec && rec.enabled ? rec : undefined
+        },
         getPluginSecrets: (pluginId) => this.store.getPluginSecrets(pluginId),
         resolveEffectiveSettings: (rec) => this.resolveEffectiveSettings(rec),
         getPluginStoragePath: (pluginId) => join(this.pluginDataDir, `${pluginId}.json`),
         socketManager: this.socketManager,
         overlayServer: this.overlayServer,
         twitchService: this.twitchService,
+        commandRegistry: this.commandRegistry,
+        hotkeyManager: this.hotkeyManager,
+        pluginBus: this.pluginBus,
         getWorkerWindow: (pluginId) => this.workerWindows.get(pluginId),
         getWorkerReadyPromise: (pluginId) => this.workerReady.get(pluginId)?.promise,
         getPanelWebContents: (pluginId) => this.panelWebContents.get(pluginId),
+        findPluginWebContents: (pluginId, wcId) => this.findPluginWebContents(pluginId, wcId),
+        broadcastBusEvent: (event) => this.broadcastBusEvent(event),
+        emitPluginToast: (rec, opts) => this.emitPluginToast(rec, opts),
+        setPluginBadge: (pluginId, badge) => this.setPluginBadge(pluginId, badge),
+        registerPaletteCommand: (rec, ownerWcId, cmd) =>
+          this.registerPaletteCommand(rec, ownerWcId, cmd),
+        unregisterPaletteCommand: (pluginId, commandId) =>
+          this.unregisterPaletteCommand(pluginId, commandId),
         appendLog: (pluginId, level, message) => this.appendLog(pluginId, level, message),
         openSetupWindow: (pluginId) => this.openSetupWindow(pluginId)
       })
@@ -191,6 +244,11 @@ export class PluginManager {
       if (rec.enabled) {
         this.startPluginWorker(rec.id)
       }
+    }
+
+    // Sync global hotkey bindings for all installed plugins
+    for (const rec of this.meta.plugins) {
+      this.syncPluginHotkeys(rec)
     }
 
     this.syncRailItems()
@@ -213,6 +271,14 @@ export class PluginManager {
     for (const [id] of this.workerWindows) {
       this.stopPluginWorker(id)
     }
+    for (const rec of this.meta.plugins) {
+      this.commandRegistry.clearForPlugin(rec.id)
+      this.pluginBus.clearForPlugin(rec.id)
+    }
+    this.hotkeyManager.dispose()
+    this.pluginBadges.clear()
+    this.pluginPaletteCommands.clear()
+    this.pluginToastTimestamps.clear()
     for (const [id] of this.setupWindows) {
       this.closeSetupWindow(id)
     }
@@ -283,6 +349,9 @@ export class PluginManager {
     wc.once('destroyed', () => {
       this.senderToPlugin.delete(wc.id)
       this.panelWebContents.get(pluginId)?.delete(wc)
+      this.commandRegistry.clearForWebContents(wc.id)
+      this.pluginBus.clearForWebContents(wc.id)
+      this.clearPaletteCommandsForWebContents(wc.id)
     })
   }
 
@@ -292,6 +361,7 @@ export class PluginManager {
         status: rec.enabled && !rec.manifest.entry ? 'running' : 'stopped'
       }
       const secrets = this.store.getPluginSecrets(rec.id)
+      const paletteMap = this.pluginPaletteCommands.get(rec.id)
       return {
         id: rec.id,
         manifest: rec.manifest,
@@ -305,7 +375,12 @@ export class PluginManager {
         settingsValues: this.resolveEffectiveSettings(rec),
         configuredSecretKeys: Object.keys(secrets).filter((k) => Boolean(secrets[k])),
         logs: [...(this.logs.get(rec.id) ?? [])],
-        pendingUpdate: this.pendingUpdates.get(rec.id) ?? null
+        pendingUpdate: this.pendingUpdates.get(rec.id) ?? null,
+        badge: this.pluginBadges.get(rec.id) ?? null,
+        hotkeyBindings: this.hotkeyManager.getBindings(rec.id),
+        paletteCommands: paletteMap
+          ? Array.from(paletteMap.values()).map((entry) => entry.command)
+          : []
       }
     })
 
@@ -339,7 +414,7 @@ export class PluginManager {
     this.onRailItemsChanged(this.getRailPluginItems(), reloadPluginId)
   }
 
-  // --- Twitch Fan-Out to Sandboxed Plugins ---
+  // --- Twitch Fan-Out & Tier 1 Plugin APIs ---
 
   dispatchTwitchEvent(event: StreamEvent): void {
     for (const rec of this.meta.plugins) {
@@ -353,6 +428,273 @@ export class PluginManager {
       if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'twitch:chat:read')) continue
       this.sendToPluginTargets(rec.id, 'stagehand-plugin:twitch-chat', message)
     }
+
+    this.commandRegistry.handleChatMessage(message, ({ pluginId, ownerWcId, invocation }) => {
+      const rec = this.meta.plugins.find((p) => p.id === pluginId)
+      if (!rec || !rec.enabled || !hasPermission(rec.grantedPermissions, 'twitch:chat:read')) {
+        return
+      }
+      const targetWc = this.findPluginWebContents(pluginId, ownerWcId)
+      if (targetWc && !targetWc.isDestroyed()) {
+        targetWc.send('stagehand-plugin:command-invoked', invocation)
+      }
+    })
+  }
+
+  dispatchTwitchStreamInfo(info: StreamInfo): void {
+    for (const rec of this.meta.plugins) {
+      if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'twitch:stream:read')) continue
+      this.sendToPluginTargets(rec.id, 'stagehand-plugin:twitch-stream-info', info)
+    }
+  }
+
+  dispatchTwitchChatDeleted(messageId: string): void {
+    for (const rec of this.meta.plugins) {
+      if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'twitch:chat:read')) continue
+      this.sendToPluginTargets(rec.id, 'stagehand-plugin:twitch-chat-deleted', messageId)
+    }
+  }
+
+  setHotkeyBinding(
+    pluginId: string,
+    hotkeyId: string,
+    accelerator: string | null
+  ): ActionResult<PluginsState> {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec) return { ok: false, error: 'Plugin not found.' }
+
+    const declarations = rec.manifest.hotkeys ?? []
+    const decl = declarations.find((h) => h.id === hotkeyId)
+    if (!decl) return { ok: false, error: `Hotkey "${hotkeyId}" is not declared by this plugin.` }
+
+    let nextValue: string | null = null
+    if (accelerator !== null && accelerator !== undefined) {
+      if (typeof accelerator !== 'string') {
+        return { ok: false, error: 'Shortcut must be a string or null.' }
+      }
+      const trimmed = accelerator.trim()
+      if (trimmed) {
+        const validated = validateAccelerator(trimmed)
+        if (!validated.ok) {
+          return { ok: false, error: validated.reason }
+        }
+        nextValue = validated.normalized
+      }
+    }
+
+    rec.hotkeyOverrides = {
+      ...(rec.hotkeyOverrides ?? {}),
+      [hotkeyId]: nextValue
+    }
+    this.saveMeta()
+    this.syncPluginHotkeys(rec)
+    this.emitState()
+    return { ok: true, data: this.getState() }
+  }
+
+  invokePaletteCommand(pluginId: string, commandId: string): ActionResult {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec || !rec.enabled) {
+      return { ok: false, error: 'Plugin is not enabled.' }
+    }
+    const entry = this.pluginPaletteCommands.get(pluginId)?.get(commandId)
+    if (!entry) {
+      return { ok: false, error: 'Palette command not found.' }
+    }
+    const targetWc = this.findPluginWebContents(pluginId, entry.ownerWcId)
+    if (!targetWc || targetWc.isDestroyed()) {
+      return { ok: false, error: 'Palette command owner is no longer active.' }
+    }
+    targetWc.send('stagehand-plugin:palette-command-invoked', { commandId })
+    return { ok: true }
+  }
+
+  private syncPluginHotkeys(rec: PersistedPluginRecord): PluginHotkeyBinding[] {
+    const bindings = this.hotkeyManager.syncPlugin(
+      rec.id,
+      rec.enabled,
+      hasPermission(rec.grantedPermissions, 'hotkeys'),
+      rec.manifest.hotkeys ?? [],
+      rec.hotkeyOverrides ?? {}
+    )
+    if (rec.enabled && hasPermission(rec.grantedPermissions, 'hotkeys')) {
+      this.sendToPluginTargets(rec.id, 'stagehand-plugin:hotkeys-changed', bindings)
+    }
+    return bindings
+  }
+
+  private handleHotkeyTriggered(pluginId: string, hotkeyId: string): void {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec || !rec.enabled || !hasPermission(rec.grantedPermissions, 'hotkeys')) return
+    this.sendToPluginTargets(pluginId, 'stagehand-plugin:hotkey-triggered', { hotkeyId })
+  }
+
+  private broadcastCommandsChanged(commands: RegisteredChatCommand[]): void {
+    for (const rec of this.meta.plugins) {
+      if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'twitch:chat:read')) continue
+      this.sendToPluginTargets(rec.id, 'stagehand-plugin:commands-changed', commands)
+    }
+  }
+
+  private broadcastBusEvent(event: PluginBusEvent): void {
+    for (const rec of this.meta.plugins) {
+      if (rec.id === event.fromPluginId) continue
+      if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'plugins:bus')) continue
+      this.sendToPluginTargets(rec.id, 'stagehand-plugin:bus-event', event)
+    }
+  }
+
+  private emitPluginToast(
+    rec: SandboxPluginRecord,
+    opts: { level?: 'info' | 'success' | 'warn' | 'error'; title: string; description?: string }
+  ): void {
+    if (!opts || typeof opts !== 'object') {
+      throw new Error('Toast options must be an object.')
+    }
+    const rawTitle = typeof opts.title === 'string' ? opts.title.trim() : ''
+    if (!rawTitle) {
+      throw new Error('Toast title is required.')
+    }
+    const title = rawTitle.slice(0, MAX_TOAST_TITLE_LENGTH)
+    const rawDesc = typeof opts.description === 'string' ? opts.description.trim() : ''
+    const description = rawDesc ? rawDesc.slice(0, MAX_TOAST_DESCRIPTION_LENGTH) : undefined
+    const level: PluginToastPayload['level'] =
+      opts.level === 'success' || opts.level === 'warn' || opts.level === 'error'
+        ? opts.level
+        : 'info'
+
+    const now = Date.now()
+    const windowStart = now - TOAST_RATE_LIMIT_WINDOW_MS
+    const recent = (this.pluginToastTimestamps.get(rec.id) ?? []).filter((t) => t > windowStart)
+    if (recent.length >= TOAST_RATE_LIMIT_MAX) {
+      this.pluginToastTimestamps.set(rec.id, recent)
+      throw new Error(
+        `Toast rate limit exceeded (max ${TOAST_RATE_LIMIT_MAX} toasts per ${TOAST_RATE_LIMIT_WINDOW_MS / 1000}s).`
+      )
+    }
+    recent.push(now)
+    this.pluginToastTimestamps.set(rec.id, recent)
+
+    this.onPluginToast?.({
+      pluginId: rec.id,
+      pluginName: rec.manifest.name,
+      level,
+      title,
+      ...(description ? { description } : {})
+    })
+  }
+
+  private setPluginBadge(pluginId: string, badge: string | null): void {
+    let normalized: string | null = null
+    if (badge !== null && badge !== undefined) {
+      if (typeof badge !== 'string') {
+        throw new Error('Badge must be a string or null.')
+      }
+      const trimmed = badge.trim().slice(0, MAX_BADGE_LENGTH)
+      normalized = trimmed || null
+    }
+    const prev = this.pluginBadges.get(pluginId) ?? null
+    if (prev === normalized) return
+    if (normalized === null) {
+      this.pluginBadges.delete(pluginId)
+    } else {
+      this.pluginBadges.set(pluginId, normalized)
+    }
+    this.emitState()
+  }
+
+  private registerPaletteCommand(
+    rec: SandboxPluginRecord,
+    ownerWcId: number,
+    cmd: { id: string; label: string; description?: string; keywords?: string }
+  ): void {
+    if (!cmd || typeof cmd !== 'object') {
+      throw new Error('Palette command definition must be an object.')
+    }
+    const id = typeof cmd.id === 'string' ? cmd.id.trim() : ''
+    if (!id || id.length > MAX_PALETTE_ID_LENGTH) {
+      throw new Error(`Palette command ID must be 1–${MAX_PALETTE_ID_LENGTH} characters.`)
+    }
+    const rawLabel = typeof cmd.label === 'string' ? cmd.label.trim() : ''
+    if (!rawLabel) {
+      throw new Error('Palette command label is required.')
+    }
+    const label = rawLabel.slice(0, MAX_PALETTE_LABEL_LENGTH)
+    const rawDesc = typeof cmd.description === 'string' ? cmd.description.trim() : ''
+    const description = rawDesc ? rawDesc.slice(0, MAX_PALETTE_DESCRIPTION_LENGTH) : undefined
+    const rawKeywords = typeof cmd.keywords === 'string' ? cmd.keywords.trim() : ''
+    const keywords = rawKeywords ? rawKeywords.slice(0, MAX_PALETTE_KEYWORDS_LENGTH) : undefined
+
+    let map = this.pluginPaletteCommands.get(rec.id)
+    if (!map) {
+      map = new Map()
+      this.pluginPaletteCommands.set(rec.id, map)
+    }
+    if (!map.has(id) && map.size >= MAX_PALETTE_COMMANDS_PER_PLUGIN) {
+      throw new Error(
+        `Plugin "${rec.manifest.name}" cannot register more than ${MAX_PALETTE_COMMANDS_PER_PLUGIN} palette commands.`
+      )
+    }
+
+    map.set(id, {
+      command: {
+        id,
+        pluginId: rec.id,
+        pluginName: rec.manifest.name,
+        label,
+        ...(description ? { description } : {}),
+        ...(keywords ? { keywords } : {})
+      },
+      ownerWcId
+    })
+    this.emitState()
+  }
+
+  private unregisterPaletteCommand(pluginId: string, commandId: string): void {
+    if (typeof commandId !== 'string') return
+    const map = this.pluginPaletteCommands.get(pluginId)
+    if (!map) return
+    const deleted = map.delete(commandId.trim())
+    if (map.size === 0) {
+      this.pluginPaletteCommands.delete(pluginId)
+    }
+    if (deleted) {
+      this.emitState()
+    }
+  }
+
+  private clearPaletteCommandsForWebContents(wcId: number): void {
+    let changed = false
+    for (const [pluginId, map] of this.pluginPaletteCommands.entries()) {
+      for (const [cmdId, entry] of map.entries()) {
+        if (entry.ownerWcId === wcId) {
+          map.delete(cmdId)
+          changed = true
+        }
+      }
+      if (map.size === 0) {
+        this.pluginPaletteCommands.delete(pluginId)
+      }
+    }
+    if (changed) {
+      this.emitState()
+    }
+  }
+
+  private findPluginWebContents(pluginId: string, wcId: number): WebContents | null {
+    const worker = this.workerWindows.get(pluginId)
+    if (worker && !worker.isDestroyed() && worker.webContents.id === wcId) {
+      return worker.webContents
+    }
+    const panels = this.panelWebContents.get(pluginId)
+    if (panels) {
+      for (const wc of panels) {
+        if (!wc.isDestroyed() && wc.id === wcId) {
+          return wc
+        }
+      }
+    }
+    return null
   }
 
   private sendToPluginTargets(pluginId: string, channel: string, payload: unknown): void {
@@ -461,6 +803,9 @@ export class PluginManager {
     win.on('closed', () => {
       resolveReady()
       this.senderToPlugin.delete(wcId)
+      this.commandRegistry.clearForWebContents(wcId)
+      this.pluginBus.clearForWebContents(wcId)
+      this.clearPaletteCommandsForWebContents(wcId)
       if (this.workerWindows.get(pluginId) === win) {
         this.workerWindows.delete(pluginId)
       }
@@ -475,6 +820,11 @@ export class PluginManager {
   private stopPluginWorker(pluginId: string): void {
     this.socketManager.closeForPlugin(pluginId)
     this.overlayServer.clearPlugin(pluginId)
+    this.commandRegistry.clearForPlugin(pluginId)
+    this.hotkeyManager.unregisterPlugin(pluginId)
+    this.pluginBus.clearForPlugin(pluginId)
+    this.pluginBadges.delete(pluginId)
+    this.pluginPaletteCommands.delete(pluginId)
     const pendingReady = this.workerReady.get(pluginId)
     if (pendingReady) {
       this.workerReady.delete(pluginId)
@@ -717,6 +1067,8 @@ export class PluginManager {
       const existingIdx = this.meta.plugins.findIndex((p) => p.id === manifest.id)
       const prevSettings =
         existingIdx !== -1 ? this.meta.plugins[existingIdx].settingsValues : {}
+      const prevHotkeyOverrides =
+        existingIdx !== -1 ? this.meta.plugins[existingIdx].hotkeyOverrides : undefined
 
       const record: PersistedPluginRecord = {
         id: manifest.id,
@@ -726,7 +1078,8 @@ export class PluginManager {
         grantedPermissions: [...manifest.permissions],
         installedAt: existingIdx !== -1 ? this.meta.plugins[existingIdx].installedAt : now,
         updatedAt: now,
-        settingsValues: prevSettings
+        settingsValues: prevSettings,
+        ...(prevHotkeyOverrides ? { hotkeyOverrides: prevHotkeyOverrides } : {})
       }
 
       if (existingIdx !== -1) {
@@ -740,6 +1093,7 @@ export class PluginManager {
       this.saveMeta()
 
       this.startPluginWorker(manifest.id)
+      this.syncPluginHotkeys(record)
       this.syncRailItems(manifest.ui ? manifest.id : undefined)
       this.emitState()
       return { ok: true, data: this.getState() }
@@ -766,6 +1120,7 @@ export class PluginManager {
     this.logs.delete(pluginId)
     this.pendingUpdates.delete(pluginId)
     this.stagedUpdateZips.delete(pluginId)
+    this.pluginToastTimestamps.delete(pluginId)
     this.store.clearPluginSecrets(pluginId)
 
     // Remove extracted files (never delete user's local dev folder!)
@@ -800,6 +1155,7 @@ export class PluginManager {
       this.closeSetupWindow(pluginId)
     }
 
+    this.syncPluginHotkeys(rec)
     this.syncRailItems()
     this.emitState()
     return { ok: true, data: this.getState() }
@@ -850,6 +1206,7 @@ export class PluginManager {
         }
       }
     }
+    this.syncPluginHotkeys(rec)
     this.emitState()
     return { ok: true, data: this.getState() }
   }
@@ -1169,6 +1526,7 @@ export class PluginManager {
       this.startPluginWorker(rec.id)
       this.syncRailItems(nextManifest.ui ? rec.id : undefined)
     }
+    this.syncPluginHotkeys(rec)
     this.emitState()
   }
 

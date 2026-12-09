@@ -7,18 +7,20 @@ Stagehand plugins are untrusted code running inside a streamer's live production
 | Permission | Unlocks |
 |---|---|
 | <span class="sh-badge perm">twitch:events:read</span> | `twitch.onEvent()` (subs, resubs, gift subs, Channel Point redemptions, cheers, follows, raids) and `twitch.getRewards()` |
-| <span class="sh-badge perm">twitch:chat:read</span> | `twitch.onChat()` live chat messages |
+| <span class="sh-badge perm">twitch:chat:read</span> | `twitch.onChat()` live chat messages, `twitch.onChatDelete()`, and [managed chat commands](./chat-commands) (`commands.*`) |
 | <span class="sh-badge perm">twitch:chat:send</span> | `twitch.sendChat()` and `twitch.sendAnnouncement()` as the broadcaster |
-| <span class="sh-badge perm">twitch:stream:read</span> | `twitch.getStreamInfo()`: title, category, tags, live state, viewers, follower & sub counts |
-| <span class="sh-badge perm">twitch:stream:write</span> | `twitch.updateStreamInfo()` (title, category, tags) and `twitch.createMarker()` |
+| <span class="sh-badge perm">twitch:stream:read</span> | `twitch.getStreamInfo()` and `twitch.onStreamInfoChange()` (title, category, tags, live state, viewers, follower & sub counts), plus `twitch.getChatSettings()` |
+| <span class="sh-badge perm">twitch:stream:write</span> | `twitch.updateStreamInfo()`, `twitch.createMarker()`, `twitch.updateChatSettings()`, `twitch.runCommercial()`, `twitch.shoutout()`, `twitch.updateRedemptionStatus()`, `twitch.updateReward()`, `twitch.createClip()`, `twitch.createPoll()`, `twitch.createPrediction()` |
 | <span class="sh-badge perm">twitch:mod</span> | `twitch.banUser()`, `twitch.unbanUser()`, `twitch.deleteMessage()` |
 | <span class="sh-badge perm">secrets</span> | `secrets.get(key)` to read the plugin's own raw secret values |
 | <span class="sh-badge perm">overlay</span> | `overlay.getBaseUrl()` / `overlay.setState()` and serving `overlay/` + `assets/` on `127.0.0.1` |
+| <span class="sh-badge perm">hotkeys</span> | Activates the [global hotkeys](./hotkeys-and-ui#global-hotkeys) declared in `manifest.hotkeys`, plus `hotkeys.list()`, `hotkeys.onTrigger()`, `hotkeys.onChange()` |
+| <span class="sh-badge perm">plugins:bus</span> | The [cross-plugin bus](./plugin-bus): `bus.expose()`, `bus.invoke()`, `bus.listActions()`, `bus.emit()`, `bus.on()`. Both sides of a bus interaction need it. |
 | <span class="sh-badge perm">network:&lt;pattern&gt;</span> | `http.fetch()` (`http(s)://` patterns) or `ws.connect()` (`ws(s)://` patterns) to matching URLs |
 
-These APIs work with **no permission**: `getInfo`, `settings.*`, `secrets.has`, `storage.*`, `ipc.*`, `log.*`, `openExternal`, `openSetup`, and `{{secret:key}}` header injection in `http.fetch`. That last one still needs a `network:` grant for the target URL.
+These APIs work with **no permission**: `getInfo`, `settings.*`, `secrets.has`, `storage.*`, `ipc.*`, `log.*`, `ui.*` (rate-limited and capped; see [Host UI hooks](./hotkeys-and-ui#host-ui-hooks)), `openExternal`, `openSetup`, and `{{secret:key}}` header injection in `http.fetch`. That last one still needs a `network:` grant for the target URL.
 
-A missing permission makes the call reject with `Missing permission: <name>`. Event subscriptions (`onEvent`, `onChat`) don't throw. Stagehand just never sends those events to a plugin that lacks the permission.
+A missing permission makes the call reject with `Missing permission: <name>`. Event subscriptions (`onEvent`, `onChat`, `onChatDelete`, `onStreamInfoChange`, `bus.on`, `hotkeys.onTrigger`) don't throw. Stagehand just never sends those events to a plugin that lacks the permission.
 
 ## `network:` patterns
 
@@ -94,6 +96,14 @@ Plugin pages can't open connections themselves. `http.fetch` and `ws.connect` ru
   <div><span class="v">1,000</span><span class="k">files per archive</span></div>
   <div><span class="v">5 MB</span><span class="k">plugins.json feed</span></div>
   <div><span class="v">80</span><span class="k">log entries kept (600 chars each)</span></div>
+  <div><span class="v">100</span><span class="k">chat commands per plugin</span></div>
+  <div><span class="v">8</span><span class="k">aliases per chat command</span></div>
+  <div><span class="v">16</span><span class="k">global hotkeys per plugin</span></div>
+  <div><span class="v">64</span><span class="k">bus actions per plugin</span></div>
+  <div><span class="v">256 KB</span><span class="k">bus event payload</span></div>
+  <div><span class="v">16</span><span class="k">palette commands per plugin</span></div>
+  <div><span class="v">5 / 10 s</span><span class="k">toast rate limit per plugin</span></div>
+  <div><span class="v">12</span><span class="k">badge characters</span></div>
 </div>
 
 Zip archives are also checked for:
@@ -119,3 +129,5 @@ A failed extraction is rolled back.
 - Treat every Twitch payload (chat text, display names, redemption input) as untrusted. Render it with `textContent`, never `innerHTML`.
 - Validate `ipc.handle` payloads in the worker as if they came from an untrusted caller.
 - Keep side effects (chat sends, bans, HTTP writes) in the worker so they run exactly once.
+- Validate `bus.expose` payloads too. Any plugin with `plugins:bus` can call your exposed actions, so check `meta.fromPluginId` before doing anything sensitive.
+- Don't hard-code global hotkeys games are likely to use. Prefer leaving `defaultAccelerator` out and letting the streamer bind it.

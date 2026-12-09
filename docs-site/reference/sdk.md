@@ -13,7 +13,11 @@ const api = window.stagehandPlugin
 | [core](#core) | `getInfo` `openExternal` `openSetup` | — |
 | [http](#http) | `fetch` | `network:http(s)://…` |
 | [ws](#ws) | `connect` `send` `close` `onEvent` | `network:ws(s)://…` |
-| [twitch](#twitch) | `onEvent` `onChat` `getRewards` `getStreamInfo` `sendChat` `sendAnnouncement` `createMarker` `updateStreamInfo` `banUser` `unbanUser` `deleteMessage` | per method |
+| [twitch](#twitch) | `onEvent` `onChat` `onChatDelete` `onStreamInfoChange` `getRewards` `getStreamInfo` `getChatSettings` `sendChat` `sendAnnouncement` `createMarker` `updateStreamInfo` `updateChatSettings` `runCommercial` `shoutout` `updateRedemptionStatus` `updateReward` `createClip` `createPoll` `createPrediction` `banUser` `unbanUser` `deleteMessage` | per method |
+| [commands](#commands) | `register` `unregister` `list` `onChange` | `twitch:chat:read` |
+| [hotkeys](#hotkeys) | `list` `onTrigger` `onChange` | `hotkeys` |
+| [bus](#bus) | `expose` `invoke` `listActions` `emit` `on` | `plugins:bus` |
+| [ui](#ui) | `toast` `setBadge` `registerPaletteCommand` | — |
 | [settings](#settings) | `getAll` `get` `onChange` | — |
 | [secrets](#secrets) | `has` `get` | `secrets` for `get` |
 | [storage](#storage) | `getAll` `get` `set` `delete` | — |
@@ -21,7 +25,7 @@ const api = window.stagehandPlugin
 | [ipc](#ipc) | `handle` `invoke` `emit` `on` | — |
 | [log](#log) | `info` `warn` `error` | — |
 
-Subscription methods (`onEvent`, `onChat`, `onChange`, `ipc.on`, `ipc.handle`) return an **unsubscribe function**: `() => void`.
+Subscription methods (`onEvent`, `onChat`, `onChatDelete`, `onStreamInfoChange`, `onChange`, `onTrigger`, `bus.on`, `ipc.on`, `ipc.handle`) return an **unsubscribe function**: `() => void`. Registration methods (`commands.register`, `bus.expose`, `ui.registerPaletteCommand`) resolve to one.
 
 ---
 
@@ -331,6 +335,387 @@ api.twitch.onChat(async (m) => {
   }
 })
 ```
+
+### `twitch.onChatDelete(cb)`
+
+<span class="sh-badge perm">twitch:chat:read</span>
+
+```ts
+twitch.onChatDelete(cb: (messageId: string) => void): () => void
+```
+
+Fires with the `id` of a chat message that was deleted by a moderator, by a timeout or ban, or by `twitch.deleteMessage()`. Use it to remove messages from chat overlays and panels.
+
+### `twitch.onStreamInfoChange(cb)`
+
+<span class="sh-badge perm">twitch:stream:read</span>
+
+```ts
+twitch.onStreamInfoChange(cb: (info: StagehandStreamInfo) => void): () => void
+```
+
+Pushes the full, current stream info (same shape as `getStreamInfo()`) whenever it changes: going live or offline, a title, category, or tag edit, or a viewer or follower count refresh. Use it instead of polling `getStreamInfo()`.
+
+```js
+let wasLive = false
+api.twitch.onStreamInfoChange((info) => {
+  if (info.isLive && !wasLive) api.log.info('Stream started', info.title)
+  wasLive = info.isLive
+})
+```
+
+### `twitch.getChatSettings()`
+
+<span class="sh-badge perm">twitch:stream:read</span>
+
+```ts
+twitch.getChatSettings(): Promise<StagehandChatSettings>
+
+interface StagehandChatSettings {
+  slowMode: boolean
+  slowModeWaitTime: number        // seconds between messages
+  followerMode: boolean
+  followerModeDuration: number    // minutes a chatter must have followed
+  subscriberMode: boolean
+  emoteMode: boolean
+  uniqueChatMode: boolean
+}
+```
+
+### `twitch.updateChatSettings(patch)`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.updateChatSettings(
+  patch: Partial<StagehandChatSettings>
+): Promise<StagehandActionResult<StagehandChatSettings>>
+```
+
+Merges `patch` into the current settings, applies them, and resolves with the settings Twitch reports back.
+
+```js
+// Emote-only + 10 s slow mode during a jump scare segment
+await api.twitch.updateChatSettings({ emoteMode: true, slowMode: true, slowModeWaitTime: 10 })
+```
+
+### `twitch.runCommercial(length)`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.runCommercial(length: 30 | 60 | 90 | 120 | 150 | 180): Promise<StagehandActionResult>
+```
+
+Starts an ad break of `length` seconds. The channel must be live, and Twitch only allows this for Affiliates and Partners.
+
+### `twitch.shoutout(targetLogin)`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.shoutout(targetLogin: string): Promise<StagehandActionResult>
+```
+
+Sends an official Twitch `/shoutout`. A leading `@` is stripped. Errors include `Enter a Twitch username to shout out.` and `User "<login>" not found on Twitch.` Twitch applies its own shoutout cooldowns and requires the stream to be live.
+
+```js
+await api.commands.register(
+  { trigger: 'so', aliases: ['shoutout'], minRole: 'moderator', usage: '!so <user>' },
+  async ({ target, message }) => {
+    if (!target) return
+    const res = await api.twitch.shoutout(target)
+    if (!res.ok) await api.twitch.sendChat(`Shoutout failed: ${res.error}`, message.id)
+  }
+)
+```
+
+### `twitch.updateRedemptionStatus(rewardId, redemptionId, status)`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.updateRedemptionStatus(
+  rewardId: string,
+  redemptionId: string,
+  status: 'FULFILLED' | 'CANCELED'
+): Promise<StagehandActionResult>
+```
+
+Marks a Channel Point redemption as fulfilled, or cancels it, which **refunds** the points. Use it to refund automatically when your action can't run, for example when a smart bulb is offline or the viewer's input is invalid.
+
+Errors: `Reward ID and redemption ID are required.` and `Redemption status must be FULFILLED or CANCELED.`
+
+### `twitch.updateReward(rewardId, patch)`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.updateReward(rewardId: string, patch: {
+  title?: string
+  prompt?: string
+  cost?: number
+  isEnabled?: boolean
+  isPaused?: boolean
+}): Promise<StagehandActionResult>
+```
+
+Edits a Channel Point reward. A common use is pausing a reward while its device is disconnected or while a cooldown runs:
+
+```js
+await api.twitch.updateReward(lightsRewardId, { isPaused: true })
+setTimeout(() => api.twitch.updateReward(lightsRewardId, { isPaused: false }), 60_000)
+```
+
+::: warning Twitch reward ownership
+Twitch only lets an app update rewards, and change their redemption status, when that same app created the reward. A reward created by hand in the Twitch dashboard returns a Helix error here.
+:::
+
+### `twitch.createClip()`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.createClip(): Promise<StagehandActionResult<{
+  id: string
+  url: string       // https://clips.twitch.tv/<id>
+  editUrl: string   // https://clips.twitch.tv/<id>/edit
+}>>
+```
+
+Captures a clip of the live stream. The channel must be live.
+
+### `twitch.createPoll(input)`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.createPoll(input: {
+  title: string
+  choices: string[]               // 2–5 non-empty choices
+  durationSeconds: number         // clamped to 15–1800
+  channelPointsPerVote?: number   // enables extra votes with Channel Points
+}): Promise<StagehandActionResult<{ id: string; title: string }>>
+```
+
+Errors: `Poll title cannot be empty.`, `Polls require between 2 and 5 choices.`, and `Poll duration must be a valid number of seconds.`
+
+### `twitch.createPrediction(input)`
+
+<span class="sh-badge perm">twitch:stream:write</span>
+
+```ts
+twitch.createPrediction(input: {
+  title: string
+  outcomes: string[]        // 2–10 non-empty outcomes
+  durationSeconds: number   // prediction window, clamped to 30–1800
+}): Promise<StagehandActionResult<{ id: string; title: string }>>
+```
+
+Errors: `Prediction title cannot be empty.`, `Predictions require between 2 and 10 outcomes.`, and `Prediction duration must be a valid number of seconds.`
+
+::: tip Reconnect for new Twitch scopes
+Redemptions, rewards, clips, polls, predictions, and commercials use Twitch scopes that older Stagehand logins didn't request. If an action fails with `Missing Twitch permission — reconnect Twitch in Settings to grant it.`, the streamer needs to reconnect Twitch once.
+:::
+
+---
+
+## commands
+
+<span class="sh-badge perm">twitch:chat:read</span>
+
+Managed `!commands` with role gating, cooldowns, and cross-plugin collision protection. Guide: [Managed Chat Commands](../guide/chat-commands).
+
+### `commands.register(def, handler)`
+
+```ts
+commands.register(
+  def: {
+    trigger: string                     // normalized to "!name", /^![a-z0-9_-]{1,32}$/
+    aliases?: string[]                  // max 8
+    description?: string
+    usage?: string
+    minRole?: 'everyone' | 'subscriber' | 'vip' | 'moderator' | 'broadcaster'   // default 'everyone'
+    cooldownSec?: number                // global, default 0
+    userCooldownSec?: number            // per chatter, default 0
+    broadcasterBypassCooldown?: boolean // default true
+    enabled?: boolean                   // default true
+  },
+  handler: (invocation: {
+    trigger: string
+    matchedAlias: string
+    args: string[]
+    rawArgs: string
+    target?: string                     // args[0] without a leading "@"
+    message: StagehandChatMessage
+  }) => void | Promise<void>
+): Promise<() => void>
+```
+
+Registers a command, or updates it if your plugin already owns the trigger. Resolves to a function that unregisters it. Rejects when:
+
+- the trigger or an alias is invalid: `Invalid command trigger "…". Must match !name (1–32 letters, numbers, hyphens, or underscores).`
+- there are more than 8 aliases: `Command "!x" exceeds the maximum of 8 aliases.`
+- `minRole` is unknown: `Invalid minRole "…" for command "!x".`
+- another plugin owns the trigger or an alias: `Command "!x" is already registered by <Plugin>`
+- the plugin already has 100 commands: `Plugin "<name>" cannot register more than 100 commands.`
+
+### `commands.unregister(trigger)`
+
+```ts
+commands.unregister(trigger: string): Promise<boolean>
+```
+
+Resolves `true` if your plugin owned the command and it was removed, and `false` otherwise.
+
+### `commands.list()`
+
+```ts
+commands.list(): Promise<StagehandRegisteredChatCommand[]>
+```
+
+Lists every managed command from every plugin, sorted by trigger. Each entry includes `pluginId`, `pluginName`, `usageCount`, and `lastUsedAt`.
+
+### `commands.onChange(cb)`
+
+```ts
+commands.onChange(cb: (commands: StagehandRegisteredChatCommand[]) => void): () => void
+```
+
+Fires with the full list whenever a command is registered, updated, unregistered, or run.
+
+---
+
+## hotkeys
+
+<span class="sh-badge perm">hotkeys</span>
+
+Global shortcuts declared in [`manifest.hotkeys`](../guide/manifest#hotkeys) that the streamer can rebind. Guide: [Global Hotkeys](../guide/hotkeys-and-ui#global-hotkeys).
+
+### `hotkeys.onTrigger(hotkeyId, cb)`
+
+```ts
+hotkeys.onTrigger(hotkeyId: string, cb: () => void): () => void
+```
+
+Calls `cb` every time the hotkey with this declared `id` is pressed, even when Stagehand isn't focused. Delivered to every open surface of the plugin.
+
+### `hotkeys.list()`
+
+```ts
+hotkeys.list(): Promise<Array<{
+  id: string
+  label: string
+  description?: string
+  defaultAccelerator?: string
+  accelerator: string | null   // effective binding (user override, else default)
+  active: boolean              // registered with the OS right now
+  conflict?: string            // why it isn't active
+}>>
+```
+
+### `hotkeys.onChange(cb)`
+
+```ts
+hotkeys.onChange(cb: (bindings: StagehandHotkeyBinding[]) => void): () => void
+```
+
+Fires with the full binding list whenever your plugin's bindings are re-synced, for example after the streamer rebinds a key.
+
+---
+
+## bus
+
+<span class="sh-badge perm">plugins:bus</span>
+
+Cross-plugin actions (request → response) and events (publish → subscribe). Action names and topics must match `^[a-z0-9][a-z0-9_.:-]{0,63}$` (case-insensitive). Guide: [Cross-Plugin Bus](../guide/plugin-bus).
+
+### `bus.expose(action, handler, description?)`
+
+```ts
+bus.expose(
+  action: string,
+  handler: (payload: unknown, meta: { fromPluginId: string; fromPluginName: string }) => unknown | Promise<unknown>,
+  description?: string
+): Promise<() => void>
+```
+
+Lets other plugins call `action` on your plugin. The handler's return value becomes the caller's `data`, and a thrown error becomes `{ ok: false, error }`. Max **64** actions per plugin: `Plugin "<name>" cannot expose more than 64 bus actions.`
+
+### `bus.invoke(targetPluginId, action, payload?)`
+
+```ts
+bus.invoke<T = unknown>(
+  targetPluginId: string,
+  action: string,
+  payload?: unknown
+): Promise<{ ok: boolean; data?: T; error?: string }>
+```
+
+Calls an action exposed by another plugin and waits up to 15 s. The payload must be JSON-serializable and ≤ 256 KB. It resolves with `ok: false` when the target plugin is unavailable, the action doesn't exist, the payload is invalid, the handler throws, or the call times out.
+
+### `bus.listActions()`
+
+```ts
+bus.listActions(): Promise<Array<{ pluginId: string; pluginName: string; action: string; description?: string }>>
+```
+
+### `bus.emit(topic, payload?)`
+
+```ts
+bus.emit(topic: string, payload?: unknown): Promise<void>
+```
+
+Broadcasts an event to every **other** enabled plugin that has `plugins:bus`. The sender doesn't receive its own events. The payload must be JSON-serializable and ≤ **256 KB** serialized.
+
+### `bus.on(topic, cb)`
+
+```ts
+bus.on<T = unknown>(topic: string, cb: (event: {
+  fromPluginId: string
+  fromPluginName: string
+  topic: string
+  payload: T
+  timestamp: number
+}) => void): () => void
+```
+
+---
+
+## ui
+
+No permission required. Every method is rate-limited or capped. Guide: [Host UI hooks](../guide/hotkeys-and-ui#host-ui-hooks).
+
+### `ui.toast(options)`
+
+```ts
+ui.toast(options: {
+  level?: 'info' | 'success' | 'warn' | 'error'
+  title: string           // required · truncated to 120 chars
+  description?: string    // truncated to 240 chars
+}): Promise<void>
+```
+
+Shows a native Stagehand toast. Max **5 per 10 seconds** per plugin. Extra calls reject with `Toast rate limit exceeded (max 5 toasts per 10s).`
+
+### `ui.setBadge(badge)`
+
+```ts
+ui.setBadge(badge: string | null): Promise<void>
+```
+
+Sets a short label (trimmed, ≤ **12** chars) on the plugin's rail icon and tab. `null` clears it.
+
+### `ui.registerPaletteCommand(cmd, handler)`
+
+```ts
+ui.registerPaletteCommand(
+  cmd: { id: string; label: string; description?: string; keywords?: string },
+  handler: () => void | Promise<void>
+): Promise<() => void>
+```
+
+Adds an entry to the `Ctrl+K` Command Palette. `id` must be 1–64 chars. `label` is truncated to 64 chars, `description` to 160, and `keywords` to 120. Max **16** per plugin. Re-registering an `id` replaces it. Resolves to a function that removes the entry.
 
 ---
 
