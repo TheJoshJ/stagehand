@@ -470,4 +470,13 @@ export class SafeLinkViewerManager {
     void view.webContents.loadURL(url)
     return { ok: true }
   }
+
+  dispose(): void {
+    for (const inst of Array.from(this.instancesByToolbarWcId.values())) {
+      if (!inst.win.isDestroyed()) {
+        inst.win.destroy()
+      }
+    }
+    this.instancesByToolbarWcId.clear()
+  }
 }

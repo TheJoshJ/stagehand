@@ -9,6 +9,7 @@ import { AnonTwitchChatClient, type AnonChatCallbacks } from './anonChatClient'
 import { TwitchBadgeManager, type BadgeApiClientLike } from './badgeManager'
 import { normalizeChatBadges } from './chatNormalize'
 import { EmoteManager } from './emoteManager'
+import { extractTwitchError } from './twitchHelpers'
 
 export const MAX_CONCURRENT_CHANNELS = 8
 export const MAX_CHANNEL_MESSAGES = 300
@@ -449,19 +450,15 @@ export class ChannelChatManager {
   }
 
   private formatSendError(err: unknown): string {
-    const statusCode =
-      err && typeof err === 'object' && 'statusCode' in err
-        ? Number((err as { statusCode?: unknown }).statusCode)
-        : undefined
-    const msg = err instanceof Error ? err.message : String(err)
+    const { statusCode, message } = extractTwitchError(err)
     if (
       statusCode === 401 ||
       statusCode === 403 ||
-      /\b(401|403)\b/.test(msg) ||
-      /missing scope|unauthorized|forbidden/i.test(msg)
+      /\b(401|403)\b/.test(message) ||
+      /missing scope|unauthorized|forbidden/i.test(message)
     ) {
       return 'Missing Twitch permission — reconnect Twitch in Settings to grant chat access.'
     }
-    return msg
+    return message
   }
 }

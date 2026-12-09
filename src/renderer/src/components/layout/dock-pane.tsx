@@ -185,9 +185,24 @@ function DockTab({
     return plugin?.enabled ? (plugin.badge?.trim() ?? '') : ''
   }, [plugins.plugins, pluginId])
 
+  const close = () => (panelId === 'viewer' ? closeUserCard() : closePanel(paneId, panelId))
+
   return (
     <div
       data-dock-tab
+      // Middle-click anywhere on the tab closes it, browser-style. The mousedown
+      // preventDefault suppresses Chromium's autoscroll cursor; the close itself
+      // happens on auxclick (middle clicks never fire `click`, so the × button
+      // can't double-close). Drag/activate stay primary-button only.
+      onMouseDown={(e) => {
+        if (e.button === 1 && canClose) e.preventDefault()
+      }}
+      onAuxClick={(e) => {
+        if (e.button !== 1 || !canClose) return
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+      }}
       className={cn(
         'group relative flex h-full shrink-0 items-center gap-0.5 rounded-t-[6px] border-x border-t pr-1 pl-2.5 transition-colors select-none',
         active
@@ -229,7 +244,7 @@ function DockTab({
           type="button"
           aria-label={`Close ${label}`}
           title={`Close ${label}`}
-          onClick={() => (panelId === 'viewer' ? closeUserCard() : closePanel(paneId, panelId))}
+          onClick={close}
           className={cn(
             'ml-0.5 flex size-4 items-center justify-center rounded-[3px] text-muted-foreground/70 transition-[opacity,color,background] outline-none group-hover:opacity-100 hover:bg-[#262624] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring',
             active ? 'opacity-70' : 'opacity-0'

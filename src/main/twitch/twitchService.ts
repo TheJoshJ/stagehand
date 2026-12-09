@@ -33,6 +33,11 @@ import {
   pickFallbackColor
 } from './chatNormalize'
 import { EmoteManager } from './emoteManager'
+import {
+  formatHelixError,
+  parseChatSlashCommand,
+  type HelixErrorContext
+} from './twitchHelpers'
 import { UserStatsStore } from './userStatsStore'
 import {
   createInitialDemoChat,
@@ -638,6 +643,23 @@ export class TwitchService {
         })
       })
 
+      listener.onChannelShoutoutCreate(broadcasterId, broadcasterId, (evt) => {
+        this.pushChatMessage({
+          id: `shoutout-${Date.now()}-${evt.shoutedOutBroadcasterId}`,
+          timestamp: evt.startDate.getTime(),
+          userId: evt.moderatorId,
+          userName: evt.moderatorName,
+          userDisplayName: evt.moderatorDisplayName,
+          color: '#c83232',
+          badges: [{ id: 'shoutout', label: 'SHOUTOUT', color: '#c83232' }],
+          text: `Gave a shoutout to @${evt.shoutedOutBroadcasterDisplayName} (twitch.tv/${evt.shoutedOutBroadcasterName})`,
+          isBroadcaster: evt.moderatorId === broadcasterId,
+          isMod: true,
+          isVip: false,
+          isSubscriber: false
+        })
+      })
+
       listener.start()
       this.authManager.setChatConnection('live-authenticated')
     } catch (err) {
@@ -717,21 +739,8 @@ export class TwitchService {
     return { ok: false, error: 'Connect Twitch in Settings to unlock live actions.' }
   }
 
-  private formatHelixError(err: unknown): string {
-    const statusCode =
-      err && typeof err === 'object' && 'statusCode' in err
-        ? Number((err as { statusCode?: unknown }).statusCode)
-        : undefined
-    const msg = err instanceof Error ? err.message : String(err)
-    if (
-      statusCode === 401 ||
-      statusCode === 403 ||
-      /\b(401|403)\b/.test(msg) ||
-      /missing scope|unauthorized|forbidden/i.test(msg)
-    ) {
-      return 'Missing Twitch permission — reconnect Twitch in Settings to grant it.'
-    }
-    return msg
+  private formatHelixError(err: unknown, context: HelixErrorContext = 'general'): string {
+    return formatHelixError(err, context)
   }
 
   async updateStreamInfo(input: UpdateStreamInfoInput): Promise<ActionResult<StreamInfo>> {
@@ -758,7 +767,7 @@ export class TwitchService {
       await this.refreshLiveStreamInfo()
       return { ok: true, data: this.streamInfo }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err) }
     }
   }
 
@@ -808,13 +817,22 @@ export class TwitchService {
       await this.refreshLiveChatSettings()
       return { ok: true, data: this.chatSettings }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err) }
     }
   }
 
   async sendChatMessage(message: string, replyParentMessageId?: string): Promise<ActionResult> {
     const trimmed = message.trim()
     if (!trimmed) return { ok: false, error: 'Message cannot be empty.' }
+
+    // Route Twitch broadcaster slash commands that Helix POST /chat/messages
+    // does not execute natively to their dedicated Helix endpoints.
+    const slash = parseChatSlashCommand(trimmed)
+    if (slash) {
+      if (slash.type === 'shoutout') return this.shoutout(slash.targetLogin)
+      if (slash.type === 'announcement') return this.sendAnnouncement(slash.message, slash.color)
+      if (slash.type === 'marker') return this.createStreamMarker(slash.description)
+    }
 
     const authState = this.authManager.getAuthState()
     if (authState.mode === 'demo') {
@@ -852,7 +870,7 @@ export class TwitchService {
       })
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err, 'chat') }
     }
   }
 
@@ -864,7 +882,7 @@ export class TwitchService {
       await this.apiClient.streams.createStreamMarker(this.activeBroadcasterId, description)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err, 'marker') }
     }
   }
 
@@ -901,7 +919,7 @@ export class TwitchService {
       })
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err, 'announcement') }
     }
   }
 
@@ -918,19 +936,41 @@ export class TwitchService {
   }
 
   async shoutout(targetLogin: string): Promise<ActionResult> {
-    const clean = targetLogin.trim().replace(/^@/, '')
+    const clean = targetLogin.trim().replace(/^@/, '').toLowerCase()
     if (!clean) return { ok: false, error: 'Enter a Twitch username to shout out.' }
+    if (!/^\S+$/.test(clean)) {
+      return { ok: false, error: 'Enter a valid Twitch username to shout out.' }
+    }
 
     const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') return { ok: true }
+    if (authState.mode === 'demo') {
+      this.pushChatMessage({
+        id: `demo-so-${Date.now().toString(36)}`,
+        timestamp: Date.now(),
+        userId: 'broadcaster-demo',
+        userName: 'stagehand_demo',
+        userDisplayName: 'Broadcaster',
+        color: '#c83232',
+        badges: [{ id: 'shoutout', label: 'SHOUTOUT', color: '#c83232' }],
+        text: `Gave a shoutout to @${clean} (twitch.tv/${clean})`,
+        isBroadcaster: true,
+        isMod: true,
+        isVip: false,
+        isSubscriber: true
+      })
+      return { ok: true }
+    }
     if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
     try {
       const targetUser = await this.apiClient.users.getUserByName(clean)
       if (!targetUser) return { ok: false, error: `User "${clean}" not found on Twitch.` }
+      if (targetUser.id === this.activeBroadcasterId) {
+        return { ok: false, error: "You can't send a Twitch shoutout to your own channel." }
+      }
       await this.apiClient.chat.shoutoutUser(this.activeBroadcasterId, targetUser.id)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err, 'shoutout') }
     }
   }
 
@@ -960,7 +1000,7 @@ export class TwitchService {
       })
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err) }
     }
   }
 
@@ -976,7 +1016,7 @@ export class TwitchService {
       await this.apiClient.moderation.deleteChatMessages(this.activeBroadcasterId, messageId)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err) }
     }
   }
 
@@ -1227,7 +1267,7 @@ export class TwitchService {
       await this.apiClient.moderation.unbanUser(this.activeBroadcasterId, userId)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: this.formatHelixError(err) }
     }
   }
 

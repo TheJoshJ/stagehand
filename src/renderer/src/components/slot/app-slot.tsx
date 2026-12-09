@@ -4,11 +4,14 @@ import {
   IconAlertTriangle,
   IconArrowLeft,
   IconExternalLink,
+  IconGripVertical,
   IconPencil,
   IconPlus,
   IconPuzzle,
   IconRefresh,
-  IconTrash
+  IconSearch,
+  IconTrash,
+  IconX
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
@@ -20,6 +23,7 @@ import { toast } from '@/lib/toast'
 import { useDashboard, useShell } from '@/state/dashboard'
 import { dragJustEnded, useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { FlatTab, PLUGIN_STATUS_STYLE, PluginLogsView, PluginSettingsForm } from '@/components/slot/plugins-panel'
 import { PluginHotkeysSection } from '@/components/plugins/plugin-settings-form'
@@ -452,14 +456,90 @@ export function AppPanelView({ appId, onClose }: { appId: string; onClose: () =>
   )
 }
 
-const LAUNCHER_ROW =
-  'group flex h-12 w-full items-center gap-3 border-b border-[#232321] px-3 text-left transition-colors outline-none hover:bg-[#141413] focus-visible:bg-[#141413]'
+/** Search only earns its place once the list is long enough to scan. */
+const LAUNCHER_SEARCH_MIN = 5
+
+type LauncherStatus = 'error' | 'open' | 'popout' | null
+
+const LAUNCHER_STATUS: Record<Exclude<LauncherStatus, null>, { dot: string; label: string; text: string }> = {
+  error: { dot: 'bg-primary', label: 'Error', text: 'text-[#ff7a70]' },
+  open: { dot: 'bg-emerald-400/80', label: 'Open', text: 'text-muted-foreground' },
+  popout: { dot: 'bg-muted-foreground/50', label: 'Popout', text: 'text-muted-foreground' }
+}
+
+function matchesQuery(app: LeftAppItem, q: string): boolean {
+  if (!q) return true
+  return [app.name, app.description ?? '', hostFromUrl(app.url)].some((s) => s.toLowerCase().includes(q))
+}
+
+/** One launcher tile: click to open (or focus), drag to split / pop out. */
+function LauncherTile({ app, status }: { app: LeftAppItem; status: LauncherStatus }) {
+  const { openPanel, beginPanelDrag } = useLayout()
+  const panelId = appPanelId(app.id)
+  const meta = status ? LAUNCHER_STATUS[status] : null
+  const secondary = app.description ?? hostFromUrl(app.url)
+
+  return (
+    <button
+      type="button"
+      onPointerDown={(e) => beginPanelDrag(e, panelId, app.name)}
+      onClick={() => !dragJustEnded() && openPanel(panelId)}
+      title={status === 'popout' ? 'Click to focus its window' : 'Click to open · Drag to split'}
+      className="group relative flex min-w-0 items-start gap-3 rounded-md border border-[#222220] bg-[#111110] py-3 pr-3 pl-4 text-left transition-colors outline-none hover:border-[#32322f] hover:bg-[#161615] focus-visible:border-[#4a4945] focus-visible:bg-[#161615] focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#1a1a19]"
+    >
+      <IconGripVertical
+        aria-hidden
+        className="absolute top-1/2 left-[3px] size-3 -translate-y-1/2 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/55"
+      />
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-[5px] border border-[#262624] bg-[#161615] transition-colors group-hover:border-[#32322f] group-hover:bg-[#1b1b1a]">
+        <AppIconView
+          icon={app.icon}
+          className="size-4 text-foreground/70 transition-colors group-hover:text-foreground"
+        />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1 pt-px">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] font-medium text-foreground/90 group-hover:text-foreground">
+            {app.name}
+          </span>
+          {meta && (
+            <span
+              className={cn('flex shrink-0 items-center gap-1.5 text-[10.5px] leading-none', meta.text)}
+              title={status === 'error' ? 'Failed to load' : undefined}
+            >
+              <span aria-hidden className={cn('size-1.5 rounded-full', meta.dot)} />
+              {meta.label}
+            </span>
+          )}
+        </span>
+        <span className="line-clamp-2 text-[11.5px] leading-[16px] break-words text-muted-foreground">
+          {secondary}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+function LauncherSection({ label, count, children }: { label?: string; count: number; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      {label && (
+        <h3 className="flex items-center gap-2 px-0.5 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+          {label}
+          <span className="font-normal tracking-normal text-muted-foreground/55 tabular-nums">{count}</span>
+        </h3>
+      )}
+      <div className="grid grid-cols-1 gap-2 @[520px]:grid-cols-2 @[860px]:grid-cols-3">{children}</div>
+    </section>
+  )
+}
 
 /** The `apps-empty` placeholder: a launcher listing every rail app (click or drag one into the workspace). */
 export function AppsLauncher() {
   const { apps } = useDashboard()
   const { openAddApp, openPlugins } = useShell()
-  const { openPanel, beginPanelDrag } = useLayout()
+  const { panelsInTree, poppedOutPanels } = useLayout()
+  const [query, setQuery] = React.useState('')
 
   if (apps.apps.length === 0) {
     return (
@@ -479,54 +559,111 @@ export function AppsLauncher() {
     )
   }
 
+  const searchable = apps.apps.length >= LAUNCHER_SEARCH_MIN
+  const q = searchable ? query.trim().toLowerCase() : ''
+  const visible = apps.apps.filter((app) => matchesQuery(app, q))
+  const plugins = visible.filter((app) => app.source === 'plugin')
+  const websites = visible.filter((app) => app.source !== 'plugin')
+  // Section headers only when both kinds are installed, so a single kind never repeats its label.
+  const mixed = apps.apps.some((a) => a.source === 'plugin') && apps.apps.some((a) => a.source !== 'plugin')
+
+  const statusOf = (app: LeftAppItem): LauncherStatus => {
+    const panelId = appPanelId(app.id)
+    if (apps.appErrors[app.id]) return 'error'
+    if (panelsInTree.has(panelId)) return 'open'
+    if (poppedOutPanels[panelId]) return 'popout'
+    return null
+  }
+  const tiles = (list: LeftAppItem[]) =>
+    list.map((app) => <LauncherTile key={app.id} app={app} status={statusOf(app)} />)
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto select-none">
-      <div className="mx-auto flex w-full max-w-[560px] flex-col px-3 pt-3 pb-4">
-        <div className="flex h-7 items-center justify-between border-b border-[#232321] px-3 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-          <span>Open an app</span>
-          <span className="font-normal tracking-normal text-muted-foreground/60 normal-case">Drag to split</span>
-        </div>
-        {apps.apps.map((app) => {
-          const failed = Boolean(apps.appErrors[app.id])
-          return (
-            <button
-              key={app.id}
-              type="button"
-              onPointerDown={(e) => beginPanelDrag(e, appPanelId(app.id))}
-              onClick={() => !dragJustEnded() && openPanel(appPanelId(app.id))}
-              className={LAUNCHER_ROW}
-            >
-              <AppIconView
-                icon={app.icon}
-                className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] leading-tight font-medium text-foreground/90">{app.name}</span>
-                <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-                  {app.description ?? hostFromUrl(app.url)}
-                </span>
-              </span>
-              {failed ? (
-                <span className="shrink-0 text-[11px] text-[#ff7a70]">Failed</span>
-              ) : (
-                app.source !== 'manifest' && (
-                  <span className="shrink-0 text-[11px] text-muted-foreground/60">
-                    {app.source === 'plugin' ? 'Plugin' : 'Custom'}
-                  </span>
-                )
-              )}
-            </button>
-          )
-        })}
-        <div className="flex items-center gap-1 pt-2">
-          <Button size="xs" variant="ghost" onClick={openAddApp}>
+    <div className="@container flex min-h-0 flex-1 flex-col bg-[#0a0a0a] select-none">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1f1f1e] bg-[#0c0c0b] pr-2 pl-3.5">
+        <h2 className="flex shrink-0 items-baseline gap-1.5 font-display text-[12.5px] font-medium tracking-wide text-[#faf9f5]">
+          Apps
+          <span className="font-sans text-[11px] font-normal tracking-normal text-muted-foreground/60 tabular-nums">
+            {apps.apps.length}
+          </span>
+        </h2>
+        {searchable && (
+          <div className="relative ml-1.5 w-full max-w-[260px] min-w-[80px] flex-1">
+            <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
+            <Input
+              aria-label="Filter apps"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setQuery('')
+                }
+              }}
+              placeholder="Filter apps…"
+              className="h-6 rounded-[5px] pr-6 pl-7 text-[11.5px]"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => setQuery('')}
+                className="absolute top-1/2 right-1 flex size-4 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <IconX className="size-3" />
+              </button>
+            )}
+          </div>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <span className="mr-1.5 hidden text-[11px] text-muted-foreground/55 @[720px]:inline">
+            Drag any app to split
+          </span>
+          <Button size="xs" variant="ghost" onClick={openAddApp} aria-label="Add Website" title="Add Website">
             <IconPlus />
-            Add Website
+            <span className="hidden @[460px]:inline">Add Website</span>
           </Button>
-          <Button size="xs" variant="ghost" onClick={() => openPlugins()}>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => openPlugins()}
+            aria-label="Browse Plugins"
+            title="Browse Plugins"
+          >
             <IconPuzzle />
-            Browse Plugins
+            <span className="hidden @[460px]:inline">Browse Plugins</span>
           </Button>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-3 pt-3 pb-5 @[520px]:px-4 @[520px]:pt-4">
+          {visible.length === 0 ? (
+            <div className="flex flex-col items-center gap-2.5 py-12 text-center">
+              <IconSearch aria-hidden className="size-4 text-muted-foreground/50" />
+              <p className="max-w-full truncate px-4 text-[12px] text-muted-foreground">
+                No apps match “{query.trim()}”
+              </p>
+              <Button size="xs" variant="outline" onClick={() => setQuery('')}>
+                Clear search
+              </Button>
+            </div>
+          ) : mixed ? (
+            <>
+              {plugins.length > 0 && (
+                <LauncherSection label="Plugins" count={plugins.length}>
+                  {tiles(plugins)}
+                </LauncherSection>
+              )}
+              {websites.length > 0 && (
+                <LauncherSection label="Websites" count={websites.length}>
+                  {tiles(websites)}
+                </LauncherSection>
+              )}
+            </>
+          ) : (
+            <LauncherSection count={visible.length}>{tiles(visible)}</LauncherSection>
+          )}
         </div>
       </div>
     </div>

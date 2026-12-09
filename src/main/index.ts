@@ -316,6 +316,41 @@ function createWindow(): void {
     appViewManager?.dispose()
     appViewManager = null
     mainWindow = null
+    if (process.platform !== 'darwin') {
+      shutdownAndQuit()
+    }
+  })
+}
+
+let isShuttingDown = false
+
+function disposeRuntimeServices(): void {
+  tooltipOverlay?.dispose()
+  tooltipOverlay = null
+  appViewManager?.dispose()
+  appViewManager = null
+  windowManager?.dispose()
+  pluginManager?.dispose()
+  safeLinkViewer?.dispose()
+  twitchService?.dispose()
+  updaterManager?.dispose()
+
+  // Destroy any lingering hidden/auxiliary BrowserWindows (plugin workers,
+  // setup dialogs, auth popups, etc.) so Stagehand never lingers in the
+  // background holding the single-instance lock after the main window closes.
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.destroy()
+    }
+  }
+}
+
+function shutdownAndQuit(): void {
+  if (isShuttingDown) return
+  isShuttingDown = true
+  disposeRuntimeServices()
+  void (store ? store.flush() : Promise.resolve()).finally(() => {
+    app.quit()
   })
 }
 
@@ -324,9 +359,13 @@ if (!gotSingleInstanceLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
+    if (isShuttingDown) return
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore()
+      if (!mainWindow.isVisible()) mainWindow.show()
       mainWindow.focus()
+    } else if (app.isReady() && store && windowManager && pluginManager) {
+      createWindow()
     }
   })
 
@@ -423,15 +462,21 @@ if (!gotSingleInstanceLock) {
     updaterManager.start()
   })
 
-  app.on('window-all-closed', () => {
-    windowManager?.dispose()
+  app.on('before-quit', () => {
+    // If quit was triggered externally (e.g. autoUpdater.quitAndInstall()),
+    // close hidden plugin workers and auxiliary windows so mainWindow can close
+    // and trigger clean exit without hanging.
+    if (isShuttingDown) return
     pluginManager?.dispose()
+    safeLinkViewer?.dispose()
     twitchService?.dispose()
     updaterManager?.dispose()
-    void (store ? store.flush() : Promise.resolve()).finally(() => {
-      if (process.platform !== 'darwin') {
-        app.quit()
-      }
-    })
+    void store?.flush()
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      shutdownAndQuit()
+    }
   })
 }
