@@ -4,14 +4,19 @@ import type { TwitchAuthState } from '@shared/types'
 export { VIEWER_CARD_VIEW_ID } from '@shared/constants'
 
 /**
- * Twitch's native popout Viewer Card for `userName` in the current channel,
- * or `null` in Demo Mode / without a channel (the React `<UserCard />` is used then).
+ * Twitch's native popout Viewer Card for `userName` in the current channel
+ * (or `channelOverride`, e.g. a creator chat tab's room), or `null` in Demo
+ * Mode / without a channel (the React `<UserCard />` is used then).
  */
 export function viewerCardUrlFor(
   auth: Pick<TwitchAuthState, 'mode' | 'watchChannel' | 'broadcaster'>,
-  userName: string | null | undefined
+  userName: string | null | undefined,
+  channelOverride?: string | null
 ): string | null {
-  const channel = (auth.broadcaster?.login || auth.watchChannel || '').trim().toLowerCase()
+  const channel = (channelOverride || auth.broadcaster?.login || auth.watchChannel || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^[@#]/, '')
   const user = (userName ?? '').trim()
   if (auth.mode === 'demo' || !channel || !user) return null
   return `https://www.twitch.tv/popout/${encodeURIComponent(channel)}/viewercard/${encodeURIComponent(user)}`

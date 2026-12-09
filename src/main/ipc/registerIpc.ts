@@ -432,6 +432,22 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   )
   handleShell(IPC.TWITCH_GET_EMOTES, () => twitchService.getEmotes())
 
+  // Multi-channel creator chat tabs
+  handleShell(IPC.TWITCH_CHANNEL_JOIN, (_evt, channel: string) =>
+    twitchService.joinChannelChat(channel)
+  )
+  handleShell(IPC.TWITCH_CHANNEL_LEAVE, (_evt, channel: string) =>
+    twitchService.leaveChannelChat(channel)
+  )
+  handleShell(IPC.TWITCH_CHANNEL_GET_SNAPSHOT, (_evt, channel: string) =>
+    twitchService.getChannelChatSnapshot(channel)
+  )
+  handleShell(
+    IPC.TWITCH_CHANNEL_SEND_CHAT,
+    (_evt, channel: string, message: string, replyParentMessageId?: string) =>
+      twitchService.sendChannelChat(channel, message, replyParentMessageId)
+  )
+
   // Safe Link Viewer & Hover Previews
   handleShell(IPC.LINKS_OPEN_SAFE_VIEWER, (_evt, url: string) => safeLinkViewer.open(url))
   handleShell(IPC.LINKS_FETCH_PREVIEW, (_evt, url: string) => fetchLinkPreview(url))

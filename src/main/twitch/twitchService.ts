@@ -5,6 +5,8 @@ import { EMPTY_STREAM_INFO } from '@shared/constants'
 import type {
   ActionResult,
   AnnouncementColor,
+  ChannelChatSnapshot,
+  ChatConnectionStatus,
   ChatMessage,
   ChatSettings,
   EmoteCatalog,
@@ -24,6 +26,7 @@ import type {
 import type { TwitchAuthManager } from './authManager'
 import { AnonTwitchChatClient } from './anonChatClient'
 import { TwitchBadgeManager } from './badgeManager'
+import { ChannelChatManager } from './channelChatManager'
 import {
   normalizeChatBadges,
   parseEventSubMessageParts,
@@ -46,7 +49,13 @@ interface TwitchServiceCallbacks {
   onEventReceived: (event: StreamEvent) => void
   onChatReceived: (message: ChatMessage) => void
   onChatDeleted: (messageId: string) => void
+  onChatHistoryUpdated?: (messages: ChatMessage[]) => void
   onEmotesChanged: (catalog: EmoteCatalog) => void
+  onChannelChatReceived?: (payload: { channel: string; message: ChatMessage }) => void
+  onChannelChatDeleted?: (payload: { channel: string; messageId: string }) => void
+  onChannelMessagesUpdated?: (payload: { channel: string; messages: ChatMessage[] }) => void
+  onChannelStatusChanged?: (payload: { channel: string; status: ChatConnectionStatus }) => void
+  onChannelEmotesChanged?: (payload: { channel: string; catalog: EmoteCatalog }) => void
 }
 
 const MAX_EVENTS = 150
@@ -75,11 +84,31 @@ export class TwitchService {
   private userStats = new UserStatsStore()
   private emoteManager: EmoteManager
   private badgeManager = new TwitchBadgeManager()
+  private channelChats: ChannelChatManager
 
   constructor(authManager: TwitchAuthManager, callbacks: TwitchServiceCallbacks) {
     this.authManager = authManager
     this.callbacks = callbacks
     this.emoteManager = new EmoteManager((catalog) => this.callbacks.onEmotesChanged(catalog))
+    this.channelChats = new ChannelChatManager({
+      getApiClient: () => this.apiClient,
+      getSenderId: () => this.activeBroadcasterId,
+      isAuthenticated: () => {
+        const auth = this.authManager.getAuthState()
+        return (
+          auth.mode === 'live' &&
+          auth.status === 'connected' &&
+          Boolean(this.apiClient && this.activeBroadcasterId)
+        )
+      },
+      callbacks: {
+        onChatReceived: (payload) => this.callbacks.onChannelChatReceived?.(payload),
+        onChatDeleted: (payload) => this.callbacks.onChannelChatDeleted?.(payload),
+        onMessagesUpdated: (payload) => this.callbacks.onChannelMessagesUpdated?.(payload),
+        onStatusChanged: (payload) => this.callbacks.onChannelStatusChanged?.(payload),
+        onEmotesChanged: (payload) => this.callbacks.onChannelEmotesChanged?.(payload)
+      }
+    })
   }
 
   async start(): Promise<void> {
@@ -96,6 +125,7 @@ export class TwitchService {
       this.loadDemoData()
       void this.emoteManager.loadForChannel(null)
       this.authManager.setChatConnection('demo')
+      this.channelChats.onAuthStateChanged()
       return
     }
 
@@ -116,11 +146,14 @@ export class TwitchService {
       void this.emoteManager.loadForChannel(null)
       this.authManager.setChatConnection('disconnected')
     }
+
+    this.channelChats.onAuthStateChanged()
   }
 
   dispose(): void {
     this.disconnectLiveClient()
     this.disconnectAnonChat()
+    this.channelChats.dispose()
     this.userStats.flush()
   }
 
@@ -148,6 +181,26 @@ export class TwitchService {
 
   getEmotes(): EmoteCatalog {
     return this.emoteManager.getCatalog()
+  }
+
+  joinChannelChat(channel: string): ActionResult<ChannelChatSnapshot> {
+    return this.channelChats.join(channel)
+  }
+
+  leaveChannelChat(channel: string): ActionResult {
+    return this.channelChats.leave(channel)
+  }
+
+  getChannelChatSnapshot(channel: string): ChannelChatSnapshot {
+    return this.channelChats.getSnapshot(channel)
+  }
+
+  sendChannelChat(
+    channel: string,
+    message: string,
+    replyParentMessageId?: string
+  ): Promise<ActionResult> {
+    return this.channelChats.sendMessage(channel, message, replyParentMessageId)
   }
 
   acknowledgeEvent(id: string): void {
@@ -319,6 +372,8 @@ export class TwitchService {
     for (const [key, list] of this.userMessages.entries()) {
       this.userMessages.set(key, list.map(upgradeMessage))
     }
+
+    this.callbacks.onChatHistoryUpdated?.([...this.chatHistory])
   }
 
   private pushChatMessage(msg: ChatMessage, rawBadges?: Record<string, string>): void {
@@ -374,7 +429,7 @@ export class TwitchService {
       // Route public Helix calls through the signed-in broadcaster's user token.
       if (!creds.clientSecret) {
         const origGetAny = authProvider.getAnyAccessToken.bind(authProvider)
-        authProvider.getAnyAccessToken = (user) => origGetAny(user ?? creds.broadcaster.id)
+        authProvider.getAnyAccessToken = () => origGetAny(creds.broadcaster.id)
       }
 
       authProvider.onRefresh((_userId, newTokenData) => {
@@ -394,6 +449,7 @@ export class TwitchService {
         this.authManager.markRefreshFailed(
           'Twitch session expired. Reconnect in Settings to resume.'
         )
+        this.channelChats.onAuthStateChanged()
       })
 
       await authProvider.addUserForToken(

@@ -197,6 +197,13 @@ export interface EmoteCatalog {
   emotes: Record<string, EmoteInfo>
 }
 
+export interface ChannelChatSnapshot {
+  channel: string
+  status: ChatConnectionStatus
+  messages: ChatMessage[]
+  emotes: EmoteCatalog
+}
+
 export interface LinkPreviewData {
   ok: boolean
   kind?: 'image' | 'card'

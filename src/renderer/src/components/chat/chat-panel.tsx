@@ -4,6 +4,7 @@ import {
   IconAlertTriangle,
   IconArrowDown,
   IconBrandTwitch,
+  IconMessagePlus,
   IconMinus,
   IconPlus,
   IconSend,
@@ -13,14 +14,18 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { connectionView, TONE_DOT } from '@/lib/connection'
+import { connectionView, TONE_DOT, type ConnectionTone } from '@/lib/connection'
+import { channelChatPanelId } from '@/lib/layout-tree'
+import { viewerCardUrlFor } from '@/lib/viewer-card'
 import {
   CHAT_FONT_SIZES,
   DEFAULT_CHAT_FONT_SIZE,
   DEFAULT_SHOW_CHAT_TIMESTAMPS,
+  EMPTY_EMOTE_CATALOG,
   useDashboard,
   useShell
 } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
@@ -45,7 +50,7 @@ import {
   type ComposerToken,
   type Suggestion
 } from '@/components/chat/chat-autocomplete'
-import type { ChatMessage, EmoteInfo } from '@shared/types'
+import type { ActionResult, ChatConnectionStatus, ChatMessage, EmoteCatalog, EmoteInfo } from '@shared/types'
 
 const STICK_THRESHOLD_PX = 48
 /** Estimated row height before a message is measured (px). */
@@ -172,33 +177,184 @@ export function ChatSettingsControl() {
   )
 }
 
-function useChatStatus() {
-  const { auth } = useDashboard()
-  const conn = connectionView(auth)
-  const label =
-    conn.tone === 'demo'
-      ? 'Demo'
-      : conn.tone === 'connecting'
-        ? conn.channel ? `Connecting #${conn.channel}…` : 'Connecting…'
-        : conn.tone === 'live'
-          ? conn.channel ? `#${conn.channel}` : 'Chat'
-          : conn.channel ? 'Offline' : 'Chat'
-  return { conn, label }
+/* ------------------------------------------------------------------ */
+/* Connection status                                                   */
+/* ------------------------------------------------------------------ */
+
+function statusLabel(tone: ConnectionTone, channel: string): string {
+  if (tone === 'demo') return 'Demo'
+  if (tone === 'connecting') return channel ? `Connecting #${channel}…` : 'Connecting…'
+  if (tone === 'live') return channel ? `#${channel}` : 'Chat'
+  return channel ? 'Offline' : 'Chat'
 }
 
-/** Right-side dock header controls for Chat: connection status + settings popover. */
+function toneOf(status: ChatConnectionStatus | undefined): ConnectionTone {
+  switch (status) {
+    case 'live-readonly':
+    case 'live-authenticated':
+      return 'live'
+    case 'connecting':
+    case undefined:
+      return 'connecting'
+    case 'demo':
+      return 'demo'
+    default:
+      return 'offline'
+  }
+}
+
+/**
+ * Connection status of every mounted creator chat tab, keyed by channel. The
+ * tab body (`ChannelChatPanel`) owns the subscription and writes here so the
+ * dock header (a sibling component) can show the same status dot.
+ */
+const channelStatusStore = (() => {
+  const statuses = new Map<string, ChatConnectionStatus>()
+  const listeners = new Set<() => void>()
+  return {
+    get: (channel: string) => statuses.get(channel),
+    set(channel: string, status: ChatConnectionStatus | null) {
+      if (status === null) statuses.delete(channel)
+      else if (statuses.get(channel) !== status) statuses.set(channel, status)
+      else return
+      for (const l of listeners) l()
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  }
+})()
+
+function useChannelStatus(channel: string): ChatConnectionStatus | undefined {
+  return React.useSyncExternalStore(channelStatusStore.subscribe, () => channelStatusStore.get(channel))
+}
+
+/* ------------------------------------------------------------------ */
+/* Open creator chat                                                   */
+/* ------------------------------------------------------------------ */
+
+const CHANNEL_LOGIN_RE = /^[a-z0-9_]{1,25}$/i
+
+/** `@TheRsGuy` / `#thersguy` / ` thersguy ` → `thersguy`. */
+function cleanChannelLogin(value: string): string {
+  return value.trim().replace(/^[@#]/, '').toLowerCase()
+}
+
+function isValidChannelLogin(value: string): boolean {
+  return CHANNEL_LOGIN_RE.test(value)
+}
+
+const HEADER_ICON_BTN =
+  'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-[#1f1f1d] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1f1f1d] data-popup-open:text-foreground'
+
+/** Header button: opens another creator's chat (e.g. `#thersguy`) as its own dock tab. */
+export function AddCreatorChatButton() {
+  const { openPanel } = useLayout()
+  const [open, setOpen] = React.useState(false)
+  const [value, setValue] = React.useState('')
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const clean = cleanChannelLogin(value)
+  const valid = isValidChannelLogin(clean)
+  const showError = value.trim().length > 0 && !valid
+
+  const submit = () => {
+    if (!valid) return
+    openPanel(channelChatPanelId(clean))
+    setOpen(false)
+    setValue('')
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setValue('')
+      }}
+    >
+      <PopoverTrigger aria-label="Open creator chat" data-tooltip-title="Open creator chat" className={HEADER_ICON_BTN}>
+        <IconMessagePlus className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent align="end" initialFocus={inputRef} className="w-64 rounded-[6px] border-[#2e2e2c] bg-[#151514] p-2.5">
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <label htmlFor="open-creator-chat" className="text-[11px] font-medium text-foreground/85 select-none">
+            Open creator chat
+          </label>
+          <div className="flex gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-[11.5px] text-muted-foreground/60">
+                #
+              </span>
+              <input
+                ref={inputRef}
+                id="open-creator-chat"
+                value={value}
+                maxLength={27}
+                onChange={(e) => setValue(e.target.value.replace(/\s/g, ''))}
+                placeholder="Channel name"
+                aria-label="Channel name"
+                aria-invalid={showError || undefined}
+                autoComplete="off"
+                spellCheck={false}
+                className="h-7 w-full rounded-[5px] border border-[#2e2e2c] bg-[#0c0c0b] pr-2 pl-5 text-[12px] text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/50 hover:border-[#363634] focus-visible:border-[#8a8880] focus-visible:ring-1 focus-visible:ring-[#8a8880]/40 aria-invalid:border-[#7a3a36]"
+              />
+            </div>
+            <Button type="submit" size="xs" disabled={!valid} className="h-7 px-2.5">
+              Open
+            </Button>
+          </div>
+          {showError && (
+            <p className="text-[10.5px] text-muted-foreground/70">Letters, numbers and underscores only (max 25).</p>
+          )}
+        </form>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** Right-side dock header controls for Chat: connection status + creator chat + settings. */
 export function ChatHeaderActions() {
-  const { conn, label } = useChatStatus()
+  const { auth } = useDashboard()
+  const conn = connectionView(auth)
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5 pr-1 text-[11px] text-muted-foreground">
         <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[conn.tone])} />
-        <span className="truncate">{label}</span>
+        <span className="truncate">{statusLabel(conn.tone, conn.channel)}</span>
       </span>
+      <AddCreatorChatButton />
       <ChatSettingsControl />
     </>
   )
 }
+
+/** Header controls for a `#creator` chat tab. */
+export function ChannelChatHeaderActions({ channel }: { channel: string }) {
+  const tone = toneOf(useChannelStatus(channel))
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5 pr-1 text-[11px] text-muted-foreground">
+        <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone])} />
+        <span className="truncate">{statusLabel(tone, channel)}</span>
+      </span>
+      <AddCreatorChatButton />
+      <ChatSettingsControl />
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Notices                                                             */
+/* ------------------------------------------------------------------ */
 
 /** Inline nudge shown when a live Twitch session has expired / failed. */
 function SessionExpiredBanner({ error }: { error?: string }) {
@@ -247,9 +403,53 @@ function EmptyConnectPrompt() {
   )
 }
 
-/** Chat log + composer. Rendered inside a dock pane, which supplies the header. */
-export function ChatPanel() {
-  const { chat, auth, markChatDeleted, emotes } = useDashboard()
+function ChatNotice({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs text-muted-foreground">{children}</p>
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared chat view                                                    */
+/* ------------------------------------------------------------------ */
+
+interface ChatViewProps {
+  /** Accessible name of the chat region. */
+  label: string
+  messages: ChatMessage[]
+  emoteMap: Record<string, EmoteInfo>
+  /** Room login: drives "Mentions channel" highlights and the read-only footer. */
+  channel: string
+  /** No composer, reply or moderation tools (anonymous / demo watching). */
+  readOnly: boolean
+  /** Your own room: drag-to-moderate + delete. Off for other creators' rooms. */
+  canModerate: boolean
+  placeholder: string
+  /** Shown while `messages` is empty. */
+  empty: React.ReactNode
+  /** Live session expired: show the Reconnect banner above the composer. */
+  sessionExpired: boolean
+  sessionError?: string
+  sendMessage: (text: string, replyParentMessageId?: string) => Promise<ActionResult>
+  onOpenUser: (msg: ChatMessage) => void
+  /** Optimistically marks a message deleted after a successful mod delete. */
+  onMessageDeleted?: (messageId: string) => void
+}
+
+/** Chat log + composer shared by primary `Chat` and every `#creator` tab. */
+function ChatView({
+  label,
+  messages: chat,
+  emoteMap,
+  channel,
+  readOnly,
+  canModerate,
+  placeholder,
+  empty,
+  sessionExpired,
+  sessionError,
+  sendMessage,
+  onOpenUser,
+  onMessageDeleted
+}: ChatViewProps) {
   const rootRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLDivElement>(null)
   const emoteButtonRef = React.useRef<HTMLButtonElement>(null)
@@ -264,7 +464,6 @@ export function ChatPanel() {
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null)
   const {
     openSettings,
-    openUserCard,
     chatFontSize,
     showChatTimestamps,
     chatHighlightRules,
@@ -277,12 +476,7 @@ export function ChatPanel() {
     trustedHosts: trustedPreviewHosts,
     safeLinkViewer
   })
-  const emoteMap = emotes.emotes
-  const conn = connectionView(auth)
-  const { isDemo, readOnly } = conn
   const connected = !readOnly
-  const senderName = isDemo ? 'Demo' : (auth.broadcaster?.displayName || 'Broadcaster')
-  const sessionExpired = auth.mode === 'live' && auth.status === 'error'
 
   /* --------------------------- Autocomplete --------------------------- */
   const listboxId = React.useId()
@@ -521,16 +715,25 @@ export function ChatPanel() {
     const api = window.stagehand.twitch
     const fail = (title: string, err: unknown) =>
       toast.error(title, err instanceof Error ? err.message : String(err))
+    const onReply = (msg: ChatMessage) => {
+      setReplyTo(msg)
+      inputRef.current?.focus()
+    }
+    if (!canModerate) {
+      // Another creator's room: our mod APIs target our own channel only.
+      const notHere = async () => {
+        toast.info('Moderation is only available in your own channel')
+        return false
+      }
+      return { onReply, onDelete: notHere, onTimeout: notHere, onBan: notHere, onOpenUser }
+    }
     return {
-      onReply: (msg) => {
-        setReplyTo(msg)
-        inputRef.current?.focus()
-      },
+      onReply,
       onDelete: async (msg) => {
         try {
           const r = await api.deleteMessage(msg.id)
           if (r.ok) {
-            markChatDeleted(msg.id)
+            onMessageDeleted?.(msg.id)
             toast.success('Message deleted')
             return true
           }
@@ -566,23 +769,16 @@ export function ChatPanel() {
         }
         return false
       },
-      onOpenUser: (msg) =>
-        openUserCard({
-          userId: msg.userId,
-          userName: msg.userName,
-          userDisplayName: msg.userDisplayName,
-          color: msg.color,
-          isBroadcaster: msg.isBroadcaster
-        })
+      onOpenUser
     }
-  }, [markChatDeleted, openUserCard])
+  }, [canModerate, onMessageDeleted, onOpenUser])
 
   const send = async () => {
     const text = draft.trim()
     if (!text || sending) return
     setSending(true)
     try {
-      const r = await window.stagehand.twitch.sendChatMessage(text, replyTo?.id)
+      const r = await sendMessage(text, replyTo?.id)
       if (r.ok) {
         setDraft('')
         setReplyTo(null)
@@ -601,8 +797,15 @@ export function ChatPanel() {
   }
 
   return (
-    <div ref={rootRef} aria-label="Twitch chat" className="relative flex min-h-0 flex-1 flex-col bg-[#0b0b0b]">
-      <div ref={logWrapRef} className="relative min-h-0 flex-1">
+    <div ref={rootRef} aria-label={label} className="relative flex min-h-0 flex-1 flex-col bg-[#0b0b0b]">
+      <div
+        ref={logWrapRef}
+        className={cn(
+          'relative min-h-0 flex-1',
+          // Rows always offer drag-to-moderate when writable; hide it outside our own room.
+          !canModerate && '[&_button[aria-label^=Moderate]]:hidden!'
+        )}
+      >
         <div
           ref={scrollRef}
           onScroll={onScroll}
@@ -612,19 +815,7 @@ export function ChatPanel() {
           aria-live="off"
         >
           {chat.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-              {!conn.channel && !isDemo ? (
-                <EmptyConnectPrompt />
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {conn.tone === 'connecting'
-                    ? `Joining #${conn.channel}…`
-                    : conn.tone === 'offline'
-                      ? 'Chat offline.'
-                      : 'Waiting for messages…'}
-                </p>
-              )}
-            </div>
+            <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">{empty}</div>
           ) : (
             <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
               {virtualizer.getVirtualItems().map((item) => {
@@ -644,7 +835,7 @@ export function ChatPanel() {
                       isReplyTarget={replyTo?.id === msg.id}
                       readOnly={readOnly}
                       showTimestamp={showChatTimestamps}
-                      highlight={matchChatHighlight(msg, chatHighlightRules, conn.channel)}
+                      highlight={matchChatHighlight(msg, chatHighlightRules, channel)}
                       emoteMap={emoteMap}
                       safeLinkViewer={safeLinkViewer}
                       linkHover={preview.hover}
@@ -654,45 +845,45 @@ export function ChatPanel() {
               })}
             </div>
           )}
-          </div>
+        </div>
 
-          {preview.layer}
+        {preview.layer}
 
-          {paused && (
+        {paused && (
+          <button
+            type="button"
+            onClick={jumpToLatest}
+            className="absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-[5px] border border-primary/50 bg-[#1f1212] px-2.5 text-[11px] font-semibold text-foreground shadow-xl transition-colors outline-none animate-in fade-in-0 slide-in-from-bottom-1 hover:bg-[#2a1515] focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <IconArrowDown className="size-3.5 text-primary" />
+            Jump to Latest
+            {unseen > 0 && (
+              <span className="-mr-1 min-w-4 rounded-[3px] bg-primary px-1 text-center text-[10px] leading-4 tabular-nums">
+                {unseen > 99 ? '99+' : unseen}
+              </span>
+            )}
+          </button>
+        )}
+      </div>
+
+      {sessionExpired && <SessionExpiredBanner error={sessionError} />}
+
+      {/* Composer */}
+      {readOnly ? (
+        <div className="flex h-9 shrink-0 items-center gap-1.5 border-t border-border bg-[#0d0d0d] px-3 text-[11.5px] text-muted-foreground/75">
+          <span className="min-w-0 truncate">{channel ? `Read-only · #${channel}` : 'Read-only'}</span>
+          {/* The expired-session banner directly above already offers Reconnect. */}
+          {!sessionExpired && (
             <button
               type="button"
-              onClick={jumpToLatest}
-              className="absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-[5px] border border-primary/50 bg-[#1f1212] px-2.5 text-[11px] font-semibold text-foreground shadow-xl transition-colors outline-none animate-in fade-in-0 slide-in-from-bottom-1 hover:bg-[#2a1515] focus-visible:ring-2 focus-visible:ring-ring/60"
+              onClick={() => openSettings()}
+              className="ml-auto shrink-0 rounded-[2px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
             >
-              <IconArrowDown className="size-3.5 text-primary" />
-              Jump to Latest
-              {unseen > 0 && (
-                <span className="-mr-1 min-w-4 rounded-[3px] bg-primary px-1 text-center text-[10px] leading-4 tabular-nums">
-                  {unseen > 99 ? '99+' : unseen}
-                </span>
-              )}
+              Connect
             </button>
           )}
         </div>
-
-        {sessionExpired && <SessionExpiredBanner error={auth.error} />}
-
-        {/* Composer */}
-        {readOnly ? (
-          <div className="flex h-9 shrink-0 items-center gap-1.5 border-t border-border bg-[#0d0d0d] px-3 text-[11.5px] text-muted-foreground/75">
-            <span className="min-w-0 truncate">{conn.channel ? `Read-only · #${conn.channel}` : 'Read-only'}</span>
-            {/* The expired-session banner directly above already offers Reconnect. */}
-            {!sessionExpired && (
-              <button
-                type="button"
-                onClick={() => openSettings()}
-                className="ml-auto shrink-0 rounded-[2px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                Connect
-              </button>
-            )}
-          </div>
-        ) : (
+      ) : (
         <div ref={composerRef} className="relative shrink-0 border-t border-border bg-[#0d0d0d] p-2">
           {pickerOpen && (
             <EmotePicker
@@ -752,7 +943,7 @@ export function ChatPanel() {
               aria-controls={popupOpen ? listboxId : undefined}
               aria-activedescendant={popupOpen ? `${listboxId}-${activeIndex}` : undefined}
               autoComplete="off"
-              placeholder={`Message as ${senderName}…`}
+              placeholder={placeholder}
               aria-label="Chat message"
               className="h-8 min-w-0 flex-1 rounded-md border border-border bg-[#121212] px-2.5 text-xs text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/55 hover:border-[#363634] focus-visible:border-[#4a4945] focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
             />
@@ -774,5 +965,206 @@ export function ChatPanel() {
         </div>
       )}
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Primary chat (your own channel)                                     */
+/* ------------------------------------------------------------------ */
+
+const sendPrimary = (text: string, replyParentMessageId?: string) =>
+  window.stagehand.twitch.sendChatMessage(text, replyParentMessageId)
+
+/** Your own channel's chat. Rendered inside a dock pane, which supplies the header. */
+export function ChatPanel() {
+  const { chat, auth, markChatDeleted, emotes } = useDashboard()
+  const { openUserCard } = useShell()
+  const conn = connectionView(auth)
+  const { isDemo, readOnly } = conn
+  const senderName = isDemo ? 'Demo' : (auth.broadcaster?.displayName || 'Broadcaster')
+
+  const onOpenUser = React.useCallback(
+    (msg: ChatMessage) =>
+      openUserCard({
+        userId: msg.userId,
+        userName: msg.userName,
+        userDisplayName: msg.userDisplayName,
+        color: msg.color,
+        isBroadcaster: msg.isBroadcaster
+      }),
+    [openUserCard]
+  )
+
+  const empty =
+    !conn.channel && !isDemo ? (
+      <EmptyConnectPrompt />
+    ) : (
+      <ChatNotice>
+        {conn.tone === 'connecting'
+          ? `Joining #${conn.channel}…`
+          : conn.tone === 'offline'
+            ? 'Chat offline.'
+            : 'Waiting for messages…'}
+      </ChatNotice>
+    )
+
+  return (
+    <ChatView
+      label="Twitch chat"
+      messages={chat}
+      emoteMap={emotes.emotes}
+      channel={conn.channel}
+      readOnly={readOnly}
+      canModerate
+      placeholder={`Message as ${senderName}…`}
+      empty={empty}
+      sessionExpired={auth.mode === 'live' && auth.status === 'error'}
+      sessionError={auth.error}
+      sendMessage={sendPrimary}
+      onOpenUser={onOpenUser}
+      onMessageDeleted={markChatDeleted}
+    />
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Creator chat (`chat:<channel>` tabs)                                */
+/* ------------------------------------------------------------------ */
+
+const MAX_CHANNEL_CHAT = 500
+
+function capChat(list: ChatMessage[]): ChatMessage[] {
+  return list.length > MAX_CHANNEL_CHAT ? list.slice(list.length - MAX_CHANNEL_CHAT) : list
+}
+
+/** Join snapshot wins, but keep pushed messages that arrived after it was taken. */
+function mergeChannelSnapshot(prev: ChatMessage[], snapshot: ChatMessage[]): ChatMessage[] {
+  const ids = new Set(snapshot.map((m) => m.id))
+  const lastTs = snapshot[snapshot.length - 1]?.timestamp ?? 0
+  const tail = prev.filter((m) => !ids.has(m.id) && m.timestamp >= lastTs)
+  return capChat(tail.length ? [...snapshot, ...tail] : snapshot)
+}
+
+/**
+ * Another creator's chat room (e.g. `#thersguy`) as its own dock tab. Joins
+ * the room while mounted, reads anonymously when signed out, and chats as you
+ * when signed into Twitch. Moderation stays limited to your own channel.
+ */
+export function ChannelChatPanel({ channel }: { channel: string }) {
+  const { auth } = useDashboard()
+  const { openUserCard } = useShell()
+  const [messages, setMessages] = React.useState<ChatMessage[]>([])
+  const [emotes, setEmotes] = React.useState<EmoteCatalog>(EMPTY_EMOTE_CATALOG)
+  const [joinError, setJoinError] = React.useState<string | null>(null)
+  const status = useChannelStatus(channel)
+  const tone = toneOf(status)
+
+  React.useEffect(() => {
+    const api = window.stagehand.twitch
+    let cancelled = false
+    setMessages([])
+    setEmotes(EMPTY_EMOTE_CATALOG)
+    setJoinError(null)
+    channelStatusStore.set(channel, 'connecting')
+
+    const mine = <T extends { channel: string }>(fn: (payload: T) => void) => (payload: T) => {
+      if (!cancelled && payload.channel === channel) fn(payload)
+    }
+    const unsubs = [
+      api.onChannelChatMessage(
+        mine(({ message }) =>
+          setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : capChat([...prev, message])))
+        )
+      ),
+      api.onChannelChatDeleted(
+        mine(({ messageId }) =>
+          setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, deleted: true } : m)))
+        )
+      ),
+      api.onChannelMessagesUpdated(mine(({ messages: next }) => setMessages(capChat(next)))),
+      api.onChannelStatusChanged(mine(({ status: next }) => channelStatusStore.set(channel, next))),
+      api.onChannelEmotesChanged(mine(({ catalog }) => setEmotes(catalog)))
+    ]
+
+    void api
+      .joinChannelChat(channel)
+      .then((r) => {
+        if (cancelled) return
+        if (!r.ok || !r.data) {
+          setJoinError(r.error ?? 'Could not join chat')
+          channelStatusStore.set(channel, 'disconnected')
+          return
+        }
+        const snap = r.data
+        setMessages((prev) => mergeChannelSnapshot(prev, snap.messages))
+        setEmotes(snap.emotes)
+        channelStatusStore.set(channel, snap.status)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setJoinError(err instanceof Error ? err.message : String(err))
+        channelStatusStore.set(channel, 'disconnected')
+      })
+
+    return () => {
+      cancelled = true
+      for (const off of unsubs) off()
+      channelStatusStore.set(channel, null)
+      void api.leaveChannelChat(channel).catch(() => {})
+    }
+  }, [channel])
+
+  const signedIn = auth.mode === 'live' && auth.status === 'connected'
+
+  const sendMessage = React.useCallback(
+    (text: string, replyParentMessageId?: string) =>
+      window.stagehand.twitch.sendChannelChat(channel, text, replyParentMessageId),
+    [channel]
+  )
+
+  // Viewer cards open scoped to this creator's room (Twitch popout), never ours.
+  const onOpenUser = React.useCallback(
+    (msg: ChatMessage) => {
+      const url = viewerCardUrlFor(auth, msg.userName, channel)
+      if (url) {
+        void window.stagehand.apps
+          .popoutViewerCard(url, `@${msg.userName} · #${channel}`)
+          .catch((err) => toast.error('Could not open viewer card', err instanceof Error ? err.message : String(err)))
+        return
+      }
+      openUserCard({
+        userId: msg.userId,
+        userName: msg.userName,
+        userDisplayName: msg.userDisplayName,
+        color: msg.color,
+        isBroadcaster: msg.isBroadcaster
+      })
+    },
+    [auth, channel, openUserCard]
+  )
+
+  const empty = joinError ? (
+    <ChatNotice>Could not join #{channel}. {joinError}</ChatNotice>
+  ) : (
+    <ChatNotice>
+      {tone === 'connecting' ? `Joining #${channel}…` : tone === 'offline' ? 'Chat offline.' : 'Waiting for messages…'}
+    </ChatNotice>
+  )
+
+  return (
+    <ChatView
+      label={`Twitch chat · #${channel}`}
+      messages={messages}
+      emoteMap={emotes.emotes}
+      channel={channel}
+      readOnly={!signedIn}
+      canModerate={false}
+      placeholder={`Chat in #${channel}…`}
+      empty={empty}
+      sessionExpired={auth.mode === 'live' && auth.status === 'error'}
+      sessionError={auth.error}
+      sendMessage={sendMessage}
+      onOpenUser={onOpenUser}
+    />
   )
 }

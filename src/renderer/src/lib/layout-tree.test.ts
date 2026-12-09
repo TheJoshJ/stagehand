@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  channelChatPanelId,
+  channelOfPanel,
   closePane,
   closePanel,
   createDefaultLayout,
   createPane,
   detachPanelForTransfer,
   findPaneWithPanel,
+  isChannelChatPanel,
+  isDockPanelId,
   listPanes,
   moveOrInsertAtRootEdge,
   moveOrInsertPanel,
@@ -186,5 +190,64 @@ describe('layout-tree', () => {
   it('detachPanelForTransfer returns a null tree when the only tab of the only pane leaves', () => {
     const tree = createPane(['chat'])
     expect(detachPanelForTransfer(tree, 'chat')).toEqual({ tree: null, removed: true })
+  })
+
+  describe('creator chat panels', () => {
+    it('normalizes channel names into chat:<login> ids', () => {
+      expect(channelChatPanelId('thersguy')).toBe('chat:thersguy')
+      expect(channelChatPanelId('  #TheRsGuy ')).toBe('chat:thersguy')
+      expect(channelChatPanelId('@TheRsGuy')).toBe('chat:thersguy')
+    })
+
+    it('recognizes only valid creator chat ids', () => {
+      expect(isChannelChatPanel('chat:thersguy')).toBe(true)
+      expect(isChannelChatPanel('chat:the_rs_guy_42')).toBe(true)
+      expect(isChannelChatPanel('chat')).toBe(false)
+      expect(isChannelChatPanel('chat:')).toBe(false)
+      expect(isChannelChatPanel('chat:TheRsGuy')).toBe(false)
+      expect(isChannelChatPanel('chat:bad-name')).toBe(false)
+      expect(isChannelChatPanel(`chat:${'a'.repeat(26)}`)).toBe(false)
+      expect(isChannelChatPanel('app:chat:thersguy')).toBe(false)
+    })
+
+    it('resolves the channel of a creator chat panel', () => {
+      expect(channelOfPanel('chat:thersguy')).toBe('thersguy')
+      expect(channelOfPanel('chat')).toBeNull()
+      expect(channelOfPanel('app:plugin:nth-tracker')).toBeNull()
+    })
+
+    it('treats creator chats as dock panel ids', () => {
+      expect(isDockPanelId('chat:thersguy')).toBe(true)
+      expect(isDockPanelId('chat:')).toBe(false)
+      expect(isDockPanelId('chat:Nope!')).toBe(false)
+    })
+
+    it('round-trips creator chat tabs through saved layouts', () => {
+      const tree = createPane(['chat', 'chat:thersguy', 'chat:BAD!' as never], 'chat:thersguy')
+      const parsed = parseLayout(JSON.parse(JSON.stringify(tree)))
+      expect(parsed?.type).toBe('pane')
+      expect(listPanes(parsed!)[0].tabs).toEqual(['chat', 'chat:thersguy'])
+      expect(listPanes(parsed!)[0].activeTab).toBe('chat:thersguy')
+    })
+
+    it('opens a creator chat as a tab beside primary Chat and focuses it', () => {
+      const tree = openOrFocusPanel(createDefaultLayout(null), 'chat:thersguy')
+      const pane = findPaneWithPanel(tree, 'chat:thersguy')!
+      expect(pane.tabs).toEqual(['chat', 'chat:thersguy'])
+      expect(pane.activeTab).toBe('chat:thersguy')
+      expect(listPanes(tree)).toHaveLength(3)
+
+      // Re-opening focuses the existing tab instead of duplicating it.
+      const again = openOrFocusPanel(tree, 'chat:thersguy')
+      expect(findPaneWithPanel(again, 'chat:thersguy')!.tabs).toEqual(['chat', 'chat:thersguy'])
+    })
+
+    it('joins another creator chat when primary Chat is closed', () => {
+      let tree = openOrFocusPanel(createDefaultLayout(null), 'chat:thersguy')
+      const pane = findPaneWithPanel(tree, 'chat')!
+      tree = closePanel(tree, pane.id, 'chat')
+      tree = openOrFocusPanel(tree, 'chat:other_creator')
+      expect(findPaneWithPanel(tree, 'chat:other_creator')!.tabs).toEqual(['chat:thersguy', 'chat:other_creator'])
+    })
   })
 })

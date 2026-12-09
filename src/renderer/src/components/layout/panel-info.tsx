@@ -9,7 +9,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
-import { appIdOf, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
+import { appIdOf, channelOfPanel, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
 import { useDashboard, useShell } from '@/state/dashboard'
 
 export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
@@ -32,6 +32,8 @@ export function usePanelLabel(panelId: DockPanelId): string {
   const { selectedUser } = useShell()
   const appId = appIdOf(panelId)
   if (appId) return apps.apps.find((a) => a.id === appId)?.name ?? 'Unavailable'
+  const channel = channelOfPanel(panelId)
+  if (channel) return `#${channel}`
   if (panelId === 'apps-empty') return 'Apps'
   if (panelId === 'viewer') return selectedUser ? `@${selectedUser.userName}` : 'Viewer'
   return BUILTIN_PANEL_LABELS[panelId as BuiltinPanelId]
@@ -47,6 +49,10 @@ export function PanelIcon({ panelId, className }: { panelId: DockPanelId; classN
     ) : (
       <IconLayoutGrid className={cn('size-3.5', className)} />
     )
+  }
+  if (channelOfPanel(panelId)) {
+    const ChatIcon = BUILTIN_ICONS.chat
+    return <ChatIcon className={cn('size-3.5', className)} />
   }
   const Icon = BUILTIN_ICONS[panelId as BuiltinPanelId | 'apps-empty' | 'viewer']
   return <Icon className={cn('size-3.5', className)} />

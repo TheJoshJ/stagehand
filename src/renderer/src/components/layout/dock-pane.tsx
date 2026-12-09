@@ -11,7 +11,7 @@ import {
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
-import { appIdOf, isAppPanel, type DockPanelId, type PaneNode } from '@/lib/layout-tree'
+import { appIdOf, channelOfPanel, isAppPanel, type DockPanelId, type PaneNode } from '@/lib/layout-tree'
 import { toast } from '@/lib/toast'
 import { forceNativeViewSync, registerNativeSlot } from '@/lib/native-views'
 import { VIEWER_CARD_VIEW_ID, viewerCardUrlFor } from '@/lib/viewer-card'
@@ -19,7 +19,12 @@ import { useDashboard, useShell } from '@/state/dashboard'
 import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { UserCard } from '@/components/chat/user-card'
-import { ChatHeaderActions, ChatPanel } from '@/components/chat/chat-panel'
+import {
+  ChannelChatHeaderActions,
+  ChannelChatPanel,
+  ChatHeaderActions,
+  ChatPanel
+} from '@/components/chat/chat-panel'
 import { ActivityFeed, ActivityFeedActions } from '@/components/events/activity-feed'
 import { ControlsStatus, StreamColumn } from '@/components/stream/stream-column'
 import { AppPanelActions, AppPanelView, AppsLauncher } from '@/components/slot/app-slot'
@@ -124,6 +129,8 @@ function ViewerHeaderActions() {
 function PanelActions({ panelId }: { panelId: DockPanelId }) {
   const appId = appIdOf(panelId)
   if (appId) return <AppPanelActions key={appId} appId={appId} />
+  const channel = channelOfPanel(panelId)
+  if (channel) return <ChannelChatHeaderActions channel={channel} />
   switch (panelId) {
     case 'activity':
       return <ActivityFeedActions />
@@ -435,6 +442,8 @@ function ViewerContent({ active }: { active: boolean }) {
 }
 
 function BuiltinContent({ panelId, active }: { panelId: DockPanelId; active: boolean }) {
+  const channel = channelOfPanel(panelId)
+  if (channel) return <ChannelChatPanel key={channel} channel={channel} />
   switch (panelId) {
     case 'viewer':
       return <ViewerContent active={active} />

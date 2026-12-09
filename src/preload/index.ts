@@ -107,8 +107,21 @@ const api: StagehandApi = {
       ipcRenderer.invoke(IPC.TWITCH_SEND_CHAT, message, replyParentMessageId),
     onChatMessage: (cb) => subscribe(IPC.TWITCH_CHAT_RECEIVED, cb),
     onChatMessageDeleted: (cb) => subscribe(IPC.TWITCH_CHAT_DELETED, cb),
+    onChatHistoryUpdated: (cb) => subscribe(IPC.TWITCH_CHAT_HISTORY_UPDATED, cb),
     getEmotes: () => ipcRenderer.invoke(IPC.TWITCH_GET_EMOTES),
-    onEmotesChange: (cb) => subscribe(IPC.TWITCH_EMOTES_CHANGED, cb)
+    onEmotesChange: (cb) => subscribe(IPC.TWITCH_EMOTES_CHANGED, cb),
+
+    joinChannelChat: (channel) => ipcRenderer.invoke(IPC.TWITCH_CHANNEL_JOIN, channel),
+    leaveChannelChat: (channel) => ipcRenderer.invoke(IPC.TWITCH_CHANNEL_LEAVE, channel),
+    getChannelChatSnapshot: (channel) =>
+      ipcRenderer.invoke(IPC.TWITCH_CHANNEL_GET_SNAPSHOT, channel),
+    sendChannelChat: (channel, message, replyParentMessageId) =>
+      ipcRenderer.invoke(IPC.TWITCH_CHANNEL_SEND_CHAT, channel, message, replyParentMessageId),
+    onChannelChatMessage: (cb) => subscribe(IPC.TWITCH_CHANNEL_CHAT_RECEIVED, cb),
+    onChannelChatDeleted: (cb) => subscribe(IPC.TWITCH_CHANNEL_CHAT_DELETED, cb),
+    onChannelMessagesUpdated: (cb) => subscribe(IPC.TWITCH_CHANNEL_MESSAGES_UPDATED, cb),
+    onChannelStatusChanged: (cb) => subscribe(IPC.TWITCH_CHANNEL_STATUS_CHANGED, cb),
+    onChannelEmotesChanged: (cb) => subscribe(IPC.TWITCH_CHANNEL_EMOTES_CHANGED, cb)
   },
   links: {
     openSafeViewer: (url) => ipcRenderer.invoke(IPC.LINKS_OPEN_SAFE_VIEWER, url),

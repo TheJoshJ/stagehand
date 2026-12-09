@@ -3,6 +3,8 @@ import type {
   AnnouncementColor,
   AppIcon,
   AppsState,
+  ChannelChatSnapshot,
+  ChatConnectionStatus,
   ChatMessage,
   ChatSettings,
   CrossDragDropEvent,
@@ -130,8 +132,20 @@ export const IPC = {
   TWITCH_SEND_CHAT: 'twitch:send-chat',
   TWITCH_CHAT_RECEIVED: 'twitch:chat-received',
   TWITCH_CHAT_DELETED: 'twitch:chat-deleted',
+  TWITCH_CHAT_HISTORY_UPDATED: 'twitch:chat-history-updated',
   TWITCH_GET_EMOTES: 'twitch:get-emotes',
   TWITCH_EMOTES_CHANGED: 'twitch:emotes-changed',
+
+  // Multi-channel creator chat tabs (e.g. `chat:thersguy`)
+  TWITCH_CHANNEL_JOIN: 'twitch:channel-join',
+  TWITCH_CHANNEL_LEAVE: 'twitch:channel-leave',
+  TWITCH_CHANNEL_GET_SNAPSHOT: 'twitch:channel-get-snapshot',
+  TWITCH_CHANNEL_SEND_CHAT: 'twitch:channel-send-chat',
+  TWITCH_CHANNEL_CHAT_RECEIVED: 'twitch:channel-chat-received',
+  TWITCH_CHANNEL_CHAT_DELETED: 'twitch:channel-chat-deleted',
+  TWITCH_CHANNEL_MESSAGES_UPDATED: 'twitch:channel-messages-updated',
+  TWITCH_CHANNEL_STATUS_CHANGED: 'twitch:channel-status-changed',
+  TWITCH_CHANNEL_EMOTES_CHANGED: 'twitch:channel-emotes-changed',
 
   // Links (Safe Viewer & Hover Previews)
   LINKS_OPEN_SAFE_VIEWER: 'links:open-safe-viewer',
@@ -287,8 +301,33 @@ export interface StagehandApi {
     sendChatMessage: (message: string, replyParentMessageId?: string) => Promise<ActionResult>
     onChatMessage: (cb: (msg: ChatMessage) => void) => Unsubscribe
     onChatMessageDeleted: (cb: (messageId: string) => void) => Unsubscribe
+    onChatHistoryUpdated: (cb: (messages: ChatMessage[]) => void) => Unsubscribe
     getEmotes: () => Promise<EmoteCatalog>
     onEmotesChange: (cb: (catalog: EmoteCatalog) => void) => Unsubscribe
+
+    joinChannelChat: (channel: string) => Promise<ActionResult<ChannelChatSnapshot>>
+    leaveChannelChat: (channel: string) => Promise<ActionResult>
+    getChannelChatSnapshot: (channel: string) => Promise<ChannelChatSnapshot>
+    sendChannelChat: (
+      channel: string,
+      message: string,
+      replyParentMessageId?: string
+    ) => Promise<ActionResult>
+    onChannelChatMessage: (
+      cb: (payload: { channel: string; message: ChatMessage }) => void
+    ) => Unsubscribe
+    onChannelChatDeleted: (
+      cb: (payload: { channel: string; messageId: string }) => void
+    ) => Unsubscribe
+    onChannelMessagesUpdated: (
+      cb: (payload: { channel: string; messages: ChatMessage[] }) => void
+    ) => Unsubscribe
+    onChannelStatusChanged: (
+      cb: (payload: { channel: string; status: ChatConnectionStatus }) => void
+    ) => Unsubscribe
+    onChannelEmotesChanged: (
+      cb: (payload: { channel: string; catalog: EmoteCatalog }) => void
+    ) => Unsubscribe
   }
   links: {
     openSafeViewer: (url: string) => Promise<ActionResult>

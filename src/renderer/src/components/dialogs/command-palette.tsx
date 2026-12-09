@@ -5,6 +5,7 @@ import {
   IconLayoutBoard,
   IconLock,
   IconLockOpen,
+  IconMessagePlus,
   IconPictureInPictureTop,
   IconPin,
   IconPuzzle,
@@ -19,7 +20,14 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { AppIconView } from '@/lib/app-icons'
-import { appPanelId, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
+import {
+  appPanelId,
+  channelChatPanelId,
+  channelOfPanel,
+  isChannelChatPanel,
+  type BuiltinPanelId,
+  type DockPanelId
+} from '@/lib/layout-tree'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { useDashboard, useShell } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
@@ -45,6 +53,8 @@ interface Command {
   hint?: string
   icon: React.ReactNode
   run: () => void
+  /** Always ranks first (query-derived commands such as `#channel`). */
+  pinned?: boolean
 }
 
 const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywords: string }> = [
@@ -61,6 +71,7 @@ function errText(err: unknown): string {
 
 /** 0 = no match; higher is better. */
 function score(cmd: Command, q: string): number {
+  if (cmd.pinned) return 1000
   if (!q) return 1
   const label = cmd.label.toLowerCase()
   if (label === q) return 100
@@ -83,6 +94,16 @@ const MOD_LABEL = isMac ? '⌘' : 'Ctrl'
 export const COMMAND_PALETTE_SHORTCUT = `${MOD_LABEL} K`
 
 const OPEN_EVENT = 'stagehand:command-palette'
+
+/**
+ * Channel login typed as a creator chat query: `#thersguy`, or
+ * `creator chat thersguy` / `open creator chat @thersguy`. `null` otherwise.
+ */
+function creatorChatQuery(query: string): string | null {
+  const q = query.trim().toLowerCase()
+  const m = /^#([a-z0-9_]{1,25})$/.exec(q) ?? /^(?:open\s+)?creator\s+chat\s+[#@]?([a-z0-9_]{1,25})$/.exec(q)
+  return m ? m[1] : null
+}
 
 /** Opens the command palette from anywhere in the shell (title bar, empty panes). */
 export function openCommandPalette(): void {
@@ -126,6 +147,24 @@ function useCommands(close: () => void): Command[] {
         run: () => openPanel(b.id)
       })
       if (!poppedOut) addPopout(b.id, b.label)
+    }
+    // Creator chat tabs that are open here or in a popout window.
+    const creatorPanels = new Set<DockPanelId>(
+      [...panelsInTree, ...(Object.keys(poppedOutPanels) as DockPanelId[])].filter((id) => isChannelChatPanel(id))
+    )
+    for (const panelId of [...creatorPanels].sort()) {
+      const channel = channelOfPanel(panelId)!
+      const poppedOut = isPoppedOut(panelId)
+      cmds.push({
+        id: `panel:${panelId}`,
+        group: 'panels',
+        label: `#${channel}`,
+        keywords: `${channel} creator chat channel twitch`,
+        hint: poppedOut ? 'Popped out' : 'Focus',
+        icon: <PanelIcon panelId={panelId} className={ICON} />,
+        run: () => openPanel(panelId)
+      })
+      if (!poppedOut) addPopout(panelId, `#${channel}`)
     }
     // Not a dock panel: Plugins takes over the whole workspace.
     cmds.push({
@@ -352,8 +391,41 @@ function PaletteBody({
   onClose: () => void
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
-  const commands = useCommands(onClose)
+  const baseCommands = useCommands(onClose)
+  const { openPanel } = useLayout()
   const [query, setQuery] = React.useState('')
+  const creatorChannel = creatorChatQuery(query)
+
+  // `#channel` opens that creator's chat in one Enter; otherwise offer a starter.
+  const commands = React.useMemo<Command[]>(() => {
+    const extra: Command = creatorChannel
+      ? {
+          id: `creator-chat:${creatorChannel}`,
+          group: 'panels',
+          label: `Open #${creatorChannel} chat`,
+          keywords: 'open creator chat channel tab twitch',
+          hint: 'Creator chat',
+          icon: <IconMessagePlus className={ICON} />,
+          pinned: true,
+          run: () => {
+            onClose()
+            openPanel(channelChatPanelId(creatorChannel))
+          }
+        }
+      : {
+          id: 'action:creator-chat',
+          group: 'actions',
+          label: 'Open Creator Chat…',
+          keywords: 'channel creator streamer chat tab twitch watch #',
+          hint: 'Type #channel',
+          icon: <IconMessagePlus className={ICON} />,
+          run: () => {
+            setQuery('#')
+            inputRef.current?.focus()
+          }
+        }
+    return [extra, ...baseCommands]
+  }, [creatorChannel, baseCommands, onClose, openPanel, inputRef])
   const [active, setActive] = React.useState(0)
   const listRef = React.useRef<HTMLDivElement>(null)
   const listId = React.useId()

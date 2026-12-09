@@ -6,6 +6,7 @@ import {
   activateTab as activateTabIn,
   appIdOf,
   appPanelId,
+  channelOfPanel,
   closePanel as closePanelIn,
   closePanelEverywhere as closePanelEverywhereIn,
   closePane as closePaneIn,
@@ -323,6 +324,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
     if (given) return given
     const appId = appIdOf(panelId)
     if (appId) return appsRef.current.find((a) => a.id === appId)?.name ?? 'App'
+    const ch = channelOfPanel(panelId)
+    if (ch) return `#${ch}`
     if (panelId === 'viewer') return 'Viewer Card'
     if (panelId === 'apps-empty') return 'Apps'
     return BUILTIN_PANEL_LABELS[panelId as BuiltinPanelId] ?? panelId

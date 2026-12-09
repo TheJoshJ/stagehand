@@ -384,7 +384,19 @@ if (!gotSingleInstanceLock) {
         sendToRenderer(IPC.TWITCH_CHAT_DELETED, messageId)
         pluginManager?.dispatchTwitchChatDeleted(messageId)
       },
-      onEmotesChanged: (catalog) => sendToRenderer(IPC.TWITCH_EMOTES_CHANGED, catalog)
+      onChatHistoryUpdated: (messages) =>
+        sendToRenderer(IPC.TWITCH_CHAT_HISTORY_UPDATED, messages),
+      onEmotesChanged: (catalog) => sendToRenderer(IPC.TWITCH_EMOTES_CHANGED, catalog),
+      onChannelChatReceived: (payload) =>
+        sendToRenderer(IPC.TWITCH_CHANNEL_CHAT_RECEIVED, payload),
+      onChannelChatDeleted: (payload) =>
+        sendToRenderer(IPC.TWITCH_CHANNEL_CHAT_DELETED, payload),
+      onChannelMessagesUpdated: (payload) =>
+        sendToRenderer(IPC.TWITCH_CHANNEL_MESSAGES_UPDATED, payload),
+      onChannelStatusChanged: (payload) =>
+        sendToRenderer(IPC.TWITCH_CHANNEL_STATUS_CHANGED, payload),
+      onChannelEmotesChanged: (payload) =>
+        sendToRenderer(IPC.TWITCH_CHANNEL_EMOTES_CHANGED, payload)
     })
     safeLinkViewer = new SafeLinkViewerManager(join(__dirname, '../preload/safeLinkToolbar.js'))
     updaterManager = new UpdaterManager({

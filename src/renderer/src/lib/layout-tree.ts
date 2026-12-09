@@ -22,7 +22,9 @@ export type AppPanelId = `app:${string}`
 export type EmptyAppsPanelId = 'apps-empty'
 /** Ephemeral viewer card (chatter history) — only docked while a chatter is selected. */
 export type ViewerPanelId = 'viewer'
-export type DockPanelId = BuiltinPanelId | AppPanelId | EmptyAppsPanelId | ViewerPanelId
+/** Another creator's chat room, e.g. `chat:thersguy` (primary `chat` stays on your own channel). */
+export type ChannelChatPanelId = `chat:${string}`
+export type DockPanelId = BuiltinPanelId | AppPanelId | EmptyAppsPanelId | ViewerPanelId | ChannelChatPanelId
 
 export type SplitDirection = 'row' | 'col'
 export type DropZone = 'left' | 'right' | 'top' | 'bottom' | 'center'
@@ -82,9 +84,32 @@ export function appIdOf(id: DockPanelId): string | null {
   return isAppPanel(id) ? id.slice(4) : null
 }
 
+const CHANNEL_CHAT_RE = /^chat:[a-z0-9_]{1,25}$/
+
+export function isChannelChatPanel(id: string): id is ChannelChatPanelId {
+  return CHANNEL_CHAT_RE.test(id)
+}
+
+/** `chat:<login>` for a Twitch channel (`#TheRsGuy` / `@thersguy` → `chat:thersguy`). */
+export function channelChatPanelId(channel: string): ChannelChatPanelId {
+  const clean = channel.trim().toLowerCase().replace(/^[@#]/, '')
+  return `chat:${clean}`
+}
+
+/** Channel login of a creator chat panel, else `null`. */
+export function channelOfPanel(id: DockPanelId): string | null {
+  return isChannelChatPanel(id) ? id.slice(5) : null
+}
+
 export function isDockPanelId(value: unknown): value is DockPanelId {
   if (typeof value !== 'string') return false
-  return (BUILTIN_PANELS as readonly string[]).includes(value) || value === 'apps-empty' || value === 'viewer' || isAppPanel(value)
+  return (
+    (BUILTIN_PANELS as readonly string[]).includes(value) ||
+    value === 'apps-empty' ||
+    value === 'viewer' ||
+    isAppPanel(value) ||
+    isChannelChatPanel(value)
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -579,6 +604,11 @@ export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): Layout
     if (sibling) next = addTabTo(tree, sibling.id, panelId)
     else if (chatPane) next = splitPane(tree, chatPane.id, createPane([panelId]), 'left')
     else next = addColumn(tree, createPane([panelId]), 'end', 30)
+  } else if (isChannelChatPanel(panelId)) {
+    // Creator chats join a pane that already hosts chat (primary or another creator).
+    const host =
+      findPaneWithPanel(tree, 'chat') ?? firstPaneWhere(tree, (p) => p.tabs.some((t) => isChannelChatPanel(t)))
+    next = host ? addTabTo(tree, host.id, panelId) : addColumn(tree, createPane([panelId]), 'end', 28)
   } else {
     // chat
     next = addColumn(tree, createPane([panelId]), 'end', 28)

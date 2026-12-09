@@ -19,7 +19,9 @@ import { AppIconView } from '@/lib/app-icons'
 import { formatRelativeLong, hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import type { TwitchAuthMethod, UpdateState } from '@shared/types'
+import { channelChatPanelId } from '@/lib/layout-tree'
 import { useDashboard, useShell } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -66,13 +68,94 @@ function SubLabel({ children, htmlFor }: { children: React.ReactNode; htmlFor?: 
 /* ------------------------------------------------------------------ */
 
 function WatchChannelRow() {
+  const { auth } = useDashboard()
+  // Signed in: main Chat is pinned to your own channel; other creators open as tabs.
+  return auth.mode === 'live' && auth.status === 'connected' ? (
+    <OpenCreatorChatRow broadcaster={auth.broadcaster?.login || auth.watchChannel} />
+  ) : (
+    <WatchLiveChannelRow />
+  )
+}
+
+const CHANNEL_LOGIN_RE = /^[a-z0-9_]{1,25}$/
+
+const cleanChannel = (value: string) => value.trim().toLowerCase().replace(/^[@#]/, '')
+
+function ChannelInput({
+  id,
+  value,
+  onChange
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="relative flex-1">
+      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground/70">
+        #
+      </span>
+      <Input
+        id={id}
+        value={value}
+        maxLength={26}
+        onChange={(e) => onChange(e.target.value.replace(/\s/g, ''))}
+        placeholder="channel_name"
+        className="pl-6"
+      />
+    </div>
+  )
+}
+
+/** Signed in: open another creator's chat in its own dock tab. */
+function OpenCreatorChatRow({ broadcaster }: { broadcaster: string }) {
+  const { setSettingsOpen } = useShell()
+  const { openPanel } = useLayout()
+  const [channel, setChannel] = React.useState('')
+  const clean = cleanChannel(channel)
+  const valid = CHANNEL_LOGIN_RE.test(clean)
+  const own = Boolean(broadcaster) && clean === broadcaster.toLowerCase()
+
+  const open = () => {
+    if (!valid) return
+    // Your own room is the main Chat tab.
+    openPanel(own ? 'chat' : channelChatPanelId(clean))
+    setChannel('')
+    setSettingsOpen(false)
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <SubLabel htmlFor="open-creator-chat-settings">Open creator chat</SubLabel>
+      <form
+        className="flex gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          open()
+        }}
+      >
+        <ChannelInput id="open-creator-chat-settings" value={channel} onChange={setChannel} />
+        <Button type="submit" variant="outline" disabled={!valid}>
+          Open tab
+        </Button>
+      </form>
+      <p className="text-[11px] text-muted-foreground/75">
+        {broadcaster ? `Your main Chat stays on #${broadcaster}. ` : 'Your main Chat stays on your channel. '}
+        Open another creator in a new tab.
+      </p>
+    </div>
+  )
+}
+
+/** Signed out: pick which channel the main Chat watches (read-only). */
+function WatchLiveChannelRow() {
   const { auth, setAuth } = useDashboard()
   const [channel, setChannel] = React.useState(auth.watchChannel || '')
   const [busy, setBusy] = React.useState(false)
 
   React.useEffect(() => setChannel(auth.watchChannel || ''), [auth.watchChannel])
 
-  const clean = channel.trim().toLowerCase().replace(/^[@#]/, '')
+  const clean = cleanChannel(channel)
   const unchanged = clean === auth.watchChannel && auth.mode === 'live'
 
   const watch = async () => {
@@ -98,19 +181,7 @@ function WatchChannelRow() {
           void watch()
         }}
       >
-        <div className="relative flex-1">
-          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground/70">
-            #
-          </span>
-          <Input
-            id="watch-channel"
-            value={channel}
-            maxLength={26}
-            onChange={(e) => setChannel(e.target.value.replace(/\s/g, ''))}
-            placeholder="channel_name"
-            className="pl-6"
-          />
-        </div>
+        <ChannelInput id="watch-channel" value={channel} onChange={setChannel} />
         <Button type="submit" variant="outline" disabled={!clean || busy || unchanged}>
           {busy ? <Spinner /> : null}
           Watch

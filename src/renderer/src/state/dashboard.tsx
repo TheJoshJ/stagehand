@@ -209,6 +209,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       api.twitch.onChatMessageDeleted((id) =>
         setChat((prev) => prev.map((m) => (m.id === id ? { ...m, deleted: true } : m)))
       ),
+      // Badge backfill (and other in-place history rewrites) restyle rendered rows live.
+      api.twitch.onChatHistoryUpdated?.((messages) => setChat(messages.slice(-MAX_CHAT))),
       api.updater.onStateChange(setUpdate),
       api.plugins.onStateChange(setPlugins),
       api.twitch.onEmotesChange(setEmotes)
@@ -216,7 +218,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true
-      for (const off of unsubs) off()
+      for (const off of unsubs) off?.()
     }
   }, [api])
 
