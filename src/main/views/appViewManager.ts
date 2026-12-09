@@ -9,10 +9,11 @@ import type {
   LeftAppItem,
   RectBounds
 } from '@shared/types'
+import { VIEWER_CARD_VIEW_ID } from '@shared/constants'
 import { normalizeAppIcon, type AppStore } from '../store'
 
-const TRUSTED_BRIDGE_HOSTS = ['localhost', '127.0.0.1']
-export const VIEWER_CARD_VIEW_ID = '__twitch-viewer-card__'
+export { VIEWER_CARD_VIEW_ID }
+
 const APPS_PARTITION = 'persist:stagehand-apps'
 
 const VIEWER_CARD_THEME_CSS = `
@@ -84,18 +85,6 @@ function isValidTwitchViewerCardUrl(rawUrl: string): boolean {
   }
 }
 
-function isTrustedOrigin(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl)
-    const host = parsed.hostname.toLowerCase()
-    return TRUSTED_BRIDGE_HOSTS.some(
-      (allowed) => host === allowed || host.endsWith(`.${allowed}`)
-    )
-  } catch {
-    return false
-  }
-}
-
 export interface PluginViewAdapter {
   getPluginSandboxPreloadPath: () => string
   ensurePartitionLocked: (pluginId: string) => string
@@ -112,7 +101,6 @@ interface WindowViewState {
 export class AppViewManager {
   private mainWindow: BrowserWindow
   private store: AppStore
-  private appBridgePreloadPath: string
   private pluginAdapter?: PluginViewAdapter
   private onStateChanged: (state: AppsState) => void
 
@@ -121,12 +109,10 @@ export class AppViewManager {
   private manifestVersion = '1.0.0'
   private lastManifestSync: number | null = null
   private activeAppId: string | null = null
-  private currentBounds: RectBounds | null = null
   private windowStates = new Map<number, WindowViewState>()
   private viewerCardUrl: string | null = null
   private viewerCardSignedIn = false
   private twitchLoginWin: BrowserWindow | null = null
-  private multiViewMode = false
   private loadingAppId: string | null = null
   private appErrors: Record<string, string> = {}
 
@@ -138,13 +124,11 @@ export class AppViewManager {
   constructor(options: {
     mainWindow: BrowserWindow
     store: AppStore
-    appBridgePreloadPath: string
     pluginAdapter?: PluginViewAdapter
     onStateChanged: (state: AppsState) => void
   }) {
     this.mainWindow = options.mainWindow
     this.store = options.store
-    this.appBridgePreloadPath = options.appBridgePreloadPath
     this.pluginAdapter = options.pluginAdapter
     this.onStateChanged = options.onStateChanged
 
@@ -619,21 +603,6 @@ export class AppViewManager {
     return this.getState()
   }
 
-  setBounds(bounds: RectBounds | null): void {
-    this.multiViewMode = false
-    if (bounds) {
-      this.currentBounds = {
-        x: Math.round(bounds.x),
-        y: Math.round(bounds.y),
-        width: Math.max(0, Math.round(bounds.width)),
-        height: Math.max(0, Math.round(bounds.height))
-      }
-    } else {
-      this.currentBounds = null
-    }
-    this.syncVisibility()
-  }
-
   private getWindowState(win: BrowserWindow): WindowViewState {
     let state = this.windowStates.get(win.id)
     if (!state) {
@@ -705,7 +674,6 @@ export class AppViewManager {
     targetWindow: BrowserWindow = this.mainWindow
   ): void {
     if (!targetWindow || targetWindow.isDestroyed()) return
-    this.multiViewMode = true
     const winState = this.getWindowState(targetWindow)
     const prevIds = new Set([...winState.visibleBounds.keys(), ...winState.occludedIds])
     const occluded = new Set(occludedAppIds ?? [])
@@ -856,13 +824,11 @@ export class AppViewManager {
         preload: this.pluginAdapter.getPluginSandboxPreloadPath()
       }
     } else {
-      const useBridge = isTrustedOrigin(appItem.url)
       webPreferences = {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        partition: 'persist:stagehand-apps',
-        ...(useBridge ? { preload: this.appBridgePreloadPath } : {})
+        partition: APPS_PARTITION
       }
     }
 
@@ -963,29 +929,17 @@ export class AppViewManager {
 
   private syncVisibility(): void {
     const desired = new Map<string, { window: BrowserWindow; rect: RectBounds }>()
-    if (this.multiViewMode) {
-      for (const [winId, ws] of Array.from(this.windowStates.entries())) {
-        if (ws.window.isDestroyed()) {
-          this.windowStates.delete(winId)
-          continue
-        }
-        if (ws.overlayActive) continue
-        for (const [appId, rect] of ws.visibleBounds) {
-          if (rect.width > 40 && rect.height > 40 && !this.appErrors[appId]) {
-            desired.set(appId, { window: ws.window, rect })
-          }
+    for (const [winId, ws] of Array.from(this.windowStates.entries())) {
+      if (ws.window.isDestroyed()) {
+        this.windowStates.delete(winId)
+        continue
+      }
+      if (ws.overlayActive) continue
+      for (const [appId, rect] of ws.visibleBounds) {
+        if (rect.width > 40 && rect.height > 40 && !this.appErrors[appId]) {
+          desired.set(appId, { window: ws.window, rect })
         }
       }
-    } else if (
-      !this.mainWindow.isDestroyed() &&
-      !this.windowStates.get(this.mainWindow.id)?.overlayActive &&
-      this.activeAppId &&
-      this.currentBounds &&
-      this.currentBounds.width > 40 &&
-      this.currentBounds.height > 40 &&
-      !this.appErrors[this.activeAppId]
-    ) {
-      desired.set(this.activeAppId, { window: this.mainWindow, rect: this.currentBounds })
     }
 
     // Detach any view not in the desired visible set, or moving to another window

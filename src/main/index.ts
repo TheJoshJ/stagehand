@@ -1,44 +1,25 @@
-import {
-  app,
-  BrowserWindow,
-  ipcMain,
-  Menu,
-  screen,
-  shell,
-  type MenuItemConstructorOptions
-} from 'electron'
+import { app, BrowserWindow, screen, session, shell } from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
+import { VIEWER_CARD_VIEW_ID } from '@shared/constants'
 import { IPC } from '@shared/ipc'
-import type {
-  AnnouncementColor,
-  AppIcon,
-  ChatSettings,
-  CrossDragStartInput,
-  DashboardMode,
-  MainWindowAction,
-  PopoutPanelInput,
-  RectBounds,
-  StreamEventType,
-  TooltipPayload,
-  TwitchAuthMethod,
-  TwitchClientConfigInput,
-  UpdateStreamInfoInput
-} from '@shared/types'
 import { AppStore } from './store'
-import { AppViewManager, VIEWER_CARD_VIEW_ID } from './views/appViewManager'
+import { AppViewManager } from './views/appViewManager'
+import { SafeLinkViewerManager } from './views/safeLinkViewer'
+import { TooltipOverlayManager } from './views/tooltipOverlay'
+import { WindowManager } from './views/windowManager'
+import { registerIpcHandlers } from './ipc/registerIpc'
 import { TwitchAuthManager } from './twitch/authManager'
 import { TwitchService } from './twitch/twitchService'
 import { UpdaterManager } from './updater'
 import { PluginManager } from './plugins/pluginManager'
 import { registerPluginSchemePrivileges } from './plugins/protocol'
-import { SafeLinkViewerManager } from './safeLinkViewer'
-import { fetchLinkPreview } from './linkPreview'
-import { TooltipOverlayManager } from './tooltipOverlay'
-import { WindowManager } from './windowManager'
 
 // Must register custom stagehand-plugin:// scheme privileges before app.whenReady()
 registerPluginSchemePrivileges()
+
+const PROD_RENDERER_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'"
 
 let mainWindow: BrowserWindow | null = null
 let store: AppStore
@@ -59,10 +40,6 @@ function sendToRenderer(channel: string, payload: unknown): void {
   }
 }
 
-function windowFromSender(sender: Electron.WebContents): BrowserWindow | null {
-  return BrowserWindow.fromWebContents(sender) ?? mainWindow
-}
-
 function resolveAppIconPath(): string | undefined {
   const candidates = [
     join(__dirname, '../../assets/icon.ico'),
@@ -70,6 +47,74 @@ function resolveAppIconPath(): string | undefined {
     join(process.cwd(), 'assets/icon.ico')
   ]
   return candidates.find((p) => existsSync(p))
+}
+
+function installRendererCsp(): void {
+  const devRendererUrl = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] : undefined
+  let devOrigin: string | null = null
+  let devWsOrigin: string | null = null
+  if (devRendererUrl) {
+    try {
+      const parsed = new URL(devRendererUrl)
+      devOrigin = parsed.origin
+      devWsOrigin = `${parsed.protocol === 'https:' ? 'wss:' : 'ws:'}//${parsed.host}`
+    } catch {
+      devOrigin = null
+      devWsOrigin = null
+    }
+  }
+
+  const devCsp =
+    devOrigin && devWsOrigin
+      ? [
+          "default-src 'self'",
+          `script-src 'self' 'unsafe-inline' ${devOrigin}`,
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' https: data: blob:",
+          "font-src 'self' data:",
+          "media-src 'self' data: blob:",
+          `connect-src 'self' ${devOrigin} ${devWsOrigin}`,
+          "object-src 'none'",
+          "frame-src 'none'",
+          "base-uri 'self'"
+        ].join('; ')
+      : null
+
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const url = details.url
+    if (url.startsWith('data:')) {
+      callback({ responseHeaders: details.responseHeaders })
+      return
+    }
+
+    let csp: string | null = null
+    if (devCsp && devOrigin && devRendererUrl && url.startsWith(devOrigin)) {
+      try {
+        if (new URL(url).origin === devOrigin) {
+          csp = devCsp
+        }
+      } catch {
+        // ignore malformed URL
+      }
+    }
+    if (!csp && url.startsWith('file://')) {
+      csp = PROD_RENDERER_CSP
+    }
+
+    if (!csp) {
+      callback({ responseHeaders: details.responseHeaders })
+      return
+    }
+
+    const headers: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(details.responseHeaders ?? {})) {
+      if (k.toLowerCase() !== 'content-security-policy') {
+        headers[k] = v
+      }
+    }
+    headers['Content-Security-Policy'] = [csp]
+    callback({ responseHeaders: headers })
+  })
 }
 
 function clampBoundsToVisibleDisplay(saved: {
@@ -87,7 +132,12 @@ function clampBoundsToVisibleDisplay(saved: {
   const baseWidth = Math.max(minW, Math.round(saved.width || 1680))
   const baseHeight = Math.max(minH, Math.round(saved.height || 980))
 
-  if (typeof saved.x === 'number' && typeof saved.y === 'number' && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+  if (
+    typeof saved.x === 'number' &&
+    typeof saved.y === 'number' &&
+    Number.isFinite(saved.x) &&
+    Number.isFinite(saved.y)
+  ) {
     // Check if the saved window meaningfully intersects any currently connected display
     const matching = displays.find((d) => {
       const wa = d.workArea
@@ -135,7 +185,7 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
   })
 
@@ -152,8 +202,13 @@ function createWindow(): void {
 
   // Open external links from renderer in system browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
-      void shell.openExternal(url)
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        void shell.openExternal(url)
+      }
+    } catch {
+      // ignore invalid URLs
     }
     return { action: 'deny' }
   })
@@ -187,7 +242,6 @@ function createWindow(): void {
   appViewManager = new AppViewManager({
     mainWindow,
     store,
-    appBridgePreloadPath: join(__dirname, '../preload/appBridge.js'),
     pluginAdapter: {
       getPluginSandboxPreloadPath: () => pluginManager.getPluginSandboxPreloadPath(),
       ensurePartitionLocked: (pluginId) => pluginManager.ensurePartitionLocked(pluginId),
@@ -219,410 +273,6 @@ function createWindow(): void {
   })
 }
 
-function registerIpcHandlers(): void {
-  // Window (scoped per sender BrowserWindow so popout windows have independent controls)
-  ipcMain.handle(IPC.WINDOW_GET_STATE, (evt) =>
-    windowManager.getWindowState(windowFromSender(evt.sender))
-  )
-  ipcMain.handle(IPC.WINDOW_MINIMIZE, (evt) => {
-    windowFromSender(evt.sender)?.minimize()
-  })
-  ipcMain.handle(IPC.WINDOW_TOGGLE_MAXIMIZE, (evt) => {
-    const win = windowFromSender(evt.sender)
-    if (!win || win.isDestroyed()) return
-    if (win.isMaximized()) {
-      win.unmaximize()
-    } else {
-      win.maximize()
-    }
-  })
-  ipcMain.handle(IPC.WINDOW_CLOSE, (evt) => {
-    windowFromSender(evt.sender)?.close()
-  })
-  ipcMain.handle(IPC.WINDOW_SET_ALWAYS_ON_TOP, (evt, value: boolean) => {
-    windowManager.setAlwaysOnTop(windowFromSender(evt.sender), Boolean(value))
-  })
-  ipcMain.handle(IPC.WINDOW_SET_OPEN_AT_LOGIN, (_evt, value: boolean) => {
-    const enabled = Boolean(value)
-    store.updateConfig({ openAtLogin: enabled })
-    if (app.isPackaged) {
-      app.setLoginItemSettings({ openAtLogin: enabled })
-    }
-    windowManager.broadcastWindowStates()
-  })
-  ipcMain.handle(IPC.SHELL_OPEN_EXTERNAL, (_evt, url: string) => {
-    if (/^https?:\/\//i.test(url)) {
-      return shell.openExternal(url)
-    }
-    return undefined
-  })
-
-  // Multi-window / Tear-off docking
-  ipcMain.handle(IPC.WINDOW_GET_BOOTSTRAP, (evt) =>
-    windowManager.getBootstrap(windowFromSender(evt.sender))
-  )
-  ipcMain.handle(IPC.WINDOW_GET_POPOUTS, () => windowManager.getPopoutSummary())
-  ipcMain.on(
-    IPC.WINDOW_REPORT_LAYOUT,
-    (evt, input: { panels: string[]; tree?: unknown }) => {
-      windowManager.reportLayout(windowFromSender(evt.sender), input)
-    }
-  )
-  ipcMain.handle(IPC.WINDOW_POPOUT_PANEL, (evt, input: PopoutPanelInput) =>
-    windowManager.popoutPanel(windowFromSender(evt.sender), input)
-  )
-  ipcMain.handle(IPC.WINDOW_FOCUS_PANEL, (_evt, panelId: string) =>
-    windowManager.focusPanel(panelId)
-  )
-  ipcMain.handle(IPC.WINDOW_CLAIM_PANEL, (evt, panelId: string) => {
-    windowManager.claimPanel(windowFromSender(evt.sender), panelId)
-  })
-  ipcMain.handle(IPC.WINDOW_DOCK_BACK, (evt, panels: string[]) => {
-    windowManager.dockBackToMain(windowFromSender(evt.sender), panels)
-  })
-  ipcMain.handle(IPC.WINDOW_CLOSE_ALL_POPOUTS, () => {
-    windowManager.closeAllPopouts()
-  })
-  ipcMain.handle(IPC.WINDOW_DISPATCH_MAIN_ACTION, (_evt, action: MainWindowAction) => {
-    windowManager.dispatchMainAction(action)
-  })
-  ipcMain.on(IPC.WINDOW_CROSS_DRAG_START, (evt, input: CrossDragStartInput) => {
-    windowManager.beginCrossDrag(windowFromSender(evt.sender), input)
-  })
-  ipcMain.on(IPC.WINDOW_CROSS_DRAG_UPDATE, (evt, input: { insideSource: boolean }) => {
-    windowManager.updateCrossDrag(windowFromSender(evt.sender), input)
-  })
-  ipcMain.handle(IPC.WINDOW_CROSS_DRAG_FINISH, (evt) =>
-    windowManager.finishCrossDrag(windowFromSender(evt.sender))
-  )
-  ipcMain.on(IPC.WINDOW_CROSS_DRAG_CANCEL, (evt) => {
-    windowManager.cancelCrossDrag(windowFromSender(evt.sender))
-  })
-
-  // Left-rail apps
-  ipcMain.handle(IPC.APPS_GET_STATE, () => appViewManager?.getState())
-  ipcMain.handle(IPC.APPS_SELECT, (_evt, appId: string | null) =>
-    appViewManager?.selectApp(appId)
-  )
-  ipcMain.handle(IPC.APPS_RELOAD, (_evt, appId: string) => appViewManager?.reloadApp(appId))
-  ipcMain.handle(IPC.APPS_UNLOAD, (_evt, appId: string) => appViewManager?.unloadApp(appId))
-  ipcMain.handle(IPC.APPS_SET_BOUNDS, (_evt, bounds: RectBounds | null) =>
-    appViewManager?.setBounds(bounds)
-  )
-  ipcMain.handle(
-    IPC.APPS_SYNC_VISIBLE_BOUNDS,
-    (evt, boundsByAppId: Record<string, RectBounds>, occludedAppIds?: string[]) =>
-      appViewManager?.syncVisibleBounds(
-        boundsByAppId,
-        occludedAppIds,
-        windowFromSender(evt.sender) ?? undefined
-      )
-  )
-  ipcMain.handle(IPC.APPS_SET_OVERLAY_ACTIVE, (evt, active: boolean) =>
-    appViewManager?.setOverlayActive(active, windowFromSender(evt.sender) ?? undefined)
-  )
-  ipcMain.handle(IPC.APPS_SET_VIEWER_CARD_URL, (_evt, url: string | null) =>
-    appViewManager?.setViewerCardUrl(url)
-  )
-  ipcMain.handle(IPC.APPS_POPOUT_VIEWER_CARD, (_evt, url: string, title?: string) =>
-    appViewManager?.popoutViewerCard(url, title)
-  )
-  ipcMain.handle(IPC.APPS_OPEN_TWITCH_WEB_LOGIN, () => appViewManager?.openTwitchWebLogin())
-  ipcMain.handle(IPC.APPS_REFRESH_MANIFEST, () => appViewManager?.refreshManifest())
-  ipcMain.handle(IPC.APPS_SET_MANIFEST_URL, (_evt, url: string) =>
-    appViewManager?.setManifestUrl(url)
-  )
-  ipcMain.handle(
-    IPC.APPS_ADD_CUSTOM,
-    (
-      _evt,
-      input: {
-        name: string
-        url: string
-        icon: AppIcon
-        description?: string
-        keepAlive?: boolean
-      }
-    ) => appViewManager?.addCustomApp(input)
-  )
-  ipcMain.handle(
-    IPC.APPS_UPDATE_CUSTOM,
-    (
-      _evt,
-      input: {
-        id: string
-        name?: string
-        url?: string
-        icon?: AppIcon
-        description?: string
-        keepAlive?: boolean
-      }
-    ) => appViewManager?.updateCustomApp(input)
-  )
-  ipcMain.handle(IPC.APPS_REMOVE_CUSTOM, (_evt, appId: string) =>
-    appViewManager?.removeCustomApp(appId)
-  )
-  ipcMain.handle(IPC.APPS_FETCH_FAVICON, (_evt, url: string) =>
-    appViewManager?.fetchFavicon(url)
-  )
-  ipcMain.handle(
-    IPC.APPS_SHOW_CONTEXT_MENU,
-    (_evt, appId: string): Promise<'edit' | 'remove' | 'reload' | 'open-external' | null> => {
-      return new Promise((resolve) => {
-        if (!mainWindow || mainWindow.isDestroyed() || !appViewManager) {
-          resolve(null)
-          return
-        }
-        const appItem = appViewManager.getState().apps.find((a) => a.id === appId)
-        if (!appItem) {
-          resolve(null)
-          return
-        }
-
-        let picked: 'edit' | 'remove' | 'reload' | 'open-external' | null = null
-        const template: MenuItemConstructorOptions[] = [
-          {
-            label: 'Reload',
-            click: () => {
-              picked = 'reload'
-              appViewManager?.reloadApp(appId)
-            }
-          },
-          {
-            label: 'Open in Browser',
-            click: () => {
-              picked = 'open-external'
-              if (/^https?:\/\//i.test(appItem.url)) {
-                void shell.openExternal(appItem.url)
-              }
-            }
-          }
-        ]
-
-        if (appItem.source === 'plugin' && appItem.pluginId) {
-          const pluginId = appItem.pluginId
-          template.length = 0
-          template.push(
-            {
-              label: 'Reload Plugin',
-              click: () => {
-                picked = 'reload'
-                pluginManager?.reload(pluginId)
-              }
-            },
-            { type: 'separator' },
-            {
-              label: 'Plugin Settings…',
-              click: () => {
-                picked = 'edit'
-              }
-            },
-            {
-              label: 'Disable Plugin',
-              click: () => {
-                picked = 'remove'
-                pluginManager?.setEnabled(pluginId, false)
-              }
-            }
-          )
-        } else if (appItem.source === 'custom') {
-          template.push(
-            { type: 'separator' },
-            {
-              label: 'Edit Plugin…',
-              click: () => {
-                picked = 'edit'
-              }
-            },
-            {
-              label: 'Remove from Rail',
-              click: () => {
-                picked = 'remove'
-                appViewManager?.removeCustomApp(appId)
-              }
-            }
-          )
-        }
-
-        const menu = Menu.buildFromTemplate(template)
-        menu.popup({
-          window: mainWindow,
-          callback: () => resolve(picked)
-        })
-      })
-    }
-  )
-
-  // Twitch Auth
-  ipcMain.handle(IPC.TWITCH_AUTH_GET_STATE, () => authManager.getAuthState())
-  ipcMain.handle(IPC.TWITCH_AUTH_SAVE_CONFIG, (_evt, config: TwitchClientConfigInput) =>
-    authManager.saveClientConfig(config)
-  )
-  ipcMain.handle(IPC.TWITCH_AUTH_CONNECT, async (_evt, method?: TwitchAuthMethod) => {
-    const result = await authManager.connect(method)
-    if (result.ok) {
-      await twitchService.syncWithAuthState()
-    }
-    return result
-  })
-  ipcMain.handle(IPC.TWITCH_AUTH_CANCEL, () => authManager.cancelConnect())
-  ipcMain.handle(IPC.TWITCH_AUTH_FOCUS_WINDOW, () => authManager.focusAuthWindow())
-  ipcMain.handle(IPC.TWITCH_AUTH_DISCONNECT, async () => {
-    const state = authManager.disconnect()
-    await twitchService.syncWithAuthState()
-    return state
-  })
-  ipcMain.handle(IPC.TWITCH_AUTH_SET_MODE, async (_evt, mode: DashboardMode) => {
-    const state = authManager.setMode(mode)
-    await twitchService.syncWithAuthState()
-    return state
-  })
-  ipcMain.handle(IPC.TWITCH_AUTH_SET_WATCH_CHANNEL, async (_evt, channel: string) => {
-    const state = authManager.setWatchChannel(channel)
-    await twitchService.syncWithAuthState()
-    return state
-  })
-  ipcMain.handle(IPC.TWITCH_AUTH_REFRESH_TOKEN, async () => {
-    const result = await authManager.refreshTokenManually()
-    if (result.ok) {
-      await twitchService.syncWithAuthState()
-    }
-    return result
-  })
-
-  // Twitch Stream Info & Moderation
-  ipcMain.handle(IPC.TWITCH_GET_STREAM_INFO, () => twitchService.getStreamInfo())
-  ipcMain.handle(IPC.TWITCH_UPDATE_STREAM_INFO, (_evt, input: UpdateStreamInfoInput) =>
-    twitchService.updateStreamInfo(input)
-  )
-  ipcMain.handle(IPC.TWITCH_SEARCH_CATEGORIES, (_evt, query: string) =>
-    twitchService.searchCategories(query)
-  )
-  ipcMain.handle(IPC.TWITCH_GET_CHAT_SETTINGS, () => twitchService.getChatSettings())
-  ipcMain.handle(IPC.TWITCH_UPDATE_CHAT_SETTINGS, (_evt, patch: Partial<ChatSettings>) =>
-    twitchService.updateChatSettings(patch)
-  )
-  ipcMain.handle(IPC.TWITCH_CREATE_MARKER, (_evt, description?: string) =>
-    twitchService.createStreamMarker(description)
-  )
-  ipcMain.handle(
-    IPC.TWITCH_SEND_ANNOUNCEMENT,
-    (_evt, message: string, color?: AnnouncementColor) =>
-      twitchService.sendAnnouncement(message, color)
-  )
-  ipcMain.handle(IPC.TWITCH_RUN_COMMERCIAL, (_evt, length: 30 | 60 | 90 | 120 | 150 | 180) =>
-    twitchService.runCommercial(length)
-  )
-  ipcMain.handle(IPC.TWITCH_SHOUTOUT, (_evt, targetLogin: string) =>
-    twitchService.shoutout(targetLogin)
-  )
-  ipcMain.handle(
-    IPC.TWITCH_BAN_USER,
-    (
-      _evt,
-      input: {
-        userId: string
-        userName?: string
-        durationSeconds?: number
-        reason?: string
-      }
-    ) => twitchService.banUser(input)
-  )
-  ipcMain.handle(IPC.TWITCH_UNBAN_USER, (_evt, userId: string) =>
-    twitchService.unbanUser(userId)
-  )
-  ipcMain.handle(IPC.TWITCH_DELETE_MESSAGE, (_evt, messageId: string) =>
-    twitchService.deleteMessage(messageId)
-  )
-  ipcMain.handle(IPC.TWITCH_GET_USER_CARD, (_evt, userId: string, userName?: string) =>
-    twitchService.getUserCard(userId, userName)
-  )
-
-  // Twitch Events
-  ipcMain.handle(IPC.TWITCH_GET_EVENTS, () => twitchService.getEvents())
-  ipcMain.handle(IPC.TWITCH_ACK_EVENT, (_evt, id: string) => twitchService.acknowledgeEvent(id))
-  ipcMain.handle(IPC.TWITCH_CLEAR_EVENTS, () => twitchService.clearEvents())
-  ipcMain.handle(IPC.TWITCH_SIMULATE_EVENT, (_evt, type?: StreamEventType) =>
-    twitchService.simulateDemoEvent(type)
-  )
-
-  // Twitch Chat
-  ipcMain.handle(IPC.TWITCH_GET_CHAT_HISTORY, () => twitchService.getChatHistory())
-  ipcMain.handle(IPC.TWITCH_SEND_CHAT, (_evt, message: string, replyParentMessageId?: string) =>
-    twitchService.sendChatMessage(message, replyParentMessageId)
-  )
-  ipcMain.handle(IPC.TWITCH_GET_EMOTES, () => twitchService.getEmotes())
-
-  // Safe Link Viewer & Hover Previews
-  ipcMain.handle(IPC.LINKS_OPEN_SAFE_VIEWER, (_evt, url: string) => safeLinkViewer.open(url))
-  ipcMain.handle(IPC.LINKS_FETCH_PREVIEW, (_evt, url: string) => fetchLinkPreview(url))
-
-  // Stylized Floating Tooltip Overlay (floats above native WebContentsViews in any Stagehand window)
-  ipcMain.on(IPC.TOOLTIP_SHOW, (evt, payload: TooltipPayload) => {
-    tooltipOverlay?.show(payload, windowFromSender(evt.sender) ?? undefined)
-  })
-  ipcMain.on(IPC.TOOLTIP_HIDE, () => {
-    tooltipOverlay?.hide()
-  })
-
-  // Updater
-  ipcMain.handle(IPC.UPDATER_GET_STATE, () => updaterManager.getState())
-  ipcMain.handle(IPC.UPDATER_CHECK, () => updaterManager.checkForUpdates())
-  ipcMain.handle(IPC.UPDATER_DOWNLOAD, () => updaterManager.downloadUpdate())
-  ipcMain.handle(IPC.UPDATER_INSTALL, () => updaterManager.quitAndInstall())
-
-  // Sandboxed Plugin System
-  ipcMain.handle(IPC.PLUGINS_GET_STATE, () => pluginManager.getState())
-  ipcMain.handle(
-    IPC.PLUGINS_PREVIEW_FEED_ENTRY,
-    (_evt, input: { feedUrl: string; pluginId: string }) => pluginManager.previewFromFeed(input)
-  )
-  ipcMain.handle(IPC.PLUGINS_PREVIEW_GITHUB, (_evt, repo: string) =>
-    pluginManager.previewFromGithub(repo)
-  )
-  ipcMain.handle(IPC.PLUGINS_PREVIEW_LOCAL, () => pluginManager.previewFromLocalFolder())
-  ipcMain.handle(IPC.PLUGINS_CONFIRM_INSTALL, (_evt, previewId: string) =>
-    pluginManager.confirmInstall(previewId)
-  )
-  ipcMain.handle(IPC.PLUGINS_CANCEL_PREVIEW, (_evt, previewId: string) =>
-    pluginManager.cancelPreview(previewId)
-  )
-  ipcMain.handle(IPC.PLUGINS_UNINSTALL, (_evt, pluginId: string) =>
-    pluginManager.uninstall(pluginId)
-  )
-  ipcMain.handle(IPC.PLUGINS_SET_ENABLED, (_evt, pluginId: string, enabled: boolean) =>
-    pluginManager.setEnabled(pluginId, enabled)
-  )
-  ipcMain.handle(IPC.PLUGINS_RELOAD, (_evt, pluginId: string) => pluginManager.reload(pluginId))
-  ipcMain.handle(IPC.PLUGINS_OPEN_SETUP, (_evt, pluginId: string) =>
-    pluginManager.openSetupWindow(pluginId)
-  )
-  ipcMain.handle(
-    IPC.PLUGINS_SAVE_SETTINGS,
-    (
-      _evt,
-      input: {
-        pluginId: string
-        values: Record<string, string | number | boolean>
-        secrets?: Record<string, string | null>
-      }
-    ) => pluginManager.saveSettings(input)
-  )
-  ipcMain.handle(IPC.PLUGINS_CLEAR_LOGS, (_evt, pluginId: string) =>
-    pluginManager.clearLogs(pluginId)
-  )
-  ipcMain.handle(IPC.PLUGINS_ADD_FEED, (_evt, url: string) => pluginManager.addFeed(url))
-  ipcMain.handle(IPC.PLUGINS_REMOVE_FEED, (_evt, url: string) => pluginManager.removeFeed(url))
-  ipcMain.handle(IPC.PLUGINS_REFRESH_FEEDS, () => pluginManager.refreshFeeds())
-  ipcMain.handle(IPC.PLUGINS_CHECK_UPDATES, () => pluginManager.checkUpdates())
-  ipcMain.handle(IPC.PLUGINS_APPROVE_UPDATE, (_evt, pluginId: string) =>
-    pluginManager.approveUpdate(pluginId)
-  )
-  ipcMain.handle(IPC.PLUGINS_SET_AUTO_UPDATE, (_evt, enabled: boolean) =>
-    pluginManager.setAutoUpdate(enabled)
-  )
-}
-
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 if (!gotSingleInstanceLock) {
   app.quit()
@@ -635,6 +285,8 @@ if (!gotSingleInstanceLock) {
   })
 
   app.whenReady().then(async () => {
+    installRendererCsp()
+
     store = new AppStore()
     await store.init()
     windowManager = new WindowManager({
@@ -688,7 +340,18 @@ if (!gotSingleInstanceLock) {
         appViewManager?.setPluginItems(items, reloadPluginId)
     })
 
-    registerIpcHandlers()
+    registerIpcHandlers({
+      store,
+      windowManager,
+      getMainWindow: () => mainWindow,
+      getAppViewManager: () => appViewManager,
+      getTooltipOverlay: () => tooltipOverlay,
+      authManager,
+      twitchService,
+      safeLinkViewer,
+      updaterManager,
+      pluginManager
+    })
     pluginManager.start()
     createWindow()
     await twitchService.start()

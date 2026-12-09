@@ -1,4 +1,12 @@
 import type { LinkPreviewData } from '@shared/types'
+import {
+  assertPublicDnsResolution,
+  fetchWithSafeRedirects,
+  isPrivateOrLocalHost,
+  validatePublicHttpUrl
+} from './net/urlGuard'
+
+export { isPrivateOrLocalHost, validatePublicHttpUrl }
 
 const CACHE_TTL_MS = 10 * 60_000
 const MAX_CACHE_ENTRIES = 150
@@ -27,44 +35,6 @@ interface CacheEntry {
 }
 
 const previewCache = new Map<string, CacheEntry>()
-
-export function isPrivateOrLocalHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (
-    !host ||
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host === '::1' ||
-    host === '0.0.0.0' ||
-    host.startsWith('127.') ||
-    host.startsWith('10.') ||
-    host.startsWith('192.168.') ||
-    host.startsWith('169.254.') ||
-    host.startsWith('fc') ||
-    host.startsWith('fd') ||
-    host.startsWith('fe80:')
-  ) {
-    return true
-  }
-  const m172 = /^172\.(\d{1,3})\./.exec(host)
-  if (m172) {
-    const second = Number(m172[1])
-    if (second >= 16 && second <= 31) return true
-  }
-  return false
-}
-
-export function validatePublicHttpUrl(rawUrl: string): URL | null {
-  try {
-    const parsed = new URL(rawUrl)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
-    if (isPrivateOrLocalHost(parsed.hostname)) return null
-    return parsed
-  } catch {
-    return null
-  }
-}
 
 function decodeHtmlEntities(str: string): string {
   return str
@@ -173,19 +143,28 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewData>
   const timer = setTimeout(() => controller.abort(), 6500)
 
   try {
-    const res = await fetch(normalizedUrl, {
+    const {
+      response: res,
+      finalUrl: resolvedFinalUrl,
+      redirected: hopRedirected
+    } = await fetchWithSafeRedirects(normalizedUrl, {
       method: 'GET',
-      redirect: 'follow',
       signal: controller.signal,
       headers: {
         'User-Agent':
           'Mozilla/5.0 (compatible; StagehandLinkPreview/1.0; +https://github.com/TheJoshJ)',
         Accept: 'text/html,application/xhtml+xml,image/*;q=0.9,*/*;q=0.5'
+      },
+      validateUrl: async (u) => {
+        if (!validatePublicHttpUrl(u.toString())) {
+          throw new Error('Blocked redirect to private address')
+        }
+        await assertPublicDnsResolution(u.hostname)
       }
     })
     clearTimeout(timer)
 
-    const finalParsed = validatePublicHttpUrl(res.url || normalizedUrl)
+    const finalParsed = validatePublicHttpUrl(resolvedFinalUrl || normalizedUrl)
     if (!finalParsed) {
       return setCached(normalizedUrl, {
         ok: false,
@@ -197,6 +176,7 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewData>
     const finalUrl = finalParsed.toString()
     const domain = finalParsed.hostname.replace(/^www\./i, '')
     const redirected =
+      hopRedirected ||
       finalParsed.hostname.toLowerCase() !== parsed.hostname.toLowerCase() ||
       finalUrl !== normalizedUrl
 

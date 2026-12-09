@@ -1,7 +1,7 @@
 import type { TwitchAuthState } from '@shared/types'
 
-/** Virtual native view id of the embedded Twitch popout Viewer Card (mirrors main). */
-export const VIEWER_CARD_VIEW_ID = '__twitch-viewer-card__'
+/** Virtual native view id of the embedded Twitch popout Viewer Card (shared with main). */
+export { VIEWER_CARD_VIEW_ID } from '@shared/constants'
 
 /**
  * Twitch's native popout Viewer Card for `userName` in the current channel,

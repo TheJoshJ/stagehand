@@ -1,0 +1,188 @@
+import * as React from 'react'
+import {
+  IconBolt,
+  IconBroadcast,
+  IconGavel,
+  IconKey,
+  IconMessage,
+  IconPencil,
+  IconRefresh,
+  IconSend,
+  IconShieldCheck,
+  IconWorld
+} from '@tabler/icons-react'
+
+import { cn } from '@/lib/utils'
+import { AppIconView } from '@/lib/app-icons'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+import type { PluginInstallPreview, PluginPermission } from '@shared/plugin-types'
+
+import { sourceSummary, type IconComponent } from './plugin-helpers'
+import { SectionTitle } from './plugin-primitives'
+
+/* ------------------------------------------------------------------ */
+/* Permission copy                                                     */
+/* ------------------------------------------------------------------ */
+
+export const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent }> = {
+  'twitch:events:read': { label: 'Read Twitch stream events (subs, redemptions, bits, raids)', Icon: IconBolt },
+  'twitch:chat:read': { label: 'Read Twitch chat messages', Icon: IconMessage },
+  'twitch:chat:send': { label: 'Send Twitch chat messages & announcements', Icon: IconSend },
+  'twitch:stream:read': { label: 'Read stream title, category & live status', Icon: IconBroadcast },
+  'twitch:stream:write': { label: 'Edit stream title, category, tags & markers', Icon: IconPencil },
+  'twitch:mod': { label: 'Moderate chat (delete, timeout, ban, unban)', Icon: IconGavel },
+  secrets: { label: 'Access its own encrypted secrets', Icon: IconKey },
+  overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconBroadcast }
+}
+
+export function PermissionLine({
+  permission,
+  isNew,
+  compact
+}: {
+  permission: PluginPermission
+  isNew?: boolean
+  compact?: boolean
+}) {
+  let Icon: IconComponent = IconShieldCheck
+  let label: React.ReactNode = permission
+  if (permission.startsWith('network:')) {
+    Icon = IconWorld
+    label = (
+      <>
+        Outbound requests to{' '}
+        <code className="font-mono text-[11px] text-foreground">{permission.slice('network:'.length)}</code>
+      </>
+    )
+  } else if (STATIC_PERMISSIONS[permission]) {
+    Icon = STATIC_PERMISSIONS[permission].Icon
+    label = STATIC_PERMISSIONS[permission].label
+  }
+  return (
+    <li
+      className={cn(
+        'flex items-center gap-2.5',
+        compact ? 'py-1 text-[11.5px]' : 'px-3 py-2 text-xs',
+        isNew && !compact && 'bg-primary/[0.07]'
+      )}
+    >
+      <Icon className={cn('size-3.5 shrink-0', isNew ? 'text-primary' : 'text-muted-foreground')} />
+      <span className={cn('min-w-0 flex-1', compact ? 'text-foreground/80' : 'text-foreground/90')}>{label}</span>
+      {isNew && <span className="shrink-0 text-[10.5px] font-medium text-primary">New</span>}
+    </li>
+  )
+}
+
+export function PermissionList({ permissions, empty }: { permissions: PluginPermission[]; empty: string }) {
+  if (permissions.length === 0) {
+    return (
+      <p className="flex items-center gap-2 rounded-md border border-[#2a2a28] bg-[#131312] px-3 py-2 text-xs text-muted-foreground">
+        <IconShieldCheck className="size-3.5 text-emerald-400" />
+        {empty}
+      </p>
+    )
+  }
+  return (
+    <ul className="flex flex-col divide-y divide-[#2a2a28] overflow-hidden rounded-md border border-[#2a2a28] bg-[#131312]">
+      {permissions.map((p) => (
+        <PermissionLine key={p} permission={p} />
+      ))}
+    </ul>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Permission review (install / upgrade preview)                       */
+/* ------------------------------------------------------------------ */
+
+/** What the review screen shows: an install preview, or a pending update with new permissions. */
+export type ReviewData = Pick<PluginInstallPreview, 'manifest' | 'source' | 'alreadyInstalledVersion' | 'newPermissions' | 'sha256'>
+
+export function PermissionReview({ preview }: { preview: ReviewData }) {
+  const { manifest } = preview
+  const newSet = new Set(preview.alreadyInstalledVersion ? preview.newPermissions : [])
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-primary">
+          <AppIconView icon={manifest.icon} className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <span className="truncate font-display text-[15px] font-medium tracking-wide">{manifest.name}</span>
+            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">v{manifest.version}</span>
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+            {manifest.author && <span>by {manifest.author}</span>}
+            {manifest.author && <span aria-hidden>·</span>}
+            <span className="truncate">{sourceSummary(preview.source)}</span>
+          </div>
+          {preview.sha256 && (
+            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground/70" title={preview.sha256}>
+              sha256 {preview.sha256.slice(0, 16)}…
+            </div>
+          )}
+        </div>
+      </div>
+
+      {manifest.description && <p className="text-xs leading-relaxed text-foreground/80">{manifest.description}</p>}
+
+      {preview.alreadyInstalledVersion && (
+        <div className="flex items-center gap-2 rounded-md border border-border bg-[#141414] px-3 py-2 text-xs">
+          <IconRefresh className="size-3.5 text-muted-foreground" />
+          <span>
+            Updating <span className="font-mono">v{preview.alreadyInstalledVersion}</span> →{' '}
+            <span className="font-mono text-foreground">v{manifest.version}</span>
+          </span>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <SectionTitle>Requested permissions</SectionTitle>
+        {manifest.permissions.length === 0 ? (
+          <p className="flex items-center gap-2 rounded-md border border-border bg-[#141414] px-3 py-2 text-xs text-muted-foreground">
+            <IconShieldCheck className="size-3.5 text-emerald-400" />
+            No external permissions requested (fully isolated)
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-[#141414]">
+            {manifest.permissions.map((p) => (
+              <PermissionLine key={p} permission={p} isNew={newSet.has(p)} />
+            ))}
+          </ul>
+        )}
+        <p className="text-[11px] text-muted-foreground">Sandboxed. Limited to what you approve here.</p>
+      </div>
+    </div>
+  )
+}
+
+/** Full review step: the permission summary plus Cancel / Approve actions. */
+export function InstallReviewScreen({
+  preview,
+  confirming,
+  onCancel,
+  onConfirm
+}: {
+  preview: ReviewData
+  confirming: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-6 py-8">
+      <PermissionReview preview={preview} />
+      <div className="flex justify-end gap-2 border-t border-[#282826] pt-4">
+        <Button variant="ghost" size="sm" disabled={confirming} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button size="sm" disabled={confirming} onClick={onConfirm}>
+          {confirming && <Spinner className="text-current" />}
+          {preview.alreadyInstalledVersion ? 'Approve & Update' : 'Approve & Install'}
+        </Button>
+      </div>
+    </div>
+  )
+}

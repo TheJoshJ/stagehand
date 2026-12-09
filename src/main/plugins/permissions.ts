@@ -9,6 +9,7 @@ import type {
   PluginStaticPermission
 } from '@shared/plugin-types'
 import { normalizeAppIcon } from '../store'
+import { isPrivateOrLocalHost } from '../net/urlGuard'
 
 const STATIC_PERMISSIONS = new Set<PluginStaticPermission>([
   'twitch:events:read',
@@ -22,30 +23,16 @@ const STATIC_PERMISSIONS = new Set<PluginStaticPermission>([
 ])
 
 const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/
+const FORBIDDEN_STORAGE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host === '::1' ||
-    host === '0.0.0.0' ||
-    host.startsWith('127.') ||
-    host.startsWith('10.') ||
-    host.startsWith('192.168.') ||
-    host.startsWith('169.254.') ||
-    host.startsWith('fc') ||
-    host.startsWith('fd') ||
-    host.startsWith('fe80:')
-  ) {
-    return true
-  }
-  const m172 = /^172\.(\d{1,3})\./.exec(host)
-  if (m172) {
-    const second = Number(m172[1])
-    if (second >= 16 && second <= 31) return true
-  }
-  return false
+export const MAX_ZIP_FILES = 1000
+export const MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+
+export function isSafeStorageKey(key: unknown): key is string {
+  if (typeof key !== 'string') return false
+  if (key.length === 0 || key.length > 128) return false
+  if (FORBIDDEN_STORAGE_KEYS.has(key)) return false
+  return true
 }
 
 export function isValidPermission(perm: unknown): perm is PluginPermission {
@@ -101,7 +88,7 @@ export function isUrlAllowedByPermissions(
     return { allowed: false, reason: `Protocol "${target.protocol}" is not allowed` }
   }
 
-  const targetIsPrivate = isPrivateOrLoopbackHost(target.hostname)
+  const targetIsPrivate = isPrivateOrLocalHost(target.hostname)
   const networkPerms = granted.filter((p): p is `network:${string}` => p.startsWith('network:'))
 
   for (const perm of networkPerms) {
@@ -186,10 +173,19 @@ export function resolveSecretPlaceholders(
   return { headers: resolved }
 }
 
-function isSafeRelativePath(rel: string): boolean {
-  if (!rel || isAbsolute(rel)) return false
+export function isSafeRelativePath(rel: string): boolean {
+  if (typeof rel !== 'string' || !rel) return false
+  if (rel.startsWith('/') || rel.startsWith('\\') || isAbsolute(rel)) return false
+  if (/^[a-zA-Z]:/.test(rel)) return false
+  // Reject control chars (including null byte), quotes, angle brackets, and backticks
+  if (/[\x00-\x1f\x7f"'<>`]/.test(rel)) return false
+  const rawParts = rel.replace(/\\/g, '/').split('/')
+  if (rawParts.some((part) => part === '..')) return false
   const norm = normalize(rel).replace(/\\/g, '/')
-  return !norm.startsWith('..') && !norm.includes('/../')
+  if (!norm || norm === '.' || norm.startsWith('/')) return false
+  const normParts = norm.split('/')
+  if (normParts.some((part) => part === '..')) return false
+  return true
 }
 
 export function validatePluginManifest(raw: unknown): {
@@ -389,8 +385,14 @@ export function inspectPluginZip(zipBuffer: Buffer): {
   }
 }
 
+function isZipSymlinkEntry(entry: AdmZip.IZipEntry): boolean {
+  const unixMode = (entry.header.attr >>> 16) & 0o170000
+  return unixMode === 0o120000
+}
+
 /**
- * Extracts a validated plugin zip into `destDir` with strict zip-slip protection.
+ * Extracts a validated plugin zip into `destDir` with strict zip-slip,
+ * symlink, file-count, and uncompressed-size protections.
  */
 export function extractPluginZipSafe(
   zipBuffer: Buffer,
@@ -404,23 +406,69 @@ export function extractPluginZipSafe(
   }
   mkdirSync(resolvedDest, { recursive: true })
 
-  for (const entry of zip.getEntries()) {
-    if (entry.isDirectory) continue
-    let entryPath = entry.entryName.replace(/\\/g, '/')
-    if (rootPrefix) {
-      if (!entryPath.startsWith(rootPrefix)) continue
-      entryPath = entryPath.slice(rootPrefix.length)
-    }
-    if (!entryPath || entryPath.startsWith('/') || entryPath.includes('\0')) continue
+  try {
+    let fileCount = 0
+    let declaredTotalBytes = 0
+    let actualTotalBytes = 0
 
-    const targetPath = resolve(resolvedDest, entryPath)
-    const rel = relative(resolvedDest, targetPath)
-    if (rel.startsWith('..') || isAbsolute(rel)) {
-      throw new Error(`Blocked unsafe path in plugin zip: ${entry.entryName}`)
-    }
+    for (const entry of zip.getEntries()) {
+      if (isZipSymlinkEntry(entry)) {
+        throw new Error(`Blocked symlink entry in plugin zip: ${entry.entryName}`)
+      }
+      if (entry.isDirectory) continue
 
-    const parentDir = dirname(targetPath)
-    if (!existsSync(parentDir)) mkdirSync(parentDir, { recursive: true })
-    writeFileSync(targetPath, entry.getData())
+      let entryPath = entry.entryName.replace(/\\/g, '/')
+      if (rootPrefix) {
+        if (!entryPath.startsWith(rootPrefix)) continue
+        entryPath = entryPath.slice(rootPrefix.length)
+      }
+      if (!entryPath) continue
+      if (entryPath.startsWith('/') || entryPath.includes('\0')) {
+        throw new Error(`Blocked unsafe path in plugin zip: ${entry.entryName}`)
+      }
+
+      fileCount += 1
+      if (fileCount > MAX_ZIP_FILES) {
+        throw new Error(`Plugin zip exceeds maximum file count (${MAX_ZIP_FILES}).`)
+      }
+
+      const declaredSize = Number(entry.header.size ?? 0)
+      if (!Number.isFinite(declaredSize) || declaredSize < 0) {
+        throw new Error(`Invalid entry size in plugin zip: ${entry.entryName}`)
+      }
+      declaredTotalBytes += declaredSize
+      if (declaredTotalBytes > MAX_ZIP_UNCOMPRESSED_BYTES) {
+        throw new Error(
+          `Plugin zip exceeds maximum uncompressed size (${MAX_ZIP_UNCOMPRESSED_BYTES} bytes).`
+        )
+      }
+
+      const targetPath = resolve(resolvedDest, entryPath)
+      const rel = relative(resolvedDest, targetPath)
+      if (!rel || rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)) {
+        throw new Error(`Blocked unsafe path in plugin zip: ${entry.entryName}`)
+      }
+
+      const data = entry.getData()
+      actualTotalBytes += data.byteLength
+      if (actualTotalBytes > MAX_ZIP_UNCOMPRESSED_BYTES) {
+        throw new Error(
+          `Plugin zip exceeds maximum uncompressed size (${MAX_ZIP_UNCOMPRESSED_BYTES} bytes).`
+        )
+      }
+
+      const parentDir = dirname(targetPath)
+      if (!existsSync(parentDir)) mkdirSync(parentDir, { recursive: true })
+      writeFileSync(targetPath, data)
+    }
+  } catch (err) {
+    try {
+      if (existsSync(resolvedDest)) {
+        rmSync(resolvedDest, { recursive: true, force: true })
+      }
+    } catch {
+      // best-effort cleanup of partial extraction
+    }
+    throw err
   }
 }

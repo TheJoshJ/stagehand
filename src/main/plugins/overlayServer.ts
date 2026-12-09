@@ -1,27 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
-import { existsSync, readFileSync, statSync } from 'fs'
-import { extname, isAbsolute, relative, resolve } from 'path'
+import { readFileSync } from 'fs'
+import { extname, resolve } from 'path'
+import { resolveSafeFilePath } from './staticAssets'
 
 const DEFAULT_PORT = 47291
 const MAX_PORT_ATTEMPTS = 9
+export const MAX_OVERLAY_STATE_BYTES = 1 * 1024 * 1024
 
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ico': 'image/x-icon'
-}
+const OVERLAY_HTML_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'"
 
 export interface OverlayPluginResolver {
   getOverlayPluginDir: (pluginId: string) => string | null
@@ -102,9 +89,13 @@ export class PluginOverlayServer {
   }
 
   async setState(pluginId: string, state: unknown): Promise<{ ok: true; url: string }> {
+    const serialized = JSON.stringify(state ?? null)
+    if (Buffer.byteLength(serialized, 'utf-8') > MAX_OVERLAY_STATE_BYTES) {
+      throw new Error('Overlay state payload exceeds 1 MB safety limit.')
+    }
+
     const id = pluginId.toLowerCase()
     const baseUrl = await this.getBaseUrl(id)
-    const serialized = JSON.stringify(state ?? null)
     this.states.set(id, serialized)
 
     const clients = this.sseClients.get(id)
@@ -150,6 +141,7 @@ export class PluginOverlayServer {
     if (this.server) {
       try {
         this.server.close()
+        this.server.closeAllConnections?.()
       } catch {
         // ignore
       }
@@ -159,14 +151,7 @@ export class PluginOverlayServer {
   }
 
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
-    res.setHeader('Access-Control-Allow-Origin', '*')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
-
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204)
-      res.end()
-      return
-    }
+    res.setHeader('X-Content-Type-Options', 'nosniff')
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' })
@@ -178,7 +163,7 @@ export class PluginOverlayServer {
     try {
       url = new URL(req.url ?? '/', 'http://127.0.0.1')
     } catch {
-      res.writeHead(400)
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
       res.end('Bad Request')
       return
     }
@@ -191,7 +176,15 @@ export class PluginOverlayServer {
     }
 
     const pluginId = match[1].toLowerCase()
-    const subPath = decodeURIComponent((match[2] ?? '/').replace(/^\/+/, ''))
+    let subPath: string
+    try {
+      subPath = decodeURIComponent((match[2] ?? '/').replace(/^\/+/, ''))
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end('Bad Request')
+      return
+    }
+
     const pluginDir = this.resolver.getOverlayPluginDir(pluginId)
     if (!pluginDir) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
@@ -251,9 +244,8 @@ export class PluginOverlayServer {
     let targetRel = subPath || 'index.html'
     if (!extname(targetRel)) {
       const withHtml = `${targetRel.replace(/\/+$/, '')}.html`
-      const candidate = resolve(overlayRoot, withHtml)
-      const relCheck = relative(overlayRoot, candidate)
-      if (!relCheck.startsWith('..') && !isAbsolute(relCheck) && existsSync(candidate)) {
+      const probe = resolveSafeFilePath(overlayRoot, withHtml)
+      if (probe.ok) {
         targetRel = withHtml
       }
     }
@@ -266,30 +258,26 @@ export class PluginOverlayServer {
     res: ServerResponse,
     cacheControl: string
   ): void {
-    const resolvedRoot = resolve(rootDir)
-    const targetFile = resolve(resolvedRoot, relPath)
-    const rel = relative(resolvedRoot, targetFile)
-    if (rel.startsWith('..') || isAbsolute(rel)) {
-      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
-      res.end('Forbidden')
+    const resolved = resolveSafeFilePath(rootDir, relPath)
+    if (!resolved.ok) {
+      res.writeHead(resolved.status, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end(resolved.status === 403 ? 'Forbidden' : 'Not Found')
       return
     }
-    if (!existsSync(targetFile) || !statSync(targetFile).isFile()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
-      res.end('Not Found')
-      return
-    }
-    const ext = extname(targetFile).toLowerCase()
-    const mime = MIME_TYPES[ext] ?? 'application/octet-stream'
     try {
-      const body = readFileSync(targetFile)
-      res.writeHead(200, {
-        'Content-Type': mime,
+      const body = readFileSync(resolved.filePath)
+      const ext = extname(resolved.filePath).toLowerCase()
+      const headers: Record<string, string> = {
+        'Content-Type': resolved.mime,
         'Cache-Control': cacheControl
-      })
+      }
+      if (ext === '.html' || ext === '.htm') {
+        headers['Content-Security-Policy'] = OVERLAY_HTML_CSP
+      }
+      res.writeHead(200, headers)
       res.end(body)
     } catch {
-      res.writeHead(500)
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
       res.end('Read error')
     }
   }

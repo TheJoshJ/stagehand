@@ -1,0 +1,595 @@
+import * as React from 'react'
+import {
+  IconAlertTriangle,
+  IconChevronLeft,
+  IconChevronRight,
+  IconDownload,
+  IconExternalLink,
+  IconRefresh,
+  IconTrash,
+  IconWand,
+  IconWorld,
+  IconX
+} from '@tabler/icons-react'
+
+import { cn } from '@/lib/utils'
+import { appPanelId } from '@/lib/layout-tree'
+import { toast } from '@/lib/toast'
+import { useDashboard } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import type { InstalledPluginView, PluginFeed, PluginsState } from '@shared/plugin-types'
+import type { ActionResult } from '@shared/types'
+
+import {
+  errMsg,
+  feedLabel,
+  itemTags,
+  runtimeLabel,
+  safeImageUrl,
+  sourceLabel,
+  type CatalogItem,
+  type PreviewFn,
+  type UpdateFn
+} from './plugin-helpers'
+import { BuiltInTag, PluginIcon, SectionTitle, StatusDot, Tag } from './plugin-primitives'
+import { PermissionLine, PermissionList } from './plugin-install-review'
+import { PluginSettingsForm } from './plugin-settings-form'
+import { PluginLogsView } from './plugin-logs'
+import { BannerBadge, PluginBanner } from './plugin-card'
+
+/** Two-click destructive confirm that disarms itself after 3s. */
+function useArmed(): [boolean, () => boolean, () => void] {
+  const [armed, setArmed] = React.useState(false)
+  React.useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 3000)
+    return () => clearTimeout(t)
+  }, [armed])
+  const trigger = React.useCallback(() => {
+    if (armed) {
+      setArmed(false)
+      return true
+    }
+    setArmed(true)
+    return false
+  }, [armed])
+  return [armed, trigger, () => setArmed(false)]
+}
+
+type DetailTab = 'settings' | 'permissions' | 'logs'
+
+function SubTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        'relative -mb-px flex h-9 items-center gap-1.5 border-b-2 px-0.5 text-[12.5px] font-medium transition-colors outline-none select-none focus-visible:text-foreground',
+        active ? 'border-primary text-[#faf9f5]' : 'border-transparent text-muted-foreground hover:text-foreground'
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+function InstalledDetailBody({ plugin }: { plugin: InstalledPluginView }) {
+  const hasSettings = (plugin.manifest.settings ?? []).length > 0
+  const [tab, setTab] = React.useState<DetailTab>(() => (hasSettings ? 'settings' : 'permissions'))
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div role="tablist" aria-label="Plugin details" className="flex items-stretch gap-5 border-b border-[#282826]">
+        <SubTab active={tab === 'settings'} onClick={() => setTab('settings')}>
+          Settings
+        </SubTab>
+        <SubTab active={tab === 'permissions'} onClick={() => setTab('permissions')}>
+          Permissions <span className="font-normal text-muted-foreground">{plugin.grantedPermissions.length}</span>
+        </SubTab>
+        <SubTab active={tab === 'logs'} onClick={() => setTab('logs')}>
+          Logs <span className="font-normal text-muted-foreground">{plugin.logs.length}</span>
+          {plugin.status === 'error' && <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
+        </SubTab>
+      </div>
+
+      {tab === 'settings' && (
+        <div className="flex max-w-2xl flex-col gap-3">
+          {plugin.status === 'error' && plugin.error && (
+            <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/[0.07] px-3 py-2 text-[11.5px] text-[#ff9b93]">
+              <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 break-words select-text">{plugin.error}</span>
+            </div>
+          )}
+          <PluginSettingsForm plugin={plugin} />
+        </div>
+      )}
+      {tab === 'permissions' && (
+        <div className="flex max-w-3xl flex-col gap-2">
+          <PermissionList permissions={plugin.grantedPermissions} empty="No external permissions (fully isolated)" />
+          <p className="text-[11px] text-muted-foreground">Sandboxed. Limited to the permissions you approved.</p>
+        </div>
+      )}
+      {tab === 'logs' && (
+        <div className="flex h-[440px] flex-col">
+          <PluginLogsView plugin={plugin} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const LIGHTBOX_BUTTON =
+  'absolute flex size-8 items-center justify-center rounded-md border border-[#2a2a2a] bg-[#131312]/90 text-[#faf9f5]/80 transition-colors outline-none hover:bg-[#1c1c1a] hover:text-[#faf9f5] focus-visible:ring-2 focus-visible:ring-ring/50'
+
+/** Lightbox for one screenshot; arrows step through the set. */
+function ScreenshotLightbox({
+  urls,
+  index,
+  name,
+  onIndexChange,
+  onClose
+}: {
+  urls: string[]
+  index: number | null
+  name: string
+  onIndexChange: (index: number) => void
+  onClose: () => void
+}) {
+  const open = index !== null
+  const [shown, setShown] = React.useState(index ?? 0)
+  React.useEffect(() => {
+    if (index !== null) setShown(index)
+  }, [index])
+  const count = urls.length
+  const step = React.useCallback(
+    (d: number) => {
+      if (index === null || count < 2) return
+      onIndexChange((index + d + count) % count)
+    },
+    [index, count, onIndexChange]
+  )
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault()
+            step(e.key === 'ArrowRight' ? 1 : -1)
+          }
+        }}
+        className="w-[min(1120px,calc(100vw-4rem))] max-w-none gap-0 overflow-hidden border-[#2a2a2a] bg-[#0a0a0a] p-0 select-none sm:max-w-none"
+      >
+        <DialogTitle className="sr-only">
+          {name} screenshot {shown + 1} of {count}
+        </DialogTitle>
+        <div className="relative aspect-video max-h-[calc(100vh-7rem)] w-full bg-[#0a0a0a]">
+          {urls[shown] && (
+            <img
+              key={urls[shown]}
+              src={urls[shown]}
+              alt=""
+              draggable={false}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 size-full object-contain animate-in fade-in-0 duration-150"
+            />
+          )}
+          {count > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Previous screenshot"
+                onClick={() => step(-1)}
+                className={cn(LIGHTBOX_BUTTON, 'top-1/2 left-3 -translate-y-1/2')}
+              >
+                <IconChevronLeft className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next screenshot"
+                onClick={() => step(1)}
+                className={cn(LIGHTBOX_BUTTON, 'top-1/2 right-3 -translate-y-1/2')}
+              >
+                <IconChevronRight className="size-4" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label="Close preview"
+            onClick={onClose}
+            className={cn(LIGHTBOX_BUTTON, 'top-3 right-3')}
+          >
+            <IconX className="size-4" />
+          </button>
+          {count > 1 && (
+            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[4px] border border-[#2a2a2a] bg-[#131312]/90 px-2 py-0.5 text-[11px] text-[#faf9f5]/75 tabular-nums">
+              {shown + 1} / {count}
+            </span>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ScreenshotThumb({ url, label, onOpen }: { url: string; label: string; onOpen: () => void }) {
+  const [failed, setFailed] = React.useState(false)
+  if (failed) return null
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      className="group/shot relative aspect-video w-[220px] shrink-0 snap-start overflow-hidden rounded-md border border-[#2a2a2a] bg-[#0d0d0c] outline-none transition-colors hover:border-[#3a3a38] focus-visible:ring-2 focus-visible:ring-ring/50 @2xl:w-[260px]"
+    >
+      <img
+        src={url}
+        alt=""
+        draggable={false}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover/shot:scale-[1.03]"
+      />
+    </button>
+  )
+}
+
+/** Horizontal 16:9 screenshot strip with a lightbox. */
+function ScreenshotGallery({ item }: { item: CatalogItem }) {
+  const urls = React.useMemo(
+    () => (item.screenshots ?? []).map(safeImageUrl).filter((u): u is string => u !== null),
+    [item.screenshots]
+  )
+  const [openIndex, setOpenIndex] = React.useState<number | null>(null)
+  const close = React.useCallback(() => setOpenIndex(null), [])
+  if (urls.length === 0) return null
+  return (
+    <section className="flex min-w-0 flex-col gap-2">
+      <SectionTitle
+        aside={urls.length > 1 ? <span className="text-[11px] text-muted-foreground tabular-nums">{urls.length}</span> : undefined}
+      >
+        Screenshots
+      </SectionTitle>
+      <div className="-mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+        {urls.map((url, i) => (
+          <ScreenshotThumb
+            key={url}
+            url={url}
+            label={`Open ${item.name} screenshot ${i + 1}`}
+            onOpen={() => setOpenIndex(i)}
+          />
+        ))}
+      </div>
+      <ScreenshotLightbox urls={urls} index={openIndex} name={item.name} onIndexChange={setOpenIndex} onClose={close} />
+    </section>
+  )
+}
+
+function ChangelogCard({ item }: { item: CatalogItem }) {
+  if (!item.changelog) return null
+  return (
+    <section className="flex min-w-0 flex-col gap-2.5 rounded-md border border-[#282826] bg-[#131312] p-3.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-[12px] font-medium text-foreground/90">What's New</h3>
+        {item.changelogVersion && (
+          <span className="font-mono text-[11px] text-muted-foreground">v{item.changelogVersion}</span>
+        )}
+      </div>
+      <p className="max-h-72 overflow-y-auto text-[12px] leading-relaxed break-words whitespace-pre-wrap text-foreground/80 select-text [scrollbar-width:thin]">
+        {item.changelog}
+      </p>
+    </section>
+  )
+}
+
+function AboutRow({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cn('min-w-0 truncate text-right text-foreground/90', mono && 'font-mono text-[11px]')}>{children}</dd>
+    </>
+  )
+}
+
+function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) {
+  const plugin = item.installed
+  const tags = itemTags(item)
+  return (
+    <aside className="flex min-w-0 flex-col gap-3 rounded-md border border-[#282826] bg-[#131312] p-3.5">
+      <h3 className="text-[12px] font-medium text-foreground/90">About</h3>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[11.5px]">
+        <AboutRow label="Version" mono>
+          v{item.version}
+        </AboutRow>
+        {plugin?.pendingUpdate && (
+          <AboutRow label="Latest" mono>
+            v{plugin.pendingUpdate.version}
+          </AboutRow>
+        )}
+        {item.author && <AboutRow label="Author">{item.author}</AboutRow>}
+        <AboutRow label="Source">
+          <span title={sourceLabel(item, feeds)}>{sourceLabel(item, feeds)}</span>
+        </AboutRow>
+        {plugin && (
+          <AboutRow label="Status">
+            <span className="inline-flex items-center gap-1.5">
+              <StatusDot plugin={plugin} />
+              {runtimeLabel(plugin)}
+            </span>
+          </AboutRow>
+        )}
+        {plugin && <AboutRow label="Panel">{plugin.manifest.ui ? 'Yes' : 'Background only'}</AboutRow>}
+        <AboutRow label="Plugin ID" mono>
+          <span title={item.id}>{item.id}</span>
+        </AboutRow>
+      </dl>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1 border-t border-[#232321] pt-3">
+          {tags.map((t) => (
+            <Tag key={t}>{t}</Tag>
+          ))}
+        </div>
+      )}
+    </aside>
+  )
+}
+
+export function PluginDetail({
+  item,
+  feeds,
+  onPreview,
+  onUpdate
+}: {
+  item: CatalogItem
+  feeds: PluginFeed[]
+  onPreview: PreviewFn
+  onUpdate: UpdateFn
+}) {
+  const { setPlugins } = useDashboard()
+  const { openPanel } = useLayout()
+  const [busy, setBusy] = React.useState<null | 'install' | 'enable' | 'reload' | 'uninstall' | 'update'>(null)
+  const [armed, trigger] = useArmed()
+  const { installed: plugin, entry } = item
+  const name = item.name
+
+  const run = async (
+    key: NonNullable<typeof busy>,
+    fn: () => Promise<ActionResult<PluginsState>>,
+    success: string,
+    failure: string
+  ) => {
+    setBusy(key)
+    try {
+      const r = await fn()
+      if (r.ok) {
+        if (r.data) setPlugins(r.data)
+        if (success) toast.success(success)
+      } else toast.error(failure, r.error)
+    } catch (err) {
+      toast.error(failure, errMsg(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const withBusy = async (key: NonNullable<typeof busy>, fn: () => Promise<void>) => {
+    setBusy(key)
+    try {
+      await fn()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const install = () => {
+    if (!entry) return
+    void withBusy('install', () =>
+      onPreview(() => window.stagehand.plugins.previewFromFeed({ feedUrl: entry.feedUrl, pluginId: entry.id }))
+    )
+  }
+
+  const uninstall = () => {
+    if (!plugin || !trigger()) return
+    void run('uninstall', () => window.stagehand.plugins.uninstall(plugin.id), `Uninstalled ${name}`, `Could not uninstall ${name}`)
+  }
+
+  const update = plugin?.pendingUpdate
+  const canOpen = Boolean(plugin?.manifest.ui && plugin.enabled)
+  const canSetup = Boolean(plugin?.manifest.setupUi && plugin.enabled)
+
+  const openSetup = async () => {
+    if (!plugin) return
+    try {
+      const r = await window.stagehand.plugins.openSetup(plugin.id)
+      if (!r.ok) toast.error(`Could not open ${name} setup`, r.error)
+    } catch (err) {
+      toast.error(`Could not open ${name} setup`, errMsg(err))
+    }
+  }
+
+  return (
+    <div className="flex w-full flex-col gap-5">
+      {/* Hero */}
+      <section className="overflow-hidden rounded-md border border-[#282826] bg-[#131312]">
+        <PluginBanner item={item} emblem={false} className="h-[112px] border-b border-[#232321] @2xl:h-[168px]">
+          {update && <BannerBadge tone="update">Update available</BannerBadge>}
+        </PluginBanner>
+        <div className="flex flex-col gap-3 px-4 pt-3 pb-4 @2xl:flex-row @2xl:items-start @2xl:gap-4 @2xl:px-5">
+          <span className="relative -mt-11 flex size-16 shrink-0 items-center justify-center rounded-md border border-[#2f2f2d] bg-[#0d0d0c] text-[#faf9f5] ring-4 ring-[#131312]">
+            <PluginIcon icon={item.icon} className="size-7" />
+          </span>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <h2 className="min-w-0 truncate font-display text-[19px] font-semibold tracking-wide text-[#faf9f5]">{name}</h2>
+              <span className="shrink-0 font-mono text-[11.5px] text-muted-foreground">v{item.version}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-muted-foreground">
+              {item.author && <span>by {item.author}</span>}
+              {item.author && (
+                <span aria-hidden className="text-muted-foreground/40">
+                  ·
+                </span>
+              )}
+              <span className="truncate">{sourceLabel(item, feeds)}</span>
+              {plugin && (
+                <>
+                  <span aria-hidden className="text-muted-foreground/40">
+                    ·
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <StatusDot plugin={plugin} />
+                    {runtimeLabel(plugin)}
+                  </span>
+                </>
+              )}
+            </div>
+            {item.description && (
+              <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-foreground/80">{item.description}</p>
+            )}
+          </div>
+
+          {/* Actions */}
+          {plugin ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-2 @2xl:max-w-[50%] @2xl:justify-end">
+              {canOpen && (
+                <Button size="sm" onClick={() => openPanel(appPanelId(`plugin:${plugin.id}`))}>
+                  <IconExternalLink />
+                  Open
+                </Button>
+              )}
+              {update && (
+                <Button
+                  size="sm"
+                  variant={canOpen ? 'outline' : 'default'}
+                  disabled={busy !== null}
+                  onClick={() => void withBusy('update', () => onUpdate(plugin))}
+                >
+                  {busy === 'update' ? <Spinner className="text-current" /> : <IconDownload />}
+                  Update to v{update.version}
+                </Button>
+              )}
+              <label className="flex h-7 items-center gap-2 rounded-md border border-[#2a2a28] px-2.5 text-[11.5px] text-foreground/85">
+                <Switch
+                  size="sm"
+                  checked={plugin.enabled}
+                  disabled={busy === 'enable'}
+                  aria-label={plugin.enabled ? `Disable ${name}` : `Enable ${name}`}
+                  onCheckedChange={(v) =>
+                    void run(
+                      'enable',
+                      () => window.stagehand.plugins.setEnabled(plugin.id, v),
+                      '',
+                      `Could not ${v ? 'enable' : 'disable'} ${name}`
+                    )
+                  }
+                />
+                Enabled
+              </label>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy !== null || !plugin.enabled}
+                onClick={() =>
+                  void run('reload', () => window.stagehand.plugins.reload(plugin.id), `Reloaded ${name}`, `Could not reload ${name}`)
+                }
+              >
+                <IconRefresh className={cn(busy === 'reload' && 'animate-spin')} />
+                Reload
+              </Button>
+              {canSetup && (
+                <Button size="sm" variant="outline" onClick={() => void openSetup()} title="Open this plugin's setup window">
+                  <IconWand />
+                  Setup
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy === 'uninstall'}
+                onClick={uninstall}
+                aria-label={armed ? `Click again to uninstall ${name}` : `Uninstall ${name}`}
+                className={cn('hover:text-[#ff7a70]', armed && 'bg-destructive/15 text-[#ff7a70] hover:bg-destructive/25')}
+              >
+                {busy === 'uninstall' ? <Spinner /> : <IconTrash />}
+                {armed ? 'Confirm Uninstall' : 'Uninstall'}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex shrink-0 flex-col gap-1.5 @2xl:items-end">
+              <Button size="sm" disabled={busy !== null || !entry} onClick={install}>
+                {busy === 'install' ? <Spinner className="text-current" /> : <IconDownload />}
+                Install
+              </Button>
+              <span className="text-[11px] text-muted-foreground">You'll review permissions first.</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {update && update.newPermissions.length > 0 && (
+        <div className="flex flex-col gap-1 rounded-md border border-primary/30 bg-primary/[0.06] px-3.5 py-2.5">
+          <span className="text-[11.5px] text-foreground/85">
+            v{update.version} asks for new permissions. You'll review them before updating.
+          </span>
+          <ul className="flex flex-col">
+            {update.newPermissions.map((p) => (
+              <PermissionLine key={p} permission={p} isNew compact />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <ScreenshotGallery item={item} />
+
+      {/* Body + about */}
+      <div className="grid gap-5 @4xl:grid-cols-[minmax(0,1fr)_300px]">
+        {plugin ? (
+          <InstalledDetailBody key={plugin.id} plugin={plugin} />
+        ) : (
+          <div className="flex min-w-0 flex-col gap-5">
+            <section className="flex max-w-3xl flex-col gap-2">
+              <SectionTitle>Permissions</SectionTitle>
+              {entry?.permissions ? (
+                <PermissionList permissions={entry.permissions} empty="No external permissions (fully isolated)" />
+              ) : (
+                <p className="text-[11.5px] text-muted-foreground">No special permissions listed.</p>
+              )}
+              <p className="text-[11px] text-muted-foreground">Confirmed against the plugin's manifest before install.</p>
+            </section>
+            {item.feed && (
+              <section className="flex max-w-3xl flex-col gap-2">
+                <SectionTitle>Collection</SectionTitle>
+                <div className="flex items-center gap-2.5 rounded-md border border-[#2a2a28] bg-[#131312] px-3 py-2">
+                  <IconWorld className="size-3.5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-[12px] text-foreground/90">
+                      {feedLabel(item.feed)}
+                      {item.feed.builtIn && <BuiltInTag />}
+                    </div>
+                    <div className="truncate font-mono text-[10.5px] text-muted-foreground/70" title={item.feed.url}>
+                      {item.feed.url}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+        <div className="flex min-w-0 flex-col gap-5 self-start">
+          <ChangelogCard item={item} />
+          <AboutCard item={item} feeds={feeds} />
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { BrowserWindow, ipcMain, session, shell, WebContentsView } from 'electron'
 import type { ActionResult } from '@shared/types'
-import { isPrivateOrLocalHost, validatePublicHttpUrl } from './linkPreview'
+import { isPrivateOrLocalHost, validatePublicHttpUrl } from '../net/urlGuard'
 
 const TOOLBAR_HEIGHT = 44
 
@@ -419,6 +419,13 @@ export class SafeLinkViewerManager {
         void view.webContents.loadURL(safeNext.toString())
       }
       return { action: 'deny' }
+    })
+
+    // Block top-level navigations to non-HTTP(S) schemes or private/local hosts
+    view.webContents.on('will-navigate', (event, nextUrl) => {
+      if (!validatePublicHttpUrl(nextUrl)) {
+        event.preventDefault()
+      }
     })
 
     const updateNav = (nextUrl?: string) => {

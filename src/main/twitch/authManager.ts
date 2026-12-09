@@ -57,7 +57,22 @@ interface TwitchUserResponse {
   }>
 }
 
-function renderCallbackHtml(success: boolean, message: string): string {
+const CALLBACK_HTML_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+  'X-Content-Type-Options': 'nosniff'
+} as const
+
+export function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function renderCallbackHtml(success: boolean, message: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -99,7 +114,7 @@ function renderCallbackHtml(success: boolean, message: string): string {
   <div class="card">
     <div class="badge">${success ? 'CONNECTED' : 'AUTH ERROR'}</div>
     <h1>${success ? 'Twitch Connected!' : 'Authentication Failed'}</h1>
-    <p>${message}</p>
+    <p>${escapeHtml(message)}</p>
   </div>
 </body>
 </html>`
@@ -643,7 +658,10 @@ export class TwitchAuthManager {
         try {
           const reqUrl = new URL(req.url ?? '/', `http://localhost:${TWITCH_REDIRECT_PORT}`)
           if (reqUrl.pathname !== '/auth/twitch/callback') {
-            res.writeHead(404)
+            res.writeHead(404, {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Content-Type-Options': 'nosniff'
+            })
             res.end('Not found')
             return
           }
@@ -654,7 +672,7 @@ export class TwitchAuthManager {
           const errDesc = reqUrl.searchParams.get('error_description')
           if (errParam) {
             const msg = errDesc || errParam
-            res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' })
+            res.writeHead(400, CALLBACK_HTML_HEADERS)
             res.end(renderCallbackHtml(false, msg))
             this.status = 'error'
             this.error = msg
@@ -667,7 +685,7 @@ export class TwitchAuthManager {
           const returnedState = reqUrl.searchParams.get('state')
           if (!code || returnedState !== stateParam) {
             const msg = 'OAuth state mismatch or missing authorization code.'
-            res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' })
+            res.writeHead(400, CALLBACK_HTML_HEADERS)
             res.end(renderCallbackHtml(false, msg))
             this.status = 'error'
             this.error = msg
@@ -689,7 +707,7 @@ export class TwitchAuthManager {
           this.error = undefined
           this.emit()
 
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+          res.writeHead(200, CALLBACK_HTML_HEADERS)
           res.end(
             renderCallbackHtml(
               true,
@@ -700,7 +718,7 @@ export class TwitchAuthManager {
         } catch (err) {
           clearTimeout(timeout)
           const msg = err instanceof Error ? err.message : String(err)
-          res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' })
+          res.writeHead(500, CALLBACK_HTML_HEADERS)
           res.end(renderCallbackHtml(false, msg))
           this.status = 'error'
           this.error = msg

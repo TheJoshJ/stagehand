@@ -1,25 +1,26 @@
 import { protocol, type Session } from 'electron'
-import { existsSync, readFileSync, statSync } from 'fs'
-import { extname, isAbsolute, relative, resolve } from 'path'
+import { readFileSync } from 'fs'
+import { extname } from 'path'
+import { isSafeRelativePath } from './permissions'
+import { resolveSafeFilePath } from './staticAssets'
 
 export const PLUGIN_SCHEME = 'stagehand-plugin'
 
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ico': 'image/x-icon'
+const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/
+
+const PLUGIN_HTML_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none';"
+
+const WORKER_HTML_CSP = "default-src 'none'; script-src 'self'; connect-src 'none';"
+
+function textResponse(body: string, status: number): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff'
+    }
+  })
 }
 
 /**
@@ -45,32 +46,48 @@ export interface PluginProtocolResolver {
   getPluginEntry: (pluginId: string) => string | null
 }
 
-function createPluginProtocolHandler(
+export function createPluginProtocolHandler(
   resolver: PluginProtocolResolver
-): (request: GlobalRequest) => Response {
+): (request: Pick<GlobalRequest, 'url'>) => Response {
   return (request) => {
     try {
       const parsed = new URL(request.url)
       const pluginId = parsed.hostname.toLowerCase()
+      if (!PLUGIN_ID_RE.test(pluginId)) {
+        return textResponse('Invalid plugin ID', 400)
+      }
       const pluginDir = resolver.getPluginDir(pluginId)
       if (!pluginDir) {
-        return new Response('Plugin not found', { status: 404 })
+        return textResponse('Plugin not found', 404)
       }
 
-      const rawPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, '')
+      let rawPath: string
+      try {
+        rawPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, '')
+      } catch {
+        return textResponse('Bad Request', 400)
+      }
 
       // Synthetic minimal HTML host for hidden background plugin workers
       if (rawPath === '__worker__.html') {
         const entry = resolver.getPluginEntry(pluginId)
         if (!entry) {
-          return new Response('Plugin has no entry script', { status: 404 })
+          return textResponse('Plugin has no entry script', 404)
         }
-        const safeEntry = encodeURI(entry.replace(/^\/+/, ''))
+        const trimmedEntry = entry.trim()
+        if (!isSafeRelativePath(trimmedEntry)) {
+          return textResponse('Invalid plugin entry script path', 403)
+        }
+        const safeEntry = trimmedEntry
+          .replace(/\\/g, '/')
+          .split('/')
+          .map((segment) => encodeURIComponent(segment))
+          .join('/')
         const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="${WORKER_HTML_CSP}" />
 </head>
 <body>
   <script src="${PLUGIN_SCHEME}://${pluginId}/${safeEntry}"></script>
@@ -81,47 +98,40 @@ function createPluginProtocolHandler(
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
             'Cache-Control': 'no-store, no-cache, must-revalidate',
-            'Content-Security-Policy':
-              "default-src 'none'; script-src 'self'; connect-src 'none';"
+            'Content-Security-Policy': WORKER_HTML_CSP,
+            'X-Content-Type-Options': 'nosniff'
           }
         })
       }
 
       if (!rawPath) {
-        return new Response('Missing file path', { status: 400 })
+        return textResponse('Missing file path', 400)
       }
 
-      const resolvedRoot = resolve(pluginDir)
-      const targetFile = resolve(resolvedRoot, rawPath)
-      const rel = relative(resolvedRoot, targetFile)
-      if (rel.startsWith('..') || isAbsolute(rel)) {
-        return new Response('Forbidden path', { status: 403 })
+      const resolved = resolveSafeFilePath(pluginDir, rawPath)
+      if (!resolved.ok) {
+        return textResponse(resolved.status === 403 ? 'Forbidden path' : 'Not found', resolved.status)
       }
 
-      if (!existsSync(targetFile) || !statSync(targetFile).isFile()) {
-        return new Response('Not found', { status: 404 })
-      }
-
-      const ext = extname(targetFile).toLowerCase()
-      const mime = MIME_TYPES[ext] ?? 'application/octet-stream'
-      const body = readFileSync(targetFile)
+      const body = readFileSync(resolved.filePath)
+      const ext = extname(resolved.filePath).toLowerCase()
       const isHtml = ext === '.html' || ext === '.htm'
 
       const headers: Record<string, string> = {
-        'Content-Type': mime,
-        'Cache-Control': 'no-store, no-cache, must-revalidate'
+        'Content-Type': resolved.mime,
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'X-Content-Type-Options': 'nosniff'
       }
 
       if (isHtml) {
-        // Strict CSP: block all direct fetch/XHR/WS so every outbound call MUST pass through stagehandPlugin.http.fetch
-        headers['Content-Security-Policy'] =
-          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none';"
+        // Strict CSP: block all direct fetch/XHR/WS and remote images so no exfiltration can bypass the host proxy
+        headers['Content-Security-Policy'] = PLUGIN_HTML_CSP
       }
 
       return new Response(body, { status: 200, headers })
     } catch (err) {
       console.error('[plugin-protocol] Error serving request:', err)
-      return new Response('Internal plugin protocol error', { status: 500 })
+      return textResponse('Internal plugin protocol error', 500)
     }
   }
 }

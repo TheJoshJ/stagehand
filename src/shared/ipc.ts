@@ -74,7 +74,6 @@ export const IPC = {
   APPS_SELECT: 'apps:select',
   APPS_RELOAD: 'apps:reload',
   APPS_UNLOAD: 'apps:unload',
-  APPS_SET_BOUNDS: 'apps:set-bounds',
   APPS_SYNC_VISIBLE_BOUNDS: 'apps:sync-visible-bounds',
   APPS_SET_OVERLAY_ACTIVE: 'apps:set-overlay-active',
   APPS_SET_VIEWER_CARD_URL: 'apps:set-viewer-card-url',
@@ -211,7 +210,6 @@ export interface StagehandApi {
     select: (appId: string | null) => Promise<AppsState>
     reload: (appId: string) => Promise<void>
     unload: (appId: string) => Promise<AppsState>
-    setBounds: (bounds: RectBounds | null) => Promise<void>
     syncVisibleBounds: (
       boundsByAppId: Record<string, RectBounds>,
       occludedAppIds?: string[]

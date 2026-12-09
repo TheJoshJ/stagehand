@@ -68,17 +68,27 @@ const LEGACY_ICON_MAP: Record<string, string> = {
   browser: 'WindowIcon'
 }
 
+const SAFE_FAVICON_URL_RE = /^https?:\/\//i
+const SAFE_IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i
+
 export function normalizeAppIcon(raw: unknown): AppIcon {
   if (raw && typeof raw === 'object' && 'type' in raw) {
     const obj = raw as Record<string, unknown>
     if (obj.type === 'favicon') {
-      return { type: 'favicon', url: typeof obj.url === 'string' ? obj.url : undefined }
+      const rawUrl = typeof obj.url === 'string' ? obj.url.trim() : undefined
+      return {
+        type: 'favicon',
+        url: rawUrl && SAFE_FAVICON_URL_RE.test(rawUrl) ? rawUrl : undefined
+      }
     }
     if (obj.type === 'heroicon' && typeof obj.name === 'string' && obj.name) {
       return { type: 'heroicon', name: obj.name }
     }
-    if (obj.type === 'image' && typeof obj.dataUrl === 'string' && obj.dataUrl) {
-      return { type: 'image', dataUrl: obj.dataUrl }
+    if (obj.type === 'image' && typeof obj.dataUrl === 'string') {
+      const trimmed = obj.dataUrl.trim()
+      if (SAFE_IMAGE_DATA_URL_RE.test(trimmed)) {
+        return { type: 'image', dataUrl: trimmed }
+      }
     }
   }
   if (typeof raw === 'string' && LEGACY_ICON_MAP[raw]) {
@@ -110,6 +120,7 @@ export class AppStore {
   private config: AppConfig
   private secrets: PersistedSecrets = {}
   private encryptionAvailable = false
+  private warnedPlaintextSecrets = false
   private secretsWriteQueue: Promise<void> = Promise.resolve()
 
   constructor() {
@@ -222,7 +233,13 @@ export class AppStore {
           const encrypted = await safeStorage.encryptStringAsync(jsonStr)
           writeFileSync(this.secretsPath, encrypted)
         } else {
-          writeFileSync(this.secretsPath, jsonStr, 'utf-8')
+          if (!this.warnedPlaintextSecrets) {
+            this.warnedPlaintextSecrets = true
+            console.warn(
+              '[store] OS keychain encryption is unavailable; persisting secrets in plaintext with mode 0600.'
+            )
+          }
+          writeFileSync(this.secretsPath, jsonStr, { encoding: 'utf-8', mode: 0o600 })
         }
       })
       .catch((err) => {

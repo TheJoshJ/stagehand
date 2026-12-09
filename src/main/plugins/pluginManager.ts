@@ -1,29 +1,12 @@
 import { randomUUID } from 'crypto'
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  session,
-  shell,
-  type WebContents
-} from 'electron'
+import { app, BrowserWindow, dialog, session, type WebContents } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import type {
-  ActionResult,
-  AnnouncementColor,
-  ChatMessage,
-  LeftAppItem,
-  StreamEvent
-} from '@shared/types'
+import type { ActionResult, ChatMessage, LeftAppItem, StreamEvent } from '@shared/types'
 import type {
   InstalledPluginView,
   PendingPluginUpdate,
   PluginFeed,
-  PluginFeedEntry,
-  PluginHttpRequestInit,
-  PluginHttpResponse,
   PluginInstallPreview,
   PluginLogEntry,
   PluginManifest,
@@ -32,36 +15,41 @@ import type {
   PluginSource,
   PluginsState
 } from '@shared/plugin-types'
-import { normalizeAppIcon, type AppStore } from '../store'
-import { PluginOverlayServer } from './overlayServer'
-import { PluginSocketManager } from './pluginSockets'
+import type { AppStore } from '../store'
 import type { TwitchService } from '../twitch/twitchService'
+import { PluginOverlayServer } from './overlayServer'
 import {
   diffPermissions,
   extractPluginZipSafe,
   hasPermission,
   inspectPluginZip,
-  isUrlAllowedByPermissions,
-  resolveSecretPlaceholders,
   sha256Hex,
   validatePluginManifest
 } from './permissions'
 import {
+  assertSafeRemoteHttpsUrl,
+  downloadBuffer,
+  fetchLatestGithubRelease,
+  fetchSingleFeed,
+  normalizeGithubRepo,
+  probeFeedUrl
+} from './pluginFeeds'
+import {
+  registerSandboxIpc,
+  type SandboxIpcController,
+  type SandboxPluginRecord
+} from './pluginSandboxIpc'
+import { PluginSocketManager } from './pluginSockets'
+import {
   PLUGIN_SCHEME,
-  registerPluginProtocolHandler,
   registerPluginProtocolOnSession,
   type PluginProtocolResolver
 } from './protocol'
 
-interface PersistedPluginRecord {
-  id: string
-  manifest: PluginManifest
+interface PersistedPluginRecord extends SandboxPluginRecord {
   source: PluginSource
-  enabled: boolean
-  grantedPermissions: PluginPermission[]
   installedAt: number
   updatedAt: number
-  settingsValues: Record<string, string | number | boolean>
 }
 
 interface PersistedFeedRecord {
@@ -80,11 +68,6 @@ interface StagedPreview {
   preview: PluginInstallPreview
   zipBuffer?: Buffer
   rootPrefix?: string
-}
-
-interface PendingRpc {
-  resolve: (res: ActionResult<unknown>) => void
-  timer: ReturnType<typeof setTimeout>
 }
 
 const MAX_LOGS_PER_PLUGIN = 80
@@ -123,14 +106,13 @@ export class PluginManager {
   private panelWebContents = new Map<string, Set<WebContents>>()
   private senderToPlugin = new Map<number, { pluginId: string; role: 'worker' | 'panel' }>()
   private lockedPartitions = new Set<string>()
-  private pendingRpcs = new Map<string, PendingRpc>()
   private socketManager = new PluginSocketManager()
   private overlayServer: PluginOverlayServer
 
   private lastUpdateCheckAt: number | null = null
   private checkingUpdates = false
   private updateTimer: ReturnType<typeof setInterval> | null = null
-  private ipcRegistered = false
+  private sandboxIpc: SandboxIpcController | null = null
 
   constructor(options: {
     store: AppStore
@@ -186,9 +168,23 @@ export class PluginManager {
   }
 
   start(): void {
-    registerPluginProtocolHandler(this.getProtocolResolver())
-
-    this.registerSandboxIpc()
+    if (!this.sandboxIpc) {
+      this.sandboxIpc = registerSandboxIpc({
+        requireCaller: (senderId) => this.requireCaller(senderId),
+        getSenderIdentity: (senderId) => this.senderToPlugin.get(senderId),
+        getPluginSecrets: (pluginId) => this.store.getPluginSecrets(pluginId),
+        resolveEffectiveSettings: (rec) => this.resolveEffectiveSettings(rec),
+        getPluginStoragePath: (pluginId) => join(this.pluginDataDir, `${pluginId}.json`),
+        socketManager: this.socketManager,
+        overlayServer: this.overlayServer,
+        twitchService: this.twitchService,
+        getWorkerWindow: (pluginId) => this.workerWindows.get(pluginId),
+        getWorkerReadyPromise: (pluginId) => this.workerReady.get(pluginId)?.promise,
+        getPanelWebContents: (pluginId) => this.panelWebContents.get(pluginId),
+        appendLog: (pluginId, level, message) => this.appendLog(pluginId, level, message),
+        openSetupWindow: (pluginId) => this.openSetupWindow(pluginId)
+      })
+    }
 
     // Start all enabled plugins with background entry scripts
     for (const rec of this.meta.plugins) {
@@ -220,11 +216,7 @@ export class PluginManager {
     for (const [id] of this.setupWindows) {
       this.closeSetupWindow(id)
     }
-    for (const [, pending] of this.pendingRpcs) {
-      clearTimeout(pending.timer)
-      pending.resolve({ ok: false, error: 'Application shutting down' })
-    }
-    this.pendingRpcs.clear()
+    this.sandboxIpc?.dispose()
     this.socketManager.dispose()
     this.overlayServer.dispose()
   }
@@ -270,11 +262,7 @@ export class PluginManager {
     // Belt-and-suspenders: block all direct network egress from plugin Chromium session
     ses.webRequest.onBeforeRequest((details, callback) => {
       const url = details.url
-      if (
-        url.startsWith(allowedPrefix) ||
-        url.startsWith('data:') ||
-        url.startsWith('blob:')
-      ) {
+      if (url.startsWith(allowedPrefix) || url.startsWith('data:') || url.startsWith('blob:')) {
         callback({ cancel: false })
         return
       }
@@ -592,13 +580,13 @@ export class PluginManager {
   }
 
   async previewFromGithub(rawRepo: string): Promise<ActionResult<PluginInstallPreview>> {
-    const repo = this.normalizeGithubRepo(rawRepo)
+    const repo = normalizeGithubRepo(rawRepo)
     if (!repo) {
       return { ok: false, error: 'Enter a GitHub repository like "owner/repo".' }
     }
 
     try {
-      const release = await this.fetchLatestGithubRelease(repo)
+      const release = await fetchLatestGithubRelease(repo)
       if (!release) {
         return {
           ok: false,
@@ -669,7 +657,7 @@ export class PluginManager {
     source: PluginSource
   ): Promise<ActionResult<PluginInstallPreview>> {
     try {
-      const buf = await this.downloadBuffer(downloadUrl)
+      const buf = await downloadBuffer(downloadUrl)
       if (source.type === 'feed' && source.sha256) {
         const actual = sha256Hex(buf)
         if (actual.toLowerCase() !== source.sha256.toLowerCase()) {
@@ -906,35 +894,35 @@ export class PluginManager {
   async addFeed(rawInput: string): Promise<ActionResult<PluginsState>> {
     const trimmed = rawInput.trim()
     if (!trimmed) {
-      return { ok: false, error: 'Enter a GitHub repo (owner/repo) or a plugins.json URL.' }
+      return { ok: false, error: 'Enter a GitHub repo (owner/repo) or an https:// plugins.json URL.' }
     }
 
     let url = trimmed
     let defaultName: string | undefined
 
     // Allow adding a public GitHub repo directly ("owner/repo" or "https://github.com/owner/repo")
-    const ghRepo = this.normalizeGithubRepo(trimmed)
+    const ghRepo = normalizeGithubRepo(trimmed)
     if (ghRepo && !trimmed.toLowerCase().endsWith('.json')) {
       defaultName = ghRepo
       const mainUrl = `https://raw.githubusercontent.com/${ghRepo}/main/plugins.json`
       const masterUrl = `https://raw.githubusercontent.com/${ghRepo}/master/plugins.json`
-      const probeMain = await this.probeFeedUrl(mainUrl)
+      const probeMain = await probeFeedUrl(mainUrl)
       if (probeMain) {
         url = mainUrl
       } else {
-        const probeMaster = await this.probeFeedUrl(masterUrl)
+        const probeMaster = await probeFeedUrl(masterUrl)
         url = probeMaster ? masterUrl : mainUrl
       }
     } else {
       try {
-        const parsed = new URL(url)
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-          return { ok: false, error: 'Feed URL must use https:// or http://' }
-        }
-      } catch {
+        await assertSafeRemoteHttpsUrl(url)
+      } catch (err) {
         return {
           ok: false,
-          error: 'Enter a GitHub repo like "owner/stagehand-plugins" or a plugins.json URL.'
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Enter a GitHub repo like "owner/stagehand-plugins" or an https:// plugins.json URL.'
         }
       }
     }
@@ -943,22 +931,10 @@ export class PluginManager {
       this.meta.feeds.push({ url, name: defaultName })
       this.saveMeta()
     }
-    const res = await this.fetchSingleFeed(url)
+    const res = await this.syncSingleFeed(url)
     this.emitState()
     if (!res.ok) return { ok: false, error: res.error, data: this.getState() }
     return { ok: true, data: this.getState() }
-  }
-
-  private async probeFeedUrl(url: string): Promise<boolean> {
-    try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 5000)
-      const res = await fetch(url, { method: 'HEAD', signal: controller.signal })
-      clearTimeout(timer)
-      return res.ok
-    } catch {
-      return false
-    }
   }
 
   removeFeed(url: string): PluginsState {
@@ -973,7 +949,7 @@ export class PluginManager {
   }
 
   async refreshFeeds(): Promise<ActionResult<PluginsState>> {
-    await Promise.allSettled(this.meta.feeds.map((f) => this.fetchSingleFeed(f.url)))
+    await Promise.allSettled(this.meta.feeds.map((f) => this.syncSingleFeed(f.url)))
     this.emitState()
     return { ok: true, data: this.getState() }
   }
@@ -1010,7 +986,11 @@ export class PluginManager {
       this.lastUpdateCheckAt = Date.now()
       return { ok: true, data: this.getState() }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err), data: this.getState() }
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+        data: this.getState()
+      }
     } finally {
       this.checkingUpdates = false
       this.emitState()
@@ -1027,7 +1007,7 @@ export class PluginManager {
     try {
       let staged = this.stagedUpdateZips.get(pluginId)
       if (!staged) {
-        const buf = await this.downloadBuffer(pending.downloadUrl)
+        const buf = await downloadBuffer(pending.downloadUrl)
         if (pending.sha256 && sha256Hex(buf).toLowerCase() !== pending.sha256.toLowerCase()) {
           return { ok: false, error: 'SHA-256 verification failed for update archive.' }
         }
@@ -1036,11 +1016,46 @@ export class PluginManager {
         staged = { zipBuffer: buf, rootPrefix: inspected.rootPrefix }
       }
 
-      this.applyExtractedUpdate(rec, pending.manifest, staged.zipBuffer, staged.rootPrefix, pending.downloadUrl, pending.sha256)
+      this.applyExtractedUpdate(
+        rec,
+        pending.manifest,
+        staged.zipBuffer,
+        staged.rootPrefix,
+        pending.downloadUrl,
+        pending.sha256
+      )
       return { ok: true, data: this.getState() }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
+  }
+
+  private async syncSingleFeed(url: string): Promise<{ ok: boolean; error?: string }> {
+    const result = await fetchSingleFeed(url)
+    if (result.ok) {
+      const feedRec = this.meta.feeds.find((f) => f.url === url)
+      if (feedRec && result.name) {
+        feedRec.name = result.name
+        this.saveMeta()
+      }
+      this.feedCache.set(url, {
+        url,
+        name: result.name ?? feedRec?.name,
+        lastSyncedAt: Date.now(),
+        entries: result.entries
+      })
+      return { ok: true }
+    }
+
+    const prev = this.feedCache.get(url)
+    this.feedCache.set(url, {
+      url,
+      name: prev?.name,
+      lastSyncedAt: prev?.lastSyncedAt ?? null,
+      error: result.error,
+      entries: prev?.entries ?? []
+    })
+    return { ok: false, error: result.error }
   }
 
   private async checkSinglePluginUpdate(rec: PersistedPluginRecord): Promise<void> {
@@ -1058,7 +1073,7 @@ export class PluginManager {
           expectedSha256 = entry.sha256
         }
       } else if (rec.source.type === 'github') {
-        const latest = await this.fetchLatestGithubRelease(rec.source.repo)
+        const latest = await fetchLatestGithubRelease(rec.source.repo)
         if (latest && latest.tag && latest.tag !== rec.source.tag) {
           candidateVersion = latest.tag.replace(/^v/, '')
           downloadUrl = latest.downloadUrl
@@ -1067,7 +1082,7 @@ export class PluginManager {
 
       if (!candidateVersion || !downloadUrl) return
 
-      const buf = await this.downloadBuffer(downloadUrl)
+      const buf = await downloadBuffer(downloadUrl)
       if (expectedSha256 && sha256Hex(buf).toLowerCase() !== expectedSha256.toLowerCase()) {
         this.appendLog(rec.id, 'error', `Skipped update v${candidateVersion}: SHA-256 mismatch.`)
         return
@@ -1086,8 +1101,15 @@ export class PluginManager {
 
       const newPermissions = diffPermissions(rec.grantedPermissions, inspected.manifest.permissions)
 
-      // Auto-update silently ONLY when autoUpdateEnabled AND no new permissions are requested!
-      if (this.meta.autoUpdateEnabled && newPermissions.length === 0) {
+      // Auto-update silently ONLY for SHA-256-pinned feed entries when no new permissions are requested.
+      // GitHub releases and unpinned feed entries always require explicit user approval.
+      const canAutoUpdate =
+        this.meta.autoUpdateEnabled &&
+        rec.source.type === 'feed' &&
+        Boolean(expectedSha256) &&
+        newPermissions.length === 0
+
+      if (canAutoUpdate) {
         this.applyExtractedUpdate(
           rec,
           inspected.manifest,
@@ -1150,181 +1172,7 @@ export class PluginManager {
     this.emitState()
   }
 
-  /**
-   * `raw.githubusercontent.com` is fronted by Fastly with a ~5-minute cache.
-   * For GitHub raw URLs, prefer the GitHub Contents API (`application/vnd.github.raw+json`)
-   * which reflects new commits immediately, falling back to the raw URL on rate-limit/error.
-   */
-  private async fetchFeedJsonText(url: string, signal: AbortSignal): Promise<string> {
-    const rawMatch =
-      /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/i.exec(url)
-    if (rawMatch) {
-      const [, owner, repo, ref, filePath] = rawMatch
-      try {
-        const apiRes = await fetch(
-          `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}?ref=${encodeURIComponent(ref)}`,
-          {
-            cache: 'no-store',
-            signal,
-            headers: {
-              Accept: 'application/vnd.github.raw+json',
-              'User-Agent': 'Stagehand-PluginHost'
-            }
-          }
-        )
-        if (apiRes.ok) {
-          return await apiRes.text()
-        }
-      } catch {
-        // Fall through to direct raw URL
-      }
-    }
-
-    const bustUrl = `${url}${url.includes('?') ? '&' : '?'}_t=${Date.now()}`
-    const res = await fetch(bustUrl, {
-      cache: 'no-store',
-      signal,
-      headers: { 'Cache-Control': 'no-cache' }
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return await res.text()
-  }
-
-  private async fetchSingleFeed(url: string): Promise<{ ok: boolean; error?: string }> {
-    try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 10_000)
-      const text = await this.fetchFeedJsonText(url, controller.signal)
-      clearTimeout(timer)
-
-      const json = JSON.parse(text) as {
-        name?: string
-        plugins?: Array<Record<string, unknown>>
-      }
-      if (!Array.isArray(json.plugins)) {
-        throw new Error('Feed JSON must contain a "plugins" array.')
-      }
-
-      const entries: PluginFeedEntry[] = []
-      for (const item of json.plugins) {
-        if (!item || typeof item !== 'object') continue
-        const id = typeof item.id === 'string' ? item.id.trim().toLowerCase() : ''
-        const name = typeof item.name === 'string' ? item.name.trim() : ''
-        const version = typeof item.version === 'string' ? item.version.trim() : ''
-        const downloadUrl = typeof item.downloadUrl === 'string' ? item.downloadUrl.trim() : ''
-        if (!id || !name || !version || !downloadUrl) continue
-        entries.push({
-          id,
-          name,
-          version,
-          description: typeof item.description === 'string' ? item.description : undefined,
-          author: typeof item.author === 'string' ? item.author : undefined,
-          icon: item.icon ? normalizeAppIcon(item.icon) : undefined,
-          bannerUrl:
-            typeof item.bannerUrl === 'string' && /^https:\/\//i.test(item.bannerUrl.trim())
-              ? item.bannerUrl.trim()
-              : undefined,
-          screenshots: Array.isArray(item.screenshots)
-            ? item.screenshots
-                .filter((s): s is string => typeof s === 'string' && /^https:\/\//i.test(s.trim()))
-                .map((s) => s.trim())
-                .slice(0, 6)
-            : undefined,
-          changelog:
-            typeof item.changelog === 'string' && item.changelog.trim()
-              ? item.changelog.trim()
-              : undefined,
-          tags: Array.isArray(item.tags)
-            ? item.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 6)
-            : undefined,
-          permissions: Array.isArray(item.permissions)
-            ? (item.permissions.filter((p): p is PluginPermission => typeof p === 'string') as PluginPermission[])
-            : undefined,
-          downloadUrl,
-          sha256: typeof item.sha256 === 'string' ? item.sha256 : undefined,
-          feedUrl: url
-        })
-      }
-
-      const feedRec = this.meta.feeds.find((f) => f.url === url)
-      if (feedRec && typeof json.name === 'string') {
-        feedRec.name = json.name
-        this.saveMeta()
-      }
-
-      this.feedCache.set(url, {
-        url,
-        name: typeof json.name === 'string' ? json.name : feedRec?.name,
-        lastSyncedAt: Date.now(),
-        entries
-      })
-      return { ok: true }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      const prev = this.feedCache.get(url)
-      this.feedCache.set(url, {
-        url,
-        name: prev?.name,
-        lastSyncedAt: prev?.lastSyncedAt ?? null,
-        error: msg,
-        entries: prev?.entries ?? []
-      })
-      return { ok: false, error: msg }
-    }
-  }
-
-  private normalizeGithubRepo(raw: string): string | null {
-    const trimmed = raw.trim().replace(/\.git$/i, '').replace(/\/+$/, '')
-    const urlMatch = /^https?:\/\/github\.com\/([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+)/i.exec(trimmed)
-    if (urlMatch) return urlMatch[1]
-    if (/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(trimmed)) return trimmed
-    return null
-  }
-
-  private async fetchLatestGithubRelease(
-    repo: string
-  ): Promise<{ tag: string; downloadUrl: string } | null> {
-    const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'Stagehand-PluginHost'
-      }
-    })
-    if (!res.ok) {
-      throw new Error(`GitHub release lookup failed (${res.status})`)
-    }
-    const json = (await res.json()) as {
-      tag_name?: string
-      assets?: Array<{ name?: string; browser_download_url?: string }>
-    }
-    const zipAsset = json.assets?.find(
-      (a) => a.name?.toLowerCase().endsWith('.zip') && a.browser_download_url
-    )
-    if (!zipAsset?.browser_download_url) return null
-    return {
-      tag: json.tag_name ?? '',
-      downloadUrl: zipAsset.browser_download_url
-    }
-  }
-
-  private async downloadBuffer(url: string): Promise<Buffer> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 20_000)
-    const res = await fetch(url, {
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: { 'User-Agent': 'Stagehand-PluginHost' }
-    })
-    clearTimeout(timer)
-    if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`)
-    const arrayBuf = await res.arrayBuffer()
-    if (arrayBuf.byteLength > 25 * 1024 * 1024) {
-      throw new Error('Plugin archive exceeds 25 MB safety limit.')
-    }
-    return Buffer.from(arrayBuf)
-  }
-
-  // --- Sandboxed Plugin IPC Gatekeeper (Enforced by sender WebContents ID!) ---
+  // --- Caller & Persistence Helpers ---
 
   private requireCaller(senderId: number): PersistedPluginRecord {
     const identity = this.senderToPlugin.get(senderId)
@@ -1338,319 +1186,8 @@ export class PluginManager {
     return rec
   }
 
-  private registerSandboxIpc(): void {
-    if (this.ipcRegistered) return
-    this.ipcRegistered = true
-
-    ipcMain.handle('stagehand-plugin:get-info', (evt) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return {
-        id: rec.id,
-        name: rec.manifest.name,
-        version: rec.manifest.version,
-        permissions: rec.grantedPermissions
-      }
-    })
-
-    ipcMain.handle(
-      'stagehand-plugin:http-fetch',
-      async (evt, url: string, init?: PluginHttpRequestInit): Promise<PluginHttpResponse> => {
-        const rec = this.requireCaller(evt.sender.id)
-        const check = isUrlAllowedByPermissions(url, rec.grantedPermissions)
-        if (!check.allowed) {
-          this.appendLog(rec.id, 'warn', `Blocked HTTP request to ${url}: ${check.reason}`)
-          throw new Error(check.reason ?? 'Network permission denied.')
-        }
-
-        const pluginSecrets = this.store.getPluginSecrets(rec.id)
-        const resolvedHeaders = resolveSecretPlaceholders(
-          init?.headers,
-          (key) => pluginSecrets[key]
-        )
-        if (resolvedHeaders.missingKey) {
-          throw new Error(
-            `Plugin secret "${resolvedHeaders.missingKey}" is not configured in plugin settings.`
-          )
-        }
-
-        const timeoutMs = Math.min(Math.max(init?.timeoutMs ?? 15_000, 1000), 30_000)
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), timeoutMs)
-        try {
-          const res = await fetch(url, {
-            method: init?.method ?? 'GET',
-            headers: resolvedHeaders.headers,
-            body: init?.body,
-            signal: controller.signal
-          })
-          const bodyText = await res.text()
-          const outHeaders: Record<string, string> = {}
-          res.headers.forEach((v, k) => {
-            outHeaders[k] = v
-          })
-          return {
-            ok: res.ok,
-            status: res.status,
-            statusText: res.statusText,
-            headers: outHeaders,
-            bodyText
-          }
-        } finally {
-          clearTimeout(timer)
-        }
-      }
-    )
-
-    // Permission-gated WebSockets (for OBS Studio WebSocket v5, local bridges, etc.)
-    ipcMain.handle('stagehand-plugin:ws-connect', (evt, url: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return this.socketManager.connect(rec.id, evt.sender, url, rec.grantedPermissions)
-    })
-
-    ipcMain.handle('stagehand-plugin:ws-send', (evt, socketId: string, data: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      this.socketManager.send(rec.id, socketId, data)
-    })
-
-    ipcMain.handle('stagehand-plugin:ws-close', (evt, socketId: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      this.socketManager.close(rec.id, socketId)
-    })
-
-    // Guarded Twitch APIs
-    ipcMain.handle('stagehand-plugin:twitch-get-stream-info', (evt) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'twitch:stream:read')) {
-        throw new Error('Missing permission: twitch:stream:read')
-      }
-      return this.twitchService.getStreamInfo()
-    })
-
-    ipcMain.handle('stagehand-plugin:twitch-get-rewards', (evt) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'twitch:events:read')) {
-        throw new Error('Missing permission: twitch:events:read')
-      }
-      return this.twitchService.getChannelPointRewards()
-    })
-
-    ipcMain.handle(
-      'stagehand-plugin:twitch-send-chat',
-      (evt, message: string, replyParentMessageId?: string) => {
-        const rec = this.requireCaller(evt.sender.id)
-        if (!hasPermission(rec.grantedPermissions, 'twitch:chat:send')) {
-          throw new Error('Missing permission: twitch:chat:send')
-        }
-        return this.twitchService.sendChatMessage(message, replyParentMessageId)
-      }
-    )
-
-    ipcMain.handle(
-      'stagehand-plugin:twitch-send-announcement',
-      (evt, message: string, color?: AnnouncementColor) => {
-        const rec = this.requireCaller(evt.sender.id)
-        if (!hasPermission(rec.grantedPermissions, 'twitch:chat:send')) {
-          throw new Error('Missing permission: twitch:chat:send')
-        }
-        return this.twitchService.sendAnnouncement(message, color)
-      }
-    )
-
-    ipcMain.handle('stagehand-plugin:twitch-create-marker', (evt, description?: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
-        throw new Error('Missing permission: twitch:stream:write')
-      }
-      return this.twitchService.createStreamMarker(description)
-    })
-
-    ipcMain.handle(
-      'stagehand-plugin:twitch-update-stream-info',
-      (evt, patch: { title?: string; categoryId?: string; tags?: string[] }) => {
-        const rec = this.requireCaller(evt.sender.id)
-        if (!hasPermission(rec.grantedPermissions, 'twitch:stream:write')) {
-          throw new Error('Missing permission: twitch:stream:write')
-        }
-        return this.twitchService.updateStreamInfo(patch)
-      }
-    )
-
-    ipcMain.handle(
-      'stagehand-plugin:twitch-ban-user',
-      (evt, input: { userId: string; durationSeconds?: number; reason?: string }) => {
-        const rec = this.requireCaller(evt.sender.id)
-        if (!hasPermission(rec.grantedPermissions, 'twitch:mod')) {
-          throw new Error('Missing permission: twitch:mod')
-        }
-        return this.twitchService.banUser(input)
-      }
-    )
-
-    ipcMain.handle('stagehand-plugin:twitch-unban-user', (evt, userId: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'twitch:mod')) {
-        throw new Error('Missing permission: twitch:mod')
-      }
-      return this.twitchService.unbanUser(userId)
-    })
-
-    ipcMain.handle('stagehand-plugin:twitch-delete-message', (evt, messageId: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'twitch:mod')) {
-        throw new Error('Missing permission: twitch:mod')
-      }
-      return this.twitchService.deleteMessage(messageId)
-    })
-
-    // Plugin Settings
-    ipcMain.handle('stagehand-plugin:settings-get-all', (evt) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return this.resolveEffectiveSettings(rec)
-    })
-
-    ipcMain.handle('stagehand-plugin:settings-get', (evt, key: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return this.resolveEffectiveSettings(rec)[key]
-    })
-
-    // Plugin Secrets
-    ipcMain.handle('stagehand-plugin:secrets-has', (evt, key: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return Boolean(this.store.getPluginSecrets(rec.id)[key])
-    })
-
-    ipcMain.handle('stagehand-plugin:secrets-get', (evt, key: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'secrets')) {
-        throw new Error('Missing permission: secrets')
-      }
-      return this.store.getPluginSecrets(rec.id)[key] ?? null
-    })
-
-    // Namespaced Plugin KV Storage
-    ipcMain.handle('stagehand-plugin:storage-get-all', (evt) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return this.readPluginStorage(rec.id)
-    })
-
-    ipcMain.handle('stagehand-plugin:storage-get', (evt, key: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return this.readPluginStorage(rec.id)[key]
-    })
-
-    ipcMain.handle('stagehand-plugin:storage-set', (evt, key: string, value: unknown) => {
-      const rec = this.requireCaller(evt.sender.id)
-      const data = this.readPluginStorage(rec.id)
-      data[key] = value
-      this.writePluginStorage(rec.id, data)
-    })
-
-    ipcMain.handle('stagehand-plugin:storage-delete', (evt, key: string) => {
-      const rec = this.requireCaller(evt.sender.id)
-      const data = this.readPluginStorage(rec.id)
-      delete data[key]
-      this.writePluginStorage(rec.id, data)
-    })
-
-    // Local OBS Browser Source Overlay Server (requires `overlay` permission)
-    ipcMain.handle('stagehand-plugin:overlay-get-base-url', async (evt) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'overlay')) {
-        throw new Error('Missing permission: overlay')
-      }
-      return this.overlayServer.getBaseUrl(rec.id)
-    })
-
-    ipcMain.handle('stagehand-plugin:overlay-set-state', async (evt, state: unknown) => {
-      const rec = this.requireCaller(evt.sender.id)
-      if (!hasPermission(rec.grantedPermissions, 'overlay')) {
-        throw new Error('Missing permission: overlay')
-      }
-      return this.overlayServer.setState(rec.id, state)
-    })
-
-    // Intra-plugin RPC (panel.html -> same plugin's background worker)
-    ipcMain.handle(
-      'stagehand-plugin:rpc-invoke',
-      async (evt, channel: string, payload?: unknown) => {
-        const rec = this.requireCaller(evt.sender.id)
-        const ready = this.workerReady.get(rec.id)
-        if (ready) {
-          await Promise.race([
-            ready.promise,
-            new Promise<void>((resolve) => setTimeout(resolve, 5_000))
-          ])
-        }
-        const worker = this.workerWindows.get(rec.id)
-        if (!worker || worker.isDestroyed()) {
-          return {
-            ok: false,
-            error: 'Plugin background worker is not running.'
-          }
-        }
-
-        const requestId = randomUUID()
-        return new Promise<ActionResult<unknown>>((resolve) => {
-          const timer = setTimeout(() => {
-            this.pendingRpcs.delete(requestId)
-            resolve({ ok: false, error: `Plugin RPC "${channel}" timed out.` })
-          }, 15_000)
-          this.pendingRpcs.set(requestId, { resolve, timer })
-          worker.webContents.send('stagehand-plugin:rpc-request', { requestId, channel, payload })
-        })
-      }
-    )
-
-    ipcMain.on(
-      'stagehand-plugin:rpc-response',
-      (_evt, res: { requestId: string; ok: boolean; data?: unknown; error?: string }) => {
-        const pending = this.pendingRpcs.get(res.requestId)
-        if (!pending) return
-        clearTimeout(pending.timer)
-        this.pendingRpcs.delete(res.requestId)
-        pending.resolve({ ok: res.ok, data: res.data, error: res.error })
-      }
-    )
-
-    ipcMain.on('stagehand-plugin:rpc-emit', (evt, channel: string, payload?: unknown) => {
-      const identity = this.senderToPlugin.get(evt.sender.id)
-      if (!identity) return
-      const panels = this.panelWebContents.get(identity.pluginId)
-      if (!panels) return
-      for (const wc of panels) {
-        if (!wc.isDestroyed()) {
-          wc.send('stagehand-plugin:rpc-event', { channel, payload })
-        }
-      }
-    })
-
-    ipcMain.on(
-      'stagehand-plugin:log',
-      (evt, level: 'info' | 'warn' | 'error', message: string) => {
-        const identity = this.senderToPlugin.get(evt.sender.id)
-        if (!identity) return
-        this.appendLog(identity.pluginId, level, String(message ?? ''))
-      }
-    )
-
-    ipcMain.handle('stagehand-plugin:open-external', (evt, url: string) => {
-      this.requireCaller(evt.sender.id)
-      if (/^https?:\/\//i.test(url)) {
-        return shell.openExternal(url)
-      }
-      return undefined
-    })
-
-    ipcMain.handle('stagehand-plugin:open-setup', (evt) => {
-      const rec = this.requireCaller(evt.sender.id)
-      return this.openSetupWindow(rec.id)
-    })
-  }
-
-  // --- Persistence Helpers ---
-
   private resolveEffectiveSettings(
-    rec: PersistedPluginRecord
+    rec: SandboxPluginRecord
   ): Record<string, string | number | boolean> {
     const out: Record<string, string | number | boolean> = {}
     for (const field of rec.manifest.settings ?? []) {
@@ -1662,21 +1199,6 @@ export class PluginManager {
       }
     }
     return out
-  }
-
-  private readPluginStorage(pluginId: string): Record<string, unknown> {
-    const filePath = join(this.pluginDataDir, `${pluginId}.json`)
-    try {
-      if (!existsSync(filePath)) return {}
-      return JSON.parse(readFileSync(filePath, 'utf-8')) as Record<string, unknown>
-    } catch {
-      return {}
-    }
-  }
-
-  private writePluginStorage(pluginId: string, data: Record<string, unknown>): void {
-    const filePath = join(this.pluginDataDir, `${pluginId}.json`)
-    writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8')
   }
 
   private appendLog(pluginId: string, level: 'info' | 'warn' | 'error', message: string): void {
@@ -1703,9 +1225,7 @@ export class PluginManager {
       const parsed = JSON.parse(readFileSync(this.metaPath, 'utf-8')) as Partial<PluginsMetaFile>
       const rawFeeds = Array.isArray(parsed.feeds) ? parsed.feeds : []
       const hasOfficial = rawFeeds.some((f) => f.url === DEFAULT_OFFICIAL_FEED.url)
-      const feeds = hasOfficial
-        ? rawFeeds
-        : [{ ...DEFAULT_OFFICIAL_FEED }, ...rawFeeds]
+      const feeds = hasOfficial ? rawFeeds : [{ ...DEFAULT_OFFICIAL_FEED }, ...rawFeeds]
       return {
         version: 1,
         autoUpdateEnabled: parsed.autoUpdateEnabled ?? true,

@@ -51,7 +51,6 @@ const api: StagehandApi = {
     select: (appId) => ipcRenderer.invoke(IPC.APPS_SELECT, appId),
     reload: (appId) => ipcRenderer.invoke(IPC.APPS_RELOAD, appId),
     unload: (appId) => ipcRenderer.invoke(IPC.APPS_UNLOAD, appId),
-    setBounds: (bounds) => ipcRenderer.invoke(IPC.APPS_SET_BOUNDS, bounds),
     syncVisibleBounds: (boundsByAppId, occludedAppIds) =>
       ipcRenderer.invoke(IPC.APPS_SYNC_VISIBLE_BOUNDS, boundsByAppId, occludedAppIds),
     setOverlayActive: (active) => ipcRenderer.invoke(IPC.APPS_SET_OVERLAY_ACTIVE, active),

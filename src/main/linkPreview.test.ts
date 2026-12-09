@@ -20,4 +20,16 @@ describe('linkPreview SSRF guards', () => {
     expect(validatePublicHttpUrl('file:///C:/Windows/System32')).toBeNull()
     expect(validatePublicHttpUrl('javascript:alert(1)')).toBeNull()
   })
+
+  it('rejects IPv4-mapped IPv6 and CGNAT addresses', () => {
+    expect(isPrivateOrLocalHost('::ffff:127.0.0.1')).toBe(true)
+    expect(isPrivateOrLocalHost('[::ffff:7f00:1]')).toBe(true)
+    expect(isPrivateOrLocalHost('[::ffff:a9fe:a9fe]')).toBe(true)
+    expect(isPrivateOrLocalHost('100.64.0.1')).toBe(true)
+    expect(isPrivateOrLocalHost('100.127.255.254')).toBe(true)
+
+    expect(validatePublicHttpUrl('http://[::ffff:127.0.0.1]/secret')).toBeNull()
+    expect(validatePublicHttpUrl('http://[::ffff:169.254.169.254]/latest/meta-data/')).toBeNull()
+    expect(validatePublicHttpUrl('http://100.64.0.1/internal')).toBeNull()
+  })
 })

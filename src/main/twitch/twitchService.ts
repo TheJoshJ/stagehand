@@ -1,11 +1,10 @@
 import { ApiClient } from '@twurple/api'
 import { RefreshingAuthProvider } from '@twurple/auth'
 import { EventSubWsListener } from '@twurple/eventsub-ws'
+import { EMPTY_STREAM_INFO } from '@shared/constants'
 import type {
   ActionResult,
   AnnouncementColor,
-  ChatBadge,
-  ChatEmoteOccurrence,
   ChatMessage,
   ChatSettings,
   EmoteCatalog,
@@ -18,6 +17,11 @@ import type {
 } from '@shared/types'
 import type { TwitchAuthManager } from './authManager'
 import { AnonTwitchChatClient } from './anonChatClient'
+import {
+  normalizeChatBadges,
+  parseEventSubMessageParts,
+  pickFallbackColor
+} from './chatNormalize'
 import { EmoteManager } from './emoteManager'
 import { UserStatsStore } from './userStatsStore'
 import {
@@ -42,72 +46,6 @@ const MAX_EVENTS = 150
 const MAX_CHAT = 300
 const MAX_USER_MESSAGES = 60
 const MAX_TRACKED_USERS = 1000
-
-const BADGE_META: Record<string, { label: string; color: string }> = {
-  broadcaster: { label: 'LIVE', color: '#c83232' },
-  moderator: { label: 'MOD', color: '#22c55e' },
-  vip: { label: 'VIP', color: '#ec4899' },
-  subscriber: { label: 'SUB', color: '#9c87f5' },
-  founder: { label: 'FND', color: '#f59e0b' },
-  partner: { label: '✓', color: '#9146ff' }
-}
-
-const FALLBACK_COLORS = ['#c83232', '#9c87f5', '#f59e0b', '#38bdf8', '#34d399', '#f472b6']
-
-function pickFallbackColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) {
-    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0
-  }
-  return FALLBACK_COLORS[hash % FALLBACK_COLORS.length]
-}
-
-const SEVEN_TV_FILLER_RE = /[\u{E0000}\u034f]/gu
-
-function parseEventSubMessageParts(
-  fallbackText: string,
-  parts: ReadonlyArray<{ type: string; text: string; emote?: { id: string } }>
-): { text: string; twitchEmotes?: ChatEmoteOccurrence[] } {
-  if (!Array.isArray(parts) || parts.length === 0) {
-    return { text: fallbackText.replace(SEVEN_TV_FILLER_RE, '').trimEnd() }
-  }
-
-  let out = ''
-  const occurrences: ChatEmoteOccurrence[] = []
-  for (const part of parts) {
-    if (part.type === 'emote' && part.emote?.id && part.text) {
-      const start = out.length
-      out += part.text
-      occurrences.push({
-        id: part.emote.id,
-        start,
-        end: out.length - 1,
-        url: `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(part.emote.id)}/default/dark/2.0`
-      })
-    } else if (part.text) {
-      out += part.text.replace(SEVEN_TV_FILLER_RE, '')
-    }
-  }
-
-  const trimmed = out.trimEnd()
-  const validOccurrences = occurrences.filter((o) => o.end < trimmed.length)
-  return {
-    text: trimmed,
-    twitchEmotes: validOccurrences.length > 0 ? validOccurrences : undefined
-  }
-}
-
-const EMPTY_STREAM_INFO: StreamInfo = {
-  isLive: false,
-  title: '',
-  categoryId: '',
-  categoryName: '',
-  tags: [],
-  viewerCount: 0,
-  startedAt: null,
-  followerCount: 0,
-  subscriberCount: 0
-}
 
 export class TwitchService {
   private authManager: TwitchAuthManager
@@ -422,15 +360,7 @@ export class TwitchService {
 
       // Live Chat via EventSub
       listener.onChannelChatMessage(broadcasterId, broadcasterId, (evt) => {
-        const badgeIds = Object.keys(evt.badges ?? {})
-        const badges: ChatBadge[] = badgeIds
-          .filter((id) => Boolean(BADGE_META[id]))
-          .map((id) => ({
-            id,
-            label: BADGE_META[id].label,
-            color: BADGE_META[id].color
-          }))
-
+        const { badges, isBroadcaster, isMod, isVip, isSubscriber } = normalizeChatBadges(evt.badges)
         const { text, twitchEmotes } = parseEventSubMessageParts(
           evt.messageText,
           evt.messageParts
@@ -446,10 +376,10 @@ export class TwitchService {
           badges,
           text,
           twitchEmotes,
-          isBroadcaster: badgeIds.includes('broadcaster'),
-          isMod: badgeIds.includes('moderator') || badgeIds.includes('broadcaster'),
-          isVip: badgeIds.includes('vip'),
-          isSubscriber: badgeIds.includes('subscriber') || badgeIds.includes('founder'),
+          isBroadcaster,
+          isMod,
+          isVip,
+          isSubscriber,
           replyTo: evt.parentMessageId
             ? {
                 parentMessageId: evt.parentMessageId,

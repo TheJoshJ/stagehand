@@ -40,11 +40,16 @@ export function searchHeroIcons(query: string): HeroIconEntry[] {
   return HERO_ICON_LIST.filter((entry) => terms.every((t) => entry.searchLabel.includes(t)))
 }
 
+/** Favicons must be remote http(s) images — never `file:`, `javascript:`, `data:` etc. */
+const SAFE_FAVICON_URL = /^https?:\/\//i
+/** Uploaded icons must be inline raster images (no SVG, which can carry script). */
+const SAFE_IMAGE_DATA_URL = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i
+
 function FaviconImage({ url, className }: { url?: string; className?: string }) {
   const [failed, setFailed] = React.useState(false)
   React.useEffect(() => setFailed(false), [url])
 
-  if (!url || failed) {
+  if (!url || failed || !SAFE_FAVICON_URL.test(url)) {
     return React.createElement(GlobeAltIcon, { className, 'aria-hidden': true })
   }
   return React.createElement('img', {
@@ -65,6 +70,9 @@ export function AppIconView({ icon, className }: { icon: AppIcon | undefined; cl
     case 'favicon':
       return React.createElement(FaviconImage, { url: icon.url, className })
     case 'image':
+      if (typeof icon.dataUrl !== 'string' || !SAFE_IMAGE_DATA_URL.test(icon.dataUrl)) {
+        return React.createElement(GlobeAltIcon, { className, 'aria-hidden': true })
+      }
       return React.createElement('img', {
         src: icon.dataUrl,
         alt: '',

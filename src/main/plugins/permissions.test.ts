@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import AdmZip from 'adm-zip'
+import { isPrivateOrLocalHost } from '../net/urlGuard'
 import {
+  MAX_ZIP_FILES,
+  MAX_ZIP_UNCOMPRESSED_BYTES,
   diffPermissions,
+  extractPluginZipSafe,
+  isSafeStorageKey,
   isUrlAllowedByPermissions,
   isValidPermission,
   resolveSecretPlaceholders,
@@ -8,6 +17,17 @@ import {
 } from './permissions'
 
 describe('plugin permissions & manifest validation', () => {
+  const tempDirs: string[] = []
+
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop()
+      if (dir && existsSync(dir)) {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  })
+
   it('enforces explicit network grants for http(s) and ws(s)', () => {
     const perms = [
       'network:https://openapi.api.govee.com/*',
@@ -22,6 +42,18 @@ describe('plugin permissions & manifest validation', () => {
     expect(isUrlAllowedByPermissions('https://evil.example.com/steal', perms).allowed).toBe(false)
     expect(isUrlAllowedByPermissions('ws://127.0.0.1:4455/', perms).allowed).toBe(true)
     expect(isUrlAllowedByPermissions('ws://127.0.0.1:9999/', perms).allowed).toBe(false)
+  })
+
+  it('blocks IPv6-mapped private/loopback hosts', () => {
+    expect(isPrivateOrLocalHost('[::ffff:127.0.0.1]')).toBe(true)
+    expect(isPrivateOrLocalHost('[::ffff:7f00:1]')).toBe(true)
+    expect(isPrivateOrLocalHost('[::ffff:169.254.169.254]')).toBe(true)
+    expect(isPrivateOrLocalHost('[::ffff:10.0.0.1]')).toBe(true)
+
+    const perms = ['network:http://127.0.0.1:4455/*', 'network:https://api.example.com/*'] as const
+    expect(isUrlAllowedByPermissions('http://[::ffff:127.0.0.1]:4455/secret', perms).allowed).toBe(false)
+    expect(isUrlAllowedByPermissions('http://[::ffff:169.254.169.254]/latest/meta-data/', perms).allowed).toBe(false)
+    expect(isUrlAllowedByPermissions('https://[::ffff:10.0.0.1]/internal', perms).allowed).toBe(false)
   })
 
   it('substitutes secret placeholders and reports missing secrets', () => {
@@ -40,14 +72,100 @@ describe('plugin permissions & manifest validation', () => {
     expect(diffPermissions(['twitch:events:read'], ['twitch:events:read', 'twitch:mod'])).toEqual(['twitch:mod'])
   })
 
-  it('rejects path-traversal entry scripts in plugin.json', () => {
-    const res = validatePluginManifest({
-      id: 'bad-plugin',
-      name: 'Bad',
+  it('rejects unsafe manifest entry paths (traversal, quotes, angle brackets, backticks, control chars)', () => {
+    const unsafeEntries = [
+      '../escape.js',
+      'sub/../../escape.js',
+      '/etc/passwd',
+      '\\windows\\system32\\cmd.exe',
+      'plugin"><script>alert(1)</script>.js',
+      "plugin'.js",
+      'plugin<evil>.js',
+      'plugin`cmd`.js',
+      'plugin\0.js',
+      'plugin\n.js'
+    ]
+
+    for (const entry of unsafeEntries) {
+      const res = validatePluginManifest({
+        id: 'bad-plugin',
+        name: 'Bad',
+        version: '1.0.0',
+        entry,
+        permissions: []
+      })
+      expect(res.ok, `expected "${entry}" to be rejected`).toBe(false)
+    }
+
+    const ok = validatePluginManifest({
+      id: 'good-plugin',
+      name: 'Good',
       version: '1.0.0',
-      entry: '../escape.js',
+      entry: 'dist/worker.js',
+      ui: 'panel.html',
       permissions: []
     })
-    expect(res.ok).toBe(false)
+    expect(ok.ok).toBe(true)
+  })
+
+  it('validates storage keys and rejects prototype-pollution keys', () => {
+    expect(isSafeStorageKey('__proto__')).toBe(false)
+    expect(isSafeStorageKey('constructor')).toBe(false)
+    expect(isSafeStorageKey('prototype')).toBe(false)
+    expect(isSafeStorageKey('')).toBe(false)
+    expect(isSafeStorageKey('a'.repeat(129))).toBe(false)
+    expect(isSafeStorageKey(123)).toBe(false)
+    expect(isSafeStorageKey(null)).toBe(false)
+    expect(isSafeStorageKey(undefined)).toBe(false)
+
+    expect(isSafeStorageKey('user_prefs')).toBe(true)
+    expect(isSafeStorageKey('a'.repeat(128))).toBe(true)
+  })
+
+  it('enforces file-count cap and cleans up destination on failure in extractPluginZipSafe', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'stagehand-zip-count-'))
+    tempDirs.push(parent)
+    const destDir = join(parent, 'extracted')
+
+    const zip = new AdmZip()
+    for (let i = 0; i <= MAX_ZIP_FILES; i++) {
+      zip.addFile(`f${i}.txt`, Buffer.from('x'))
+    }
+
+    expect(() => extractPluginZipSafe(zip.toBuffer(), '', destDir)).toThrow(/maximum file count/i)
+    expect(existsSync(destDir)).toBe(false)
+  })
+
+  it('enforces uncompressed-size cap and cleans up destination on failure in extractPluginZipSafe', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'stagehand-zip-size-'))
+    tempDirs.push(parent)
+    const destDir = join(parent, 'extracted')
+
+    const zip = new AdmZip()
+    // Highly compressible zero buffers exceed 50 MB uncompressed while staying tiny in memory
+    const chunk = Buffer.alloc(11 * 1024 * 1024, 0)
+    for (let i = 0; i < 5; i++) {
+      zip.addFile(`big-${i}.bin`, chunk)
+    }
+    expect(5 * chunk.byteLength).toBeGreaterThan(MAX_ZIP_UNCOMPRESSED_BYTES)
+
+    expect(() => extractPluginZipSafe(zip.toBuffer(), '', destDir)).toThrow(/maximum uncompressed size/i)
+    expect(existsSync(destDir)).toBe(false)
+  })
+
+  it('rejects symlink entries inside plugin zips and cleans up destination', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'stagehand-zip-symlink-'))
+    tempDirs.push(parent)
+    const destDir = join(parent, 'extracted')
+
+    const zip = new AdmZip()
+    zip.addFile('ok.txt', Buffer.from('hello'))
+    zip.addFile('evil-link', Buffer.from('/etc/passwd'), '', 0o120777)
+    const linkEntry = zip.getEntry('evil-link')
+    expect(linkEntry).toBeTruthy()
+    linkEntry!.header.attr = (0o120777 << 16) >>> 0
+
+    expect(() => extractPluginZipSafe(zip.toBuffer(), '', destDir)).toThrow(/symlink/i)
+    expect(existsSync(destDir)).toBe(false)
   })
 })

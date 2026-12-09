@@ -1,4 +1,4 @@
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, screen, shell, type WebContents } from 'electron'
 import { join } from 'path'
 import { IPC } from '@shared/ipc'
 import type {
@@ -11,7 +11,7 @@ import type {
   WindowBootstrap,
   WindowState
 } from '@shared/types'
-import type { AppStore, PersistedPopoutWindow, WindowBoundsConfig } from './store'
+import type { AppStore, PersistedPopoutWindow, WindowBoundsConfig } from '../store'
 
 const POPOUT_MIN_WIDTH = 320
 const POPOUT_MIN_HEIGHT = 260
@@ -384,6 +384,26 @@ export class WindowManager {
     return this.mainWindow && !this.mainWindow.isDestroyed() ? this.mainWindow : null
   }
 
+  /** Returns true iff `wc` belongs to the main Stagehand window or a tracked popout window. */
+  isStagehandWindow(wc: WebContents): boolean {
+    if (!wc || wc.isDestroyed()) return false
+    if (
+      this.mainWindow &&
+      !this.mainWindow.isDestroyed() &&
+      !this.mainWindow.webContents.isDestroyed() &&
+      this.mainWindow.webContents.id === wc.id
+    ) {
+      return true
+    }
+    const entry = this.byWebContentsId.get(wc.id)
+    return Boolean(
+      entry &&
+        !entry.win.isDestroyed() &&
+        !entry.win.webContents.isDestroyed() &&
+        entry.win.webContents.id === wc.id
+    )
+  }
+
   /** All live Stagehand renderer windows (main + every popout). */
   getAllWindows(): BrowserWindow[] {
     const list: BrowserWindow[] = []
@@ -636,7 +656,7 @@ export class WindowManager {
         preload: this.preloadPath,
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false
+        sandbox: true
       }
     })
 
