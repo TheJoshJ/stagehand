@@ -139,7 +139,7 @@ export function ChatSettingsControl() {
     <Popover>
       <PopoverTrigger
         aria-label="Chat settings"
-        title="Chat settings"
+        data-tooltip-title="Chat settings"
         className="flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-[#1f1f1d] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1f1f1d] data-popup-open:text-foreground"
       >
         <IconAdjustmentsHorizontal className="size-3.5" />
@@ -662,12 +662,12 @@ export function ChatPanel() {
             <button
               type="button"
               onClick={jumpToLatest}
-              className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-primary/50 bg-[#1f1212] px-3 py-1 text-[11px] font-semibold text-foreground shadow-xl transition-colors outline-none animate-in fade-in-0 slide-in-from-bottom-1 hover:bg-[#2a1515] focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-[5px] border border-primary/50 bg-[#1f1212] px-2.5 text-[11px] font-semibold text-foreground shadow-xl transition-colors outline-none animate-in fade-in-0 slide-in-from-bottom-1 hover:bg-[#2a1515] focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               <IconArrowDown className="size-3.5 text-primary" />
               Jump to Latest
               {unseen > 0 && (
-                <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 tabular-nums">
+                <span className="-mr-1 min-w-4 rounded-[3px] bg-primary px-1 text-center text-[10px] leading-4 tabular-nums">
                   {unseen > 99 ? '99+' : unseen}
                 </span>
               )}
@@ -681,13 +681,16 @@ export function ChatPanel() {
         {readOnly ? (
           <div className="flex h-9 shrink-0 items-center gap-1.5 border-t border-border bg-[#0d0d0d] px-3 text-[11.5px] text-muted-foreground/75">
             <span className="min-w-0 truncate">{conn.channel ? `Read-only · #${conn.channel}` : 'Read-only'}</span>
-            <button
-              type="button"
-              onClick={() => openSettings()}
-              className="ml-auto shrink-0 rounded-[2px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              Connect
-            </button>
+            {/* The expired-session banner directly above already offers Reconnect. */}
+            {!sessionExpired && (
+              <button
+                type="button"
+                onClick={() => openSettings()}
+                className="ml-auto shrink-0 rounded-[2px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                Connect
+              </button>
+            )}
           </div>
         ) : (
         <div ref={composerRef} className="relative shrink-0 border-t border-border bg-[#0d0d0d] p-2">

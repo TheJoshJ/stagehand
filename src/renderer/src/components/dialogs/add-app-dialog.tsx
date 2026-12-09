@@ -110,7 +110,7 @@ function IconPreview({ children, className }: { children: React.ReactNode; class
   return (
     <span
       className={cn(
-        'flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-[#121212] text-muted-foreground',
+        'flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-muted-foreground',
         className
       )}
     >
@@ -132,11 +132,11 @@ function FaviconPicker({
 }) {
   const valid = isValidUrl(url.trim())
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex h-8 items-center gap-2.5">
       <IconPreview>
-        {loading ? <Spinner /> : <AppIconView icon={{ type: 'favicon', url: faviconUrl ?? undefined }} className="size-5" />}
+        {loading ? <Spinner /> : <AppIconView icon={{ type: 'favicon', url: faviconUrl ?? undefined }} className="size-4" />}
       </IconPreview>
-      <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+      <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground select-none">
         {!valid ? 'Enter a URL first' : loading ? 'Fetching…' : faviconUrl ? new URL(normalizeUrl(url.trim())).hostname : 'No favicon found'}
       </span>
       <Button type="button" variant="ghost" size="icon-xs" aria-label="Refresh favicon" title="Refresh" disabled={!valid || loading} onClick={onRefresh}>
@@ -179,10 +179,10 @@ function HeroIconPicker({ value, onChange }: { value: string; onChange: (name: s
               title={searchLabel}
               onClick={() => onChange(name)}
               className={cn(
-                'flex aspect-square items-center justify-center rounded-md border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                'flex aspect-square items-center justify-center rounded-[4px] border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
                 active
                   ? 'border-primary/60 bg-primary/15 text-[#ff8a80]'
-                  : 'border-transparent text-muted-foreground hover:border-[#3a3a38] hover:text-foreground'
+                  : 'border-transparent text-muted-foreground hover:bg-[#1c1c1a] hover:text-foreground'
               )}
             >
               <Component className="size-[18px]" aria-hidden />
@@ -233,11 +233,11 @@ function ImageUploadPicker({ value, onChange }: { value: string | null; onChange
         void handleFile(e.dataTransfer.files[0])
       }}
       className={cn(
-        'flex w-full items-center gap-3 rounded-lg border border-dashed px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-        dragging ? 'border-primary/60 bg-primary/10' : 'border-[#363634] hover:border-primary/50'
+        'flex h-11 w-full items-center gap-2.5 rounded-md border border-dashed px-2.5 text-left transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60',
+        dragging ? 'border-primary/60 bg-primary/10' : 'border-[#363634] hover:border-[#4a4945]'
       )}
     >
-      <IconPreview>
+      <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
         {busy ? (
           <Spinner />
         ) : value ? (
@@ -245,11 +245,11 @@ function ImageUploadPicker({ value, onChange }: { value: string | null; onChange
         ) : (
           <IconUpload className="size-4" />
         )}
-      </IconPreview>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-medium">{value ? 'Replace image' : 'Choose or drop an image'}</span>
-        <span className="block text-[11px] text-muted-foreground">PNG, JPEG, WebP, SVG or GIF</span>
       </span>
+      <span className="min-w-0 flex-1 truncate text-xs font-medium">
+        {value ? 'Replace image' : 'Choose or drop an image'}
+      </span>
+      <span className="shrink-0 text-[10.5px] text-muted-foreground/80">PNG · JPEG · WebP · SVG · GIF</span>
       <input
         ref={inputRef}
         type="file"
@@ -377,7 +377,7 @@ export function AddAppDialog() {
             keepAlive
           })
       if (!r.ok) {
-        toast.error(`Could not ${label} plugin`, r.error)
+        toast.error(`Could not ${label} website`, r.error)
         return
       }
       if (r.data) {
@@ -392,7 +392,7 @@ export function AddAppDialog() {
       toast.success(isEdit ? `${name.trim()} updated` : `${name.trim()} added`)
       setAddAppOpen(false)
     } catch (err) {
-      toast.error(`Could not ${label} plugin`, err instanceof Error ? err.message : String(err))
+      toast.error(`Could not ${label} website`, err instanceof Error ? err.message : String(err))
     } finally {
       setSubmitting(false)
     }
@@ -428,7 +428,7 @@ export function AddAppDialog() {
     <Dialog open={addAppOpen} onOpenChange={setAddAppOpen}>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit Plugin' : 'Add Plugin'}</DialogTitle>
+          <DialogTitle>{isEdit ? 'Edit Website' : 'Add Website'}</DialogTitle>
         </DialogHeader>
         <form
           id="add-app-form"
@@ -480,7 +480,7 @@ export function AddAppDialog() {
               <div
                 role="tablist"
                 aria-label="Icon source"
-                className="mb-2 grid grid-cols-3 gap-0.5 rounded-md border border-border bg-[#0f0f0f] p-0.5"
+                className="mb-2.5 flex items-stretch gap-4 border-b border-border select-none"
               >
                 {ICON_MODES.map((mode) => {
                   const active = iconMode === mode.value
@@ -492,8 +492,10 @@ export function AddAppDialog() {
                       aria-selected={active}
                       onClick={() => setIconMode(mode.value)}
                       className={cn(
-                        'h-7 rounded-[5px] text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                        active ? 'bg-[#2c2b29] text-foreground' : 'text-muted-foreground hover:text-foreground'
+                        '-mb-px h-7 border-b-2 px-0.5 text-xs font-medium transition-colors outline-none focus-visible:text-foreground',
+                        active
+                          ? 'border-primary text-[#faf9f5]'
+                          : 'border-transparent text-muted-foreground hover:text-foreground'
                       )}
                     >
                       {mode.label}
@@ -517,13 +519,13 @@ export function AddAppDialog() {
             </div>
             <label
               htmlFor="app-keepalive"
-              className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-[#141414] px-3 py-2.5"
+              className="-mb-1.5 flex h-9 cursor-pointer items-center gap-2 border-t border-border pt-1.5 select-none"
             >
-              <div className="flex-1">
-                <div className="text-xs font-medium">Keep alive in background</div>
-                <div className="text-[11px] text-muted-foreground">Stays loaded when you switch away.</div>
-              </div>
-              <Switch id="app-keepalive" checked={keepAlive} onCheckedChange={setKeepAlive} />
+              <span className="text-xs font-medium">Keep alive</span>
+              <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted-foreground/80">
+                Stays loaded in the background
+              </span>
+              <Switch id="app-keepalive" size="sm" checked={keepAlive} onCheckedChange={setKeepAlive} />
             </label>
           </DialogBody>
           <DialogFooter>
@@ -542,7 +544,7 @@ export function AddAppDialog() {
             <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
             <Button type="submit" form="add-app-form" disabled={submitting || removing || (touched && !canSubmit)}>
               {submitting ? <Spinner className="text-current" /> : isEdit ? <IconCheck /> : <IconPlus />}
-              {isEdit ? 'Save' : 'Add Plugin'}
+              {isEdit ? 'Save' : 'Add'}
             </Button>
           </DialogFooter>
         </form>

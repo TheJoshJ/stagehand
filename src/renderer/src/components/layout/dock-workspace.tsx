@@ -180,7 +180,7 @@ function DragOverlay() {
       )}
       {t?.kind === 'pane' && t.caret && (
         <div
-          className="absolute rounded-full bg-primary"
+          className="absolute rounded-[1px] bg-primary"
           style={{ left: t.caret.left, top: t.caret.top, width: t.caret.width, height: t.caret.height }}
         />
       )}

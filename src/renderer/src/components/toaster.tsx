@@ -6,7 +6,7 @@ import { dismissToast, useToasts, type ToastVariant } from '@/lib/toast'
 const VARIANT: Record<ToastVariant, { icon: typeof IconCircleCheck; accent: string; iconClass: string }> = {
   success: { icon: IconCircleCheck, accent: 'bg-emerald-400', iconClass: 'text-emerald-400' },
   error: { icon: IconAlertTriangle, accent: 'bg-primary', iconClass: 'text-[#ff7a70]' },
-  info: { icon: IconInfoCircle, accent: 'bg-[#7877c6]', iconClass: 'text-[#a5a4f0]' }
+  info: { icon: IconInfoCircle, accent: 'bg-sky-400/70', iconClass: 'text-sky-300' }
 }
 
 /**
@@ -29,7 +29,7 @@ export function Toaster() {
           <div
             key={t.id}
             role={t.variant === 'error' ? 'alert' : 'status'}
-            className="pointer-events-auto relative flex w-full items-start gap-2 overflow-hidden rounded-lg border border-[#363634] bg-[#1c1c1a]/95 py-2 pr-1.5 pl-3 shadow-2xl backdrop-blur-sm animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+            className="pointer-events-auto relative flex w-full items-start gap-2 overflow-hidden rounded-md border border-[#3a3a38] bg-[#1f1f1d] py-2 pr-1.5 pl-3 shadow-[0_10px_28px_rgba(0,0,0,0.6),0_0_0_1px_rgba(0,0,0,0.4)] animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
           >
             <span aria-hidden className={cn('absolute inset-y-0 left-0 w-[3px]', v.accent)} />
             <Icon className={cn('mt-px size-4 shrink-0', v.iconClass)} />

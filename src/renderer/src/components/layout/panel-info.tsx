@@ -4,7 +4,6 @@ import {
   IconBolt,
   IconLayoutGrid,
   IconMessage,
-  IconPuzzle,
   IconUser
 } from '@tabler/icons-react'
 
@@ -16,8 +15,7 @@ import { useDashboard, useShell } from '@/state/dashboard'
 export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
   activity: 'Activity',
   controls: 'Controls',
-  chat: 'Chat',
-  plugins: 'Plugins'
+  chat: 'Chat'
 }
 
 const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.ComponentType<{ className?: string }>> = {
@@ -25,7 +23,6 @@ const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.Comp
   viewer: IconUser,
   controls: IconAdjustmentsHorizontal,
   chat: IconMessage,
-  plugins: IconPuzzle,
   'apps-empty': IconLayoutGrid
 }
 

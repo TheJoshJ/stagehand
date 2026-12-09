@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
 import { formatRelativeShort, hostFromUrl } from '@/lib/format'
 import { appPanelId } from '@/lib/layout-tree'
+import { useOverlayLock } from '@/lib/overlay'
 import { toast } from '@/lib/toast'
 import { useDashboard, useShell } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
@@ -176,7 +177,7 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-[#121212] text-primary">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-primary">
           <AppIconView icon={manifest.icon} className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -223,9 +224,7 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
             ))}
           </ul>
         )}
-        <p className="text-[11px] text-muted-foreground">
-          Plugins run sandboxed and can only use what you approve here.
-        </p>
+        <p className="text-[11px] text-muted-foreground">Sandboxed. Limited to what you approve here.</p>
       </div>
     </div>
   )
@@ -714,7 +713,7 @@ function itemTags(item: CatalogItem): string[] {
   return inferred.slice(0, 2)
 }
 
-function TagPill({ children, className }: { children: React.ReactNode; className?: string }) {
+function Tag({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <span
       className={cn(
@@ -733,9 +732,9 @@ function TagRow({ tags, max = 2, className }: { tags: string[]; max?: number; cl
   return (
     <div className={cn('flex min-w-0 items-center gap-1', className)}>
       {shown.map((t) => (
-        <TagPill key={t} className="max-w-[48%]">
+        <Tag key={t} className="max-w-[48%]">
           {t}
-        </TagPill>
+        </Tag>
       ))}
       {more > 0 && (
         <span className="shrink-0 px-0.5 text-[10.5px] text-muted-foreground/70" title={tags.slice(max).join(', ')}>
@@ -808,7 +807,7 @@ function BannerArt({ id, icon, emblem }: { id: string; icon?: AppIcon; emblem: b
       <div className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-[#0d0d0c]/70 to-transparent" />
       {emblem && (
         <span
-          className="absolute top-1/2 left-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-xl border border-[#2e2e2c] bg-[#121211]/95 text-[#faf9f5]/90"
+          className="absolute top-1/2 left-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border border-[#2e2e2c] bg-[#121211]/95 text-[#faf9f5]/90"
           style={{
             boxShadow: `0 10px 28px -10px rgba(0,0,0,0.9), 0 0 0 1px hsl(${hue} 70% 50% / 0.08), inset 0 1px 0 rgba(250,249,245,0.06)`
           }}
@@ -871,8 +870,8 @@ function BannerBadge({ tone, children }: { tone: 'update' | 'quiet'; children: R
       className={cn(
         'absolute top-2 right-2 flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] leading-[1.35] font-medium',
         tone === 'update'
-          ? 'bg-primary text-primary-foreground shadow-[0_4px_14px_-4px_rgba(200,50,50,0.7)]'
-          : 'border border-white/10 bg-black/55 text-[#faf9f5]/85 backdrop-blur-sm'
+          ? 'bg-primary text-primary-foreground'
+          : 'border border-white/10 bg-black/65 text-[#faf9f5]/85'
       )}
     >
       {children}
@@ -1024,8 +1023,8 @@ function PluginCard({
   return (
     <div
       className={cn(
-        'group relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-[#282826] bg-[#131312] transition-[border-color,background-color,box-shadow] duration-150',
-        'hover:border-[#3a3a38] hover:bg-[#181817] hover:shadow-[0_14px_32px_-18px_rgba(0,0,0,0.95)]'
+        'group relative flex min-w-0 flex-col overflow-hidden rounded-md border border-[#282826] bg-[#131312] transition-[border-color,background-color] duration-150',
+        'hover:border-[#3a3a38] hover:bg-[#181817]'
       )}
     >
       <PluginBanner item={item} className="aspect-[16/9] border-b border-[#232321]">
@@ -1092,7 +1091,7 @@ function PluginCard({
         type="button"
         onClick={() => onOpen(item.id)}
         aria-label={`${item.name} details`}
-        className="absolute inset-0 z-[1] cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+        className="absolute inset-0 z-[1] cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
       />
     </div>
   )
@@ -1114,12 +1113,10 @@ function EmptyState({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-[#2a2a28] px-4 py-14 text-center">
-      <span className="flex size-10 items-center justify-center rounded-xl border border-[#2a2a28] bg-[#131312]">
-        <IconPuzzle className="size-5 text-muted-foreground/70" />
-      </span>
+    <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
+      <IconPuzzle className="size-5 text-muted-foreground/60" />
       <div className="flex flex-col gap-1">
-        <span className="text-[12.5px] text-foreground/85">{title}</span>
+        <span className="text-[13px] font-medium text-foreground/90">{title}</span>
         <span className="text-[11.5px] text-muted-foreground">{hint}</span>
       </div>
       {action}
@@ -1183,11 +1180,11 @@ function BrowseView({
 
       {items.length === 0 ? (
         <EmptyState
-          title="No plugins available yet"
+          title="Nothing to browse yet"
           hint={
             plugins.feeds.length === 0
-              ? 'Add a collection or install a plugin directly.'
-              : 'Refresh to sync collections, or install a plugin directly.'
+              ? 'Add a collection, or install a plugin from GitHub or a folder.'
+              : 'Refresh your collections, or install a plugin from GitHub or a folder.'
           }
           action={
             <Button size="sm" variant="outline" onClick={goSources}>
@@ -1248,8 +1245,8 @@ function InstalledView({
   if (installed.length === 0) {
     return (
       <EmptyState
-        title="No plugins installed yet"
-        hint="Browse the marketplace to find plugins for your stream."
+        title="Nothing installed yet"
+        hint="Install from Browse, a GitHub repo, or a local folder."
         action={
           <Button size="sm" variant="outline" onClick={goBrowse}>
             Browse Plugins
@@ -1261,10 +1258,8 @@ function InstalledView({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-        <span>
-          {installed.length} installed
-        </span>
+      <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground tabular-nums">
+        <span>{installed.length} installed</span>
         <span aria-hidden className="text-muted-foreground/40">
           ·
         </span>
@@ -1274,8 +1269,7 @@ function InstalledView({
             <span aria-hidden className="text-muted-foreground/40">
               ·
             </span>
-            <span className="flex items-center gap-1.5 text-foreground/85">
-              <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+            <span className="text-[#ff8a80]">
               {updateCount} update{updateCount === 1 ? '' : 's'} available
             </span>
           </>
@@ -1375,9 +1369,7 @@ function InstalledDetailBody({ plugin }: { plugin: InstalledPluginView }) {
       {tab === 'permissions' && (
         <div className="flex max-w-3xl flex-col gap-2">
           <PermissionList permissions={plugin.grantedPermissions} empty="No external permissions (fully isolated)" />
-          <p className="text-[11px] text-muted-foreground">
-            Plugins run sandboxed and can only use the permissions you approved.
-          </p>
+          <p className="text-[11px] text-muted-foreground">Sandboxed. Limited to the permissions you approved.</p>
         </div>
       )}
       {tab === 'logs' && (
@@ -1388,6 +1380,9 @@ function InstalledDetailBody({ plugin }: { plugin: InstalledPluginView }) {
     </div>
   )
 }
+
+const LIGHTBOX_BUTTON =
+  'absolute flex size-8 items-center justify-center rounded-md border border-[#2a2a2a] bg-[#131312]/90 text-[#faf9f5]/80 transition-colors outline-none hover:bg-[#1c1c1a] hover:text-[#faf9f5] focus-visible:ring-2 focus-visible:ring-ring/50'
 
 /** Lightbox for one screenshot; arrows step through the set. */
 function ScreenshotLightbox({
@@ -1449,7 +1444,7 @@ function ScreenshotLightbox({
                 type="button"
                 aria-label="Previous screenshot"
                 onClick={() => step(-1)}
-                className="absolute top-1/2 left-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#2a2a2a] bg-[#131312]/85 text-[#faf9f5]/80 transition-colors outline-none hover:bg-[#1c1c1a] hover:text-[#faf9f5] focus-visible:ring-2 focus-visible:ring-ring/50"
+                className={cn(LIGHTBOX_BUTTON, 'top-1/2 left-3 -translate-y-1/2')}
               >
                 <IconChevronLeft className="size-4" />
               </button>
@@ -1457,7 +1452,7 @@ function ScreenshotLightbox({
                 type="button"
                 aria-label="Next screenshot"
                 onClick={() => step(1)}
-                className="absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#2a2a2a] bg-[#131312]/85 text-[#faf9f5]/80 transition-colors outline-none hover:bg-[#1c1c1a] hover:text-[#faf9f5] focus-visible:ring-2 focus-visible:ring-ring/50"
+                className={cn(LIGHTBOX_BUTTON, 'top-1/2 right-3 -translate-y-1/2')}
               >
                 <IconChevronRight className="size-4" />
               </button>
@@ -1467,12 +1462,12 @@ function ScreenshotLightbox({
             type="button"
             aria-label="Close preview"
             onClick={onClose}
-            className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full border border-[#2a2a2a] bg-[#131312]/85 text-[#faf9f5]/80 transition-colors outline-none hover:bg-[#1c1c1a] hover:text-[#faf9f5] focus-visible:ring-2 focus-visible:ring-ring/50"
+            className={cn(LIGHTBOX_BUTTON, 'top-3 right-3')}
           >
             <IconX className="size-4" />
           </button>
           {count > 1 && (
-            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-[#131312]/85 px-2.5 py-0.5 text-[11px] text-[#faf9f5]/75 tabular-nums">
+            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[4px] border border-[#2a2a2a] bg-[#131312]/90 px-2 py-0.5 text-[11px] text-[#faf9f5]/75 tabular-nums">
               {shown + 1} / {count}
             </span>
           )}
@@ -1490,7 +1485,7 @@ function ScreenshotThumb({ url, label, onOpen }: { url: string; label: string; o
       type="button"
       onClick={onOpen}
       aria-label={label}
-      className="group/shot relative aspect-video w-[220px] shrink-0 snap-start overflow-hidden rounded-lg border border-[#2a2a2a] bg-[#0d0d0c] outline-none transition-colors hover:border-[#3a3a38] focus-visible:ring-2 focus-visible:ring-ring/50 @2xl:w-[260px]"
+      className="group/shot relative aspect-video w-[220px] shrink-0 snap-start overflow-hidden rounded-md border border-[#2a2a2a] bg-[#0d0d0c] outline-none transition-colors hover:border-[#3a3a38] focus-visible:ring-2 focus-visible:ring-ring/50 @2xl:w-[260px]"
     >
       <img
         src={url}
@@ -1539,7 +1534,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
 function ChangelogCard({ item }: { item: CatalogItem }) {
   if (!item.changelog) return null
   return (
-    <section className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-[#282826] bg-[#131312] p-3.5">
+    <section className="flex min-w-0 flex-col gap-2.5 rounded-md border border-[#282826] bg-[#131312] p-3.5">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-[12px] font-medium text-foreground/90">What's New</h3>
         {item.changelogVersion && (
@@ -1566,7 +1561,7 @@ function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) 
   const plugin = item.installed
   const tags = itemTags(item)
   return (
-    <aside className="flex min-w-0 flex-col gap-3 rounded-lg border border-[#282826] bg-[#131312] p-3.5">
+    <aside className="flex min-w-0 flex-col gap-3 rounded-md border border-[#282826] bg-[#131312] p-3.5">
       <h3 className="text-[12px] font-medium text-foreground/90">About</h3>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[11.5px]">
         <AboutRow label="Version" mono>
@@ -1597,7 +1592,7 @@ function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) 
       {tags.length > 0 && (
         <div className="flex flex-wrap gap-1 border-t border-[#232321] pt-3">
           {tags.map((t) => (
-            <TagPill key={t}>{t}</TagPill>
+            <Tag key={t}>{t}</Tag>
           ))}
         </div>
       )}
@@ -1681,12 +1676,12 @@ function PluginDetail({
   return (
     <div className="flex w-full flex-col gap-5">
       {/* Hero */}
-      <section className="overflow-hidden rounded-xl border border-[#282826] bg-[#131312]">
+      <section className="overflow-hidden rounded-md border border-[#282826] bg-[#131312]">
         <PluginBanner item={item} emblem={false} className="h-[112px] border-b border-[#232321] @2xl:h-[168px]">
           {update && <BannerBadge tone="update">Update available</BannerBadge>}
         </PluginBanner>
         <div className="flex flex-col gap-3 px-4 pt-3 pb-4 @2xl:flex-row @2xl:items-start @2xl:gap-4 @2xl:px-5">
-          <span className="relative -mt-11 flex size-16 shrink-0 items-center justify-center rounded-2xl border border-[#2f2f2d] bg-[#0d0d0c] text-[#faf9f5] shadow-[0_12px_30px_-12px_rgba(0,0,0,0.95)] ring-4 ring-[#131312]">
+          <span className="relative -mt-11 flex size-16 shrink-0 items-center justify-center rounded-md border border-[#2f2f2d] bg-[#0d0d0c] text-[#faf9f5] ring-4 ring-[#131312]">
             <PluginIcon icon={item.icon} className="size-7" />
           </span>
 
@@ -1801,7 +1796,7 @@ function PluginDetail({
       {update && update.newPermissions.length > 0 && (
         <div className="flex flex-col gap-1 rounded-md border border-primary/30 bg-primary/[0.06] px-3.5 py-2.5">
           <span className="text-[11.5px] text-foreground/85">
-            v{update.version} requests new permissions — you'll review them before updating:
+            v{update.version} asks for new permissions. You'll review them before updating.
           </span>
           <ul className="flex flex-col">
             {update.newPermissions.map((p) => (
@@ -1826,9 +1821,7 @@ function PluginDetail({
               ) : (
                 <p className="text-[11.5px] text-muted-foreground">No special permissions listed.</p>
               )}
-              <p className="text-[11px] text-muted-foreground">
-                The exact permissions are confirmed from the plugin's manifest before install.
-              </p>
+              <p className="text-[11px] text-muted-foreground">Confirmed against the plugin's manifest before install.</p>
             </section>
             {item.feed && (
               <section className="flex max-w-3xl flex-col gap-2">
@@ -1838,7 +1831,7 @@ function PluginDetail({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-[12px] text-foreground/90">
                       {feedLabel(item.feed)}
-                      {item.feed.builtIn && <BuiltInPill />}
+                      {item.feed.builtIn && <BuiltInTag />}
                     </div>
                     <div className="truncate font-mono text-[10.5px] text-muted-foreground/70" title={item.feed.url}>
                       {item.feed.url}
@@ -1862,48 +1855,41 @@ function PluginDetail({
 /* Sources                                                             */
 /* ------------------------------------------------------------------ */
 
-function BuiltInPill() {
+function BuiltInTag() {
   return (
-    <span className="rounded-full border border-[#2a2a28] bg-[#181817] px-1.5 py-px text-[9.5px] font-medium tracking-wide text-muted-foreground uppercase">
+    <span className="shrink-0 rounded-[4px] border border-[#2f2f2d] px-1 py-px text-[9.5px] leading-[1.3] font-medium tracking-wide text-muted-foreground uppercase">
       Built-in
     </span>
   )
 }
 
-function SourceCard({
+/** One flat settings row: what the source is on the left, its control on the right. */
+function SourceRow({
   Icon,
   title,
-  description,
-  highlight,
+  hint,
   ref,
-  className,
+  control,
   children
 }: {
   Icon: IconComponent
   title: string
-  description: React.ReactNode
-  highlight?: boolean
+  hint: React.ReactNode
   ref?: React.Ref<HTMLElement>
-  className?: string
-  children: React.ReactNode
+  control: React.ReactNode
+  children?: React.ReactNode
 }) {
   return (
-    <section
-      ref={ref}
-      className={cn(
-        'flex min-w-0 scroll-mt-4 flex-col gap-3 rounded-lg border border-[#282826] bg-[#131312] p-4 transition-[border-color,box-shadow] duration-500',
-        highlight && 'border-primary/50 shadow-[0_0_0_3px_rgba(200,50,50,0.12)]',
-        className
-      )}
-    >
-      <div className="flex items-start gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-[#2a2a28] bg-[#0a0a0a] text-foreground/85">
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-[13px] font-medium text-[#faf9f5]">{title}</h3>
-          <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{description}</p>
+    <section ref={ref} className="scroll-mt-4 border-b border-[#232321] py-4 first:pt-1 last:border-b-0">
+      <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-8">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <h3 className="text-[13px] font-medium text-[#faf9f5]">{title}</h3>
+            <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{hint}</p>
+          </div>
         </div>
+        <div className="flex shrink-0 pl-7 @2xl:w-[360px] @2xl:justify-end @2xl:pl-0">{control}</div>
       </div>
       {children}
     </section>
@@ -1933,33 +1919,17 @@ function FeedRow({ feed }: { feed: PluginFeed }) {
   }
 
   return (
-    <li className="flex items-center gap-3 bg-[#0a0a0a] py-2.5 pr-2 pl-3">
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-[#2a2a28] bg-[#131312] text-muted-foreground">
-        {feed.builtIn ? <IconShieldCheck className="size-3.5 text-foreground/80" /> : <IconWorld className="size-3.5" />}
-      </span>
+    <li className="flex min-h-10 items-center gap-3 py-1.5">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-[12.5px] font-medium text-foreground/90">{feedLabel(feed)}</span>
-          {feed.builtIn && <BuiltInPill />}
-        </div>
-        <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-muted-foreground">
-          {!feed.builtIn && (
-            <>
-              <span className="truncate font-mono text-muted-foreground/70" title={feed.url}>
-                {feedRepo(feed.url) ?? hostFromUrl(feed.url)}
-              </span>
-              <span aria-hidden className="text-muted-foreground/40">
-                ·
-              </span>
-            </>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[12.5px] text-foreground/90">{feedLabel(feed)}</span>
+          {feed.builtIn ? (
+            <BuiltInTag />
+          ) : (
+            <span className="truncate font-mono text-[10.5px] text-muted-foreground/70" title={feed.url}>
+              {feedRepo(feed.url) ?? hostFromUrl(feed.url)}
+            </span>
           )}
-          <span className="shrink-0">
-            {count} plugin{count === 1 ? '' : 's'}
-          </span>
-          <span aria-hidden className="text-muted-foreground/40">
-            ·
-          </span>
-          <span className="shrink-0">{synced}</span>
         </div>
         {feed.error && (
           <div className="truncate text-[10.5px] text-[#ff9b93]/85" title={feed.error}>
@@ -1967,19 +1937,29 @@ function FeedRow({ feed }: { feed: PluginFeed }) {
           </div>
         )}
       </div>
-      {!feed.builtIn && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Remove ${feedLabel(feed)}`}
-          title="Remove collection"
-          disabled={busy}
-          className="hover:text-[#ff7a70]"
-          onClick={() => void remove()}
-        >
-          {busy ? <Spinner /> : <IconX />}
-        </Button>
-      )}
+      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+        {count} plugin{count === 1 ? '' : 's'}
+        <span aria-hidden className="px-1.5 text-muted-foreground/40">
+          ·
+        </span>
+        {synced}
+      </span>
+      {/* Fixed-width action slot keeps the metadata column aligned across rows. */}
+      <span className="flex w-6 shrink-0 justify-end">
+        {!feed.builtIn && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Remove ${feedLabel(feed)}`}
+            title="Remove collection"
+            disabled={busy}
+            className="hover:text-[#ff7a70]"
+            onClick={() => void remove()}
+          >
+            {busy ? <Spinner /> : <IconX />}
+          </Button>
+        )}
+      </span>
     </li>
   )
 }
@@ -1998,10 +1978,9 @@ function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: Sources
   const [feedInput, setFeedInput] = React.useState('')
   const [adding, setAdding] = React.useState(false)
   const [autoBusy, setAutoBusy] = React.useState(false)
-  const [highlight, setHighlight] = React.useState<SourcesTarget | null>(null)
-  const githubCardRef = React.useRef<HTMLElement>(null)
+  const githubRowRef = React.useRef<HTMLElement>(null)
   const githubInputRef = React.useRef<HTMLInputElement>(null)
-  const collectionCardRef = React.useRef<HTMLElement>(null)
+  const collectionRowRef = React.useRef<HTMLElement>(null)
   const feedInputRef = React.useRef<HTMLInputElement>(null)
 
   // Built-in collection always first.
@@ -2010,21 +1989,16 @@ function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: Sources
     [plugins.feeds]
   )
 
-  // Jump from the "+ Add" menu: scroll the card into view, focus its input, flash it.
+  // Jump from the "+ Add" menu: scroll the row into view and focus its input.
   React.useEffect(() => {
     if (!focus) return
-    const card = focus.target === 'github' ? githubCardRef.current : collectionCardRef.current
+    const row = focus.target === 'github' ? githubRowRef.current : collectionRowRef.current
     const input = focus.target === 'github' ? githubInputRef.current : feedInputRef.current
     const frame = requestAnimationFrame(() => {
-      card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       input?.focus({ preventScroll: true })
     })
-    setHighlight(focus.target)
-    const t = setTimeout(() => setHighlight(null), 1400)
-    return () => {
-      cancelAnimationFrame(frame)
-      clearTimeout(t)
-    }
+    return () => cancelAnimationFrame(frame)
   }, [focus])
 
   const inspectGithub = async () => {
@@ -2077,23 +2051,57 @@ function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: Sources
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <p className="text-[12px] leading-relaxed text-muted-foreground">
-        Stagehand includes the official <span className="text-foreground/85">Stagehand Plugins</span> collection
-        automatically. You can also install individual plugins from GitHub or a local folder, or subscribe to
-        third-party collections.
-      </p>
-
-      <div className="grid grid-cols-1 gap-3.5 @2xl:grid-cols-2">
-        <SourceCard
-          ref={githubCardRef}
-          highlight={highlight === 'github'}
-          Icon={IconBrandGithub}
-          title="Install from GitHub"
-          description="Install a single plugin directly from any public GitHub repository that publishes a Stagehand release."
-        >
+    <div className="flex max-w-[880px] flex-col">
+      <SourceRow
+        ref={collectionRowRef}
+        Icon={IconWorld}
+        title="Collections"
+        hint={
+          <>
+            A <code className="font-mono text-[10.5px] text-foreground/75">plugins.json</code> catalog. Its plugins
+            appear in Browse and get update checks.
+          </>
+        }
+        control={
           <form
-            className="mt-auto flex gap-1.5"
+            className="flex w-full gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void addFeed()
+            }}
+          >
+            <Input
+              ref={feedInputRef}
+              aria-label="Collection repository or URL"
+              value={feedInput}
+              onChange={(e) => setFeedInput(e.target.value)}
+              placeholder="owner/repo or https://…/plugins.json"
+              className="font-mono text-[11px]"
+            />
+            <Button type="submit" variant="outline" disabled={!feedInput.trim() || adding}>
+              {adding ? <Spinner /> : <IconPlus />}
+              Add
+            </Button>
+          </form>
+        }
+      >
+        {feeds.length > 0 && (
+          <ul className="mt-3 ml-7 flex flex-col divide-y divide-[#1f1f1d] border-t border-[#1f1f1d]">
+            {feeds.map((feed) => (
+              <FeedRow key={feed.url} feed={feed} />
+            ))}
+          </ul>
+        )}
+      </SourceRow>
+
+      <SourceRow
+        ref={githubRowRef}
+        Icon={IconBrandGithub}
+        title="GitHub repo"
+        hint="One plugin from any public repo that publishes a Stagehand release."
+        control={
+          <form
+            className="flex w-full gap-1.5"
             onSubmit={(e) => {
               e.preventDefault()
               void inspectGithub()
@@ -2104,7 +2112,7 @@ function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: Sources
               aria-label="GitHub plugin repository"
               value={repo}
               onChange={(e) => setRepo(e.target.value)}
-              placeholder="owner/repo, e.g. TheJoshJ/my-plugin"
+              placeholder="owner/repo"
               className="font-mono text-[11px]"
             />
             <Button type="submit" variant="outline" disabled={!repo.trim() || inspecting}>
@@ -2112,80 +2120,34 @@ function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: Sources
               Install
             </Button>
           </form>
-        </SourceCard>
-
-        <SourceCard
-          Icon={IconFolderOpen}
-          title="Load from Local Folder"
-          description="Load a plugin folder straight from your computer — ideal for building or testing your own plugins."
-        >
-          <div className="mt-auto">
-            <Button variant="outline" disabled={loadingLocal} onClick={() => void loadLocal()}>
-              {loadingLocal ? <Spinner /> : <IconFolderOpen />}
-              Choose Folder…
-            </Button>
-          </div>
-        </SourceCard>
-      </div>
-
-      <SourceCard
-        ref={collectionCardRef}
-        highlight={highlight === 'collection'}
-        Icon={IconWorld}
-        title="Plugin Collections"
-        description={
-          <>
-            Collections are community plugin repositories (<code className="font-mono text-[10.5px]">plugins.json</code>
-            ). Adding one lets you browse its plugins in the marketplace and checks for updates automatically.
-          </>
         }
-      >
-        {feeds.length > 0 && (
-          <ul className="flex flex-col divide-y divide-[#2a2a28] overflow-hidden rounded-md border border-[#2a2a28]">
-            {feeds.map((feed) => (
-              <FeedRow key={feed.url} feed={feed} />
-            ))}
-          </ul>
-        )}
-        <form
-          className="flex gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void addFeed()
-          }}
-        >
-          <Input
-            ref={feedInputRef}
-            aria-label="Collection repository or URL"
-            value={feedInput}
-            onChange={(e) => setFeedInput(e.target.value)}
-            placeholder="owner/repo or https://…/plugins.json"
-            className="font-mono text-[11px]"
-          />
-          <Button type="submit" variant="outline" disabled={!feedInput.trim() || adding}>
-            {adding ? <Spinner /> : <IconPlus />}
-            Add Collection
-          </Button>
-        </form>
-      </SourceCard>
+      />
 
-      <section className="flex items-center gap-3 rounded-lg border border-[#282826] bg-[#131312] px-4 py-3.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-[#2a2a28] bg-[#0a0a0a] text-foreground/85">
-          <IconRefresh className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-[#faf9f5]">Automatically install compatible updates</div>
-          <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-            Updates that request new permissions always wait for your approval.
-          </p>
-        </div>
-        <Switch
-          checked={plugins.autoUpdateEnabled}
-          disabled={autoBusy}
-          aria-label="Automatically install compatible updates"
-          onCheckedChange={(v) => void setAuto(v)}
-        />
-      </section>
+      <SourceRow
+        Icon={IconFolderOpen}
+        title="Local folder"
+        hint="A plugin folder on this computer. For building and testing your own."
+        control={
+          <Button variant="outline" disabled={loadingLocal} onClick={() => void loadLocal()}>
+            {loadingLocal ? <Spinner /> : <IconFolderOpen />}
+            Choose Folder…
+          </Button>
+        }
+      />
+
+      <SourceRow
+        Icon={IconRefresh}
+        title="Auto-update"
+        hint="Installs compatible updates on its own. New permissions always wait for your approval."
+        control={
+          <Switch
+            checked={plugins.autoUpdateEnabled}
+            disabled={autoBusy}
+            aria-label="Automatically install compatible updates"
+            onCheckedChange={(v) => void setAuto(v)}
+          />
+        }
+      />
     </div>
   )
 }
@@ -2194,7 +2156,8 @@ function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: Sources
 /* Top bar pieces                                                      */
 /* ------------------------------------------------------------------ */
 
-function FlatTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+/** Flat underline tab; sits in an `items-stretch` row that carries the hairline. */
+export function FlatTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -2202,7 +2165,7 @@ function FlatTab({ active, onClick, children }: { active: boolean; onClick: () =
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'relative -mb-px flex shrink-0 items-center gap-1 border-b-2 px-0.5 text-[12.5px] font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:text-foreground',
+        'relative -mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-0.5 text-[12.5px] font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:text-foreground',
         active ? 'border-primary text-[#faf9f5]' : 'border-transparent text-muted-foreground hover:text-foreground'
       )}
     >
@@ -2272,7 +2235,7 @@ function AddMenu({
 }
 
 /* ------------------------------------------------------------------ */
-/* Panel (docked as the `plugins` panel)                               */
+/* Full-workspace Plugins view                                         */
 /* ------------------------------------------------------------------ */
 
 type TabKey = ListTab | 'sources'
@@ -2282,20 +2245,34 @@ type Review =
   | { kind: 'install'; preview: PluginInstallPreview }
   | { kind: 'update'; plugin: InstalledPluginView; data: ReviewData }
 
+/** Tab to reopen on (session only), so a round trip to the workspace lands where you left. */
+let lastTab: TabKey = 'browse'
+
+const OPEN_POPUP = '[data-slot="select-content"], [data-slot="popover-content"], [data-slot="dialog-content"]'
+
+/** A text field holding something worth not losing to a stray Escape. */
+function isDirtyField(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
+  return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value !== ''
+}
+
 /**
- * Plugin marketplace, docked as the `plugins` panel. The dock pane supplies the
- * title header; this renders the Browse / Installed / Sources bar, the card
- * grids, drill-in plugin pages and the permission review screen.
- * Unmounting (closing the panel) discards any pending install preview.
+ * The Plugins browser. It is not a dock panel: it takes over the whole area
+ * beside the rail (title bar and rail stay put) so browsing and setup get
+ * full width instead of a live pane. The dock stays mounted underneath;
+ * native app views are held detached by an overlay lock for as long as this
+ * is mounted, and come back on their own when it unmounts.
+ *
+ * Renders the Browse / Installed / Sources bar, the card grids, drill-in
+ * plugin pages and the permission review step. Unmounting (returning to the
+ * workspace) discards any pending install preview.
  */
-export function PluginsPanel() {
-  const { focusedPluginId, settingsOpen, addAppOpen } = useShell()
+export function PluginsView() {
+  const { focusedPluginId, closePlugins, settingsOpen, addAppOpen } = useShell()
   const { plugins, setPlugins } = useDashboard()
-  const { visiblePanels } = useLayout()
-  const visible = visiblePanels.has('plugins')
-  const [tab, setTab] = React.useState<TabKey>(() =>
-    focusedPluginId && plugins.plugins.some((p) => p.id === focusedPluginId) ? 'installed' : 'browse'
-  )
+  const [tab, setTab] = React.useState<TabKey>(() => {
+    if (!focusedPluginId) return lastTab
+    return plugins.plugins.some((p) => p.id === focusedPluginId) ? 'installed' : 'browse'
+  })
   const [detailId, setDetailId] = React.useState<string | null>(focusedPluginId)
   const [query, setQuery] = React.useState('')
   const [review, setReview] = React.useState<Review | null>(null)
@@ -2303,10 +2280,21 @@ export function PluginsPanel() {
   const [sourcesFocus, setSourcesFocus] = React.useState<SourcesFocus | null>(null)
   const reviewRef = React.useRef(review)
   reviewRef.current = review
+  const rootRef = React.useRef<HTMLElement>(null)
   const bodyRef = React.useRef<HTMLDivElement>(null)
   const listScrollRef = React.useRef<Partial<Record<TabKey, number>>>({})
   const { refresh, refreshing } = useFeedRefresh()
   const busyRefreshing = refreshing || plugins.checkingUpdates
+
+  // Native WebContentsViews always paint above the DOM: keep them detached while this covers the dock.
+  useOverlayLock(true)
+
+  // Take focus off whatever the dock (now inert) was holding.
+  React.useEffect(() => rootRef.current?.focus({ preventScroll: true }), [])
+
+  React.useEffect(() => {
+    lastTab = tab
+  }, [tab])
 
   const catalog = React.useMemo(() => buildCatalog(plugins.feeds, plugins.plugins), [plugins.feeds, plugins.plugins])
   const detailItem = detailId ? (catalog.find((i) => i.id === detailId) ?? null) : null
@@ -2338,7 +2326,7 @@ export function PluginsPanel() {
     setReview(null)
   }, [])
 
-  // Discard any pending preview when the panel unmounts.
+  // Discard any pending preview when the view unmounts.
   React.useEffect(() => () => discardPreview(reviewRef.current), [])
 
   const openDetail = React.useCallback(
@@ -2366,22 +2354,23 @@ export function PluginsPanel() {
     el.scrollTop = viewKey.startsWith('list:') ? (listScrollRef.current[tab] ?? 0) : 0
   }, [viewKey, tab])
 
-  // Escape: leave the review screen, or return from a plugin page to its tab.
+  // Escape steps out one level: review -> page -> list -> workspace.
   React.useEffect(() => {
-    if (!visible || settingsOpen || addAppOpen) return
-    if (!review && !showDetail) return
+    if (settingsOpen || addAppOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (document.querySelector('[data-slot="select-content"], [data-slot="popover-content"], [data-slot="dialog-content"]'))
-        return
+      if (document.querySelector(OPEN_POPUP)) return
       e.preventDefault()
+      const focused = document.activeElement
+      if (isDirtyField(focused)) return focused.blur()
       if (reviewRef.current) {
         if (!confirming) cancelReview()
-      } else backToList()
+      } else if (showDetail) backToList()
+      else closePlugins()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [visible, settingsOpen, addAppOpen, review, showDetail, confirming, cancelReview, backToList])
+  }, [settingsOpen, addAppOpen, showDetail, confirming, cancelReview, backToList, closePlugins])
 
   const onPreview = React.useCallback<PreviewFn>(async (fn) => {
     try {
@@ -2479,61 +2468,59 @@ export function PluginsPanel() {
 
   const reviewData: ReviewData | null = review ? (review.kind === 'install' ? review.preview : review.data) : null
   const clearQuery = () => setQuery('')
+  const listLabel = tab === 'installed' ? 'Installed' : 'Browse'
+  const updatesLabel = `${updateCount} update${updateCount === 1 ? '' : 's'} available`
+  // Escape only leaves for the workspace from the top level; deeper in, it steps back first.
+  const escExits = !reviewData && !showDetail
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#0a0a0a] select-none">
-      <div className="@container flex h-10 shrink-0 items-stretch gap-3 border-b border-[#282826] bg-[#0d0d0c] px-3">
+    <section
+      ref={rootRef}
+      tabIndex={-1}
+      aria-label="Plugins"
+      className="absolute inset-0 z-30 flex flex-col bg-[#0a0a0a] outline-none select-none animate-in fade-in-0 duration-150"
+    >
+      <header className="@container flex h-11 shrink-0 items-stretch border-b border-[#282826] bg-[#0d0d0c] pr-3">
+        <button
+          type="button"
+          onClick={closePlugins}
+          disabled={confirming}
+          title="Back to Workspace"
+          className="group/exit flex shrink-0 items-center gap-2 border-r border-[#282826] px-3 text-[12px] font-medium text-muted-foreground transition-colors outline-none hover:bg-[#161615] hover:text-foreground focus-visible:bg-[#161615] focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-45"
+        >
+          <IconArrowLeft className="size-3.5 transition-transform duration-150 group-hover/exit:-translate-x-0.5" />
+          Workspace
+          {escExits && (
+            <kbd className="rounded-[4px] border border-[#2f2f2d] px-1 font-mono text-[10px] leading-[15px] font-normal text-muted-foreground/75">
+              Esc
+            </kbd>
+          )}
+        </button>
+        <h1 className="flex shrink-0 items-center pr-5 pl-4 font-display text-[13px] font-medium tracking-wide text-[#faf9f5]">
+          Plugins
+        </h1>
+
         {reviewData ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={confirming}
-              onClick={cancelReview}
-              className="-ml-1.5 text-muted-foreground hover:text-foreground"
-            >
-              <IconArrowLeft />
-              Back
-            </Button>
-            <span className="truncate font-display text-[13px] font-medium tracking-wide">
+          <div className="flex min-w-0 items-center gap-2 text-[12.5px]">
+            <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
+            <span className="truncate font-medium text-foreground/90">
               {reviewData.alreadyInstalledVersion ? 'Review Update' : 'Review Permissions'}
             </span>
           </div>
-        ) : showDetail && detailItem ? (
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={backToList}
-              title={`Back to ${tab === 'installed' ? 'Installed' : 'Browse'} (Esc)`}
-              className="-ml-1.5 text-muted-foreground hover:text-foreground"
-            >
-              <IconArrowLeft />
-              Back
-            </Button>
-            <span aria-hidden className="text-[12px] text-muted-foreground/40">
-              /
-            </span>
-            <span className="truncate text-[12px] text-muted-foreground">
-              {tab === 'installed' ? 'Installed' : 'Browse'}
-            </span>
-            <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
-            <span className="truncate text-[12px] font-medium text-foreground/90">{detailItem.name}</span>
-          </div>
         ) : (
           <>
-            <div role="tablist" aria-label="Plugins" className="flex shrink-0 items-stretch gap-4">
+            <div role="tablist" aria-label="Plugins" className="flex shrink-0 items-stretch gap-5">
               <FlatTab active={tab === 'browse'} onClick={() => switchTab('browse')}>
                 Browse
               </FlatTab>
               <FlatTab active={tab === 'installed'} onClick={() => switchTab('installed')}>
                 Installed
-                <span className="font-normal text-muted-foreground">({installedCount})</span>
+                <span className="font-normal text-muted-foreground tabular-nums">{installedCount}</span>
                 {updateCount > 0 && (
                   <span
-                    aria-label={`${updateCount} update${updateCount === 1 ? '' : 's'} available`}
-                    title={`${updateCount} update${updateCount === 1 ? '' : 's'} available`}
-                    className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9.5px] font-semibold text-primary-foreground"
+                    aria-label={updatesLabel}
+                    title={updatesLabel}
+                    className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums"
                   >
                     {updateCount}
                   </span>
@@ -2543,9 +2530,9 @@ export function PluginsPanel() {
                 Sources
               </FlatTab>
             </div>
-            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
-              {tab !== 'sources' && (
-                <div className="relative w-full max-w-[240px] min-w-[96px]">
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5 pl-4">
+              {tab !== 'sources' && !showDetail && (
+                <div className="relative w-full max-w-[280px] min-w-[96px]">
                   <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
                   <Input
                     aria-label={tab === 'installed' ? 'Search installed plugins' : 'Search plugins'}
@@ -2557,7 +2544,7 @@ export function PluginsPanel() {
                         setQuery('')
                       }
                     }}
-                    placeholder="Search plugins…"
+                    placeholder={tab === 'installed' ? 'Search installed…' : 'Search plugins…'}
                     className="h-7 pr-7 pl-7 text-[12px]"
                   />
                   {query && (
@@ -2591,11 +2578,11 @@ export function PluginsPanel() {
             </div>
           </>
         )}
-      </div>
+      </header>
 
       <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto">
         {reviewData ? (
-          <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-4 py-5">
+          <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-6 py-8">
             <PermissionReview preview={reviewData} />
             <div className="flex justify-end gap-2 border-t border-[#282826] pt-4">
               <Button variant="ghost" size="sm" disabled={confirming} onClick={cancelReview}>
@@ -2608,17 +2595,29 @@ export function PluginsPanel() {
             </div>
           </div>
         ) : (
-          <div className="w-full px-4 py-4">
+          <div className="mx-auto w-full max-w-[1400px] px-6 py-5">
             {tab === 'sources' ? (
               <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
             ) : showDetail && detailItem ? (
-              <PluginDetail
-                key={detailItem.id}
-                item={detailItem}
-                feeds={plugins.feeds}
-                onPreview={onPreview}
-                onUpdate={onUpdate}
-              />
+              <div className="flex flex-col gap-3">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={backToList}
+                  title={`Back to ${listLabel} (Esc)`}
+                  className="-ml-2 self-start"
+                >
+                  <IconArrowLeft />
+                  {listLabel}
+                </Button>
+                <PluginDetail
+                  key={detailItem.id}
+                  item={detailItem}
+                  feeds={plugins.feeds}
+                  onPreview={onPreview}
+                  onUpdate={onUpdate}
+                />
+              </div>
             ) : tab === 'installed' ? (
               <InstalledView
                 items={catalog}
@@ -2643,6 +2642,6 @@ export function PluginsPanel() {
           </div>
         )}
       </div>
-    </div>
+    </section>
   )
 }

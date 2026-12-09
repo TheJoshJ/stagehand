@@ -15,7 +15,7 @@
  * a pane's last tab elsewhere.
  */
 
-export type BuiltinPanelId = 'activity' | 'controls' | 'chat' | 'plugins'
+export type BuiltinPanelId = 'activity' | 'controls' | 'chat'
 /** A native plugin / website panel, e.g. `app:plugin:nth-tracker`. */
 export type AppPanelId = `app:${string}`
 /** Placeholder launcher shown while no app/plugin is open yet. */
@@ -46,7 +46,13 @@ export interface PaneNode {
 
 export type LayoutNode = SplitNode | PaneNode
 
-export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'plugins']
+export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat']
+
+/**
+ * Tab ids older builds persisted that are no longer dockable. Plugins is a
+ * full-workspace view now, so `parseLayout` migrates its saved tab away.
+ */
+const RETIRED_PANEL_IDS: ReadonlySet<string> = new Set(['plugins'])
 
 export const LAYOUT_STORAGE_KEY = 'stagehand.layout.v1'
 export const LAYOUT_LOCKED_KEY = 'stagehand.layoutLocked'
@@ -405,7 +411,7 @@ export function moveOrInsertPanel(
   if (zone === 'center') {
     next = updatePane(next, target.id, (p) => {
       // A real app replaces the empty-apps launcher it was dropped onto.
-      const dropEmpty = isAppPanel(panelId) || panelId === 'plugins'
+      const dropEmpty = isAppPanel(panelId)
       let insertAt = index ?? p.tabs.length
       const tabs: DockPanelId[] = []
       p.tabs.forEach((t, i) => {
@@ -530,9 +536,9 @@ export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): Layout
   let next: LayoutNode
   if (emptyPane) {
     next = updatePane(tree, emptyPane.id, (p) => ({ ...p, tabs: [panelId], activeTab: panelId }))
-  } else if (isAppPanel(panelId) || panelId === 'plugins') {
+  } else if (isAppPanel(panelId)) {
     const empty = findPaneWithPanel(tree, 'apps-empty')
-    const host = firstPaneWhere(tree, (p) => p.tabs.some((t) => isAppPanel(t) || t === 'plugins'))
+    const host = firstPaneWhere(tree, (p) => p.tabs.some(isAppPanel))
     if (empty) {
       next = updatePane(tree, empty.id, (p) => ({
         ...p,
@@ -609,10 +615,37 @@ export function pruneMissingApps(tree: LayoutNode, validAppIds: Set<string>): La
 
 const MAX_DEPTH = 12
 
-/** Validates untrusted (persisted) data into a normalized layout, or `null`. */
+/**
+ * Resolves panes that held nothing but a retired tab (see `RETIRED_PANEL_IDS`).
+ * The Plugins tab used to take over the apps launcher's slot, so the first such
+ * pane becomes the launcher again when nothing else hosts apps; the rest are
+ * removed so no ghost slots are left behind.
+ */
+function resolveRetiredPanes(tree: LayoutNode, paneIds: string[]): LayoutNode | null {
+  if (paneIds.length === 0) return tree
+  let next: LayoutNode | null = tree
+  let drop = paneIds
+  const hostsApps = listPanels(tree).some((t) => isAppPanel(t) || t === 'apps-empty')
+  if (!hostsApps) {
+    next = updatePane(tree, paneIds[0], (p) => ({ ...p, tabs: ['apps-empty'], activeTab: 'apps-empty' }))
+    drop = paneIds.slice(1)
+  }
+  for (const id of drop) {
+    if (!next) break
+    next = removePaneNode(next, id)
+  }
+  return next
+}
+
+/**
+ * Validates untrusted (persisted) data into a normalized layout, or `null`.
+ * Also migrates layouts saved by older builds (retired tabs are dropped).
+ */
 export function parseLayout(raw: unknown): LayoutNode | null {
   const seenPanels = new Set<string>()
   const seenIds = new Set<string>()
+  /** Panes left empty only because their tabs were retired. */
+  const retiredPanes: string[] = []
 
   const uniqueId = (id: unknown, prefix: 'pane' | 'split'): string => {
     const ok = typeof id === 'string' && id.length > 0 && id.length < 80 && !seenIds.has(id)
@@ -627,15 +660,19 @@ export function parseLayout(raw: unknown): LayoutNode | null {
     if (v.type === 'pane') {
       if (!Array.isArray(v.tabs)) return null
       const tabs: DockPanelId[] = []
+      let hadRetired = false
       for (const t of v.tabs) {
-        if (isDockPanelId(t) && !seenPanels.has(t)) {
+        if (typeof t === 'string' && RETIRED_PANEL_IDS.has(t)) hadRetired = true
+        else if (isDockPanelId(t) && !seenPanels.has(t)) {
           seenPanels.add(t)
           tabs.push(t)
         }
       }
       // Empty panes are valid: they keep a slot's split proportions across restarts.
       const activeTab = isDockPanelId(v.activeTab) && tabs.includes(v.activeTab) ? v.activeTab : (tabs[0] ?? null)
-      return { type: 'pane', id: uniqueId(v.id, 'pane'), tabs, activeTab }
+      const id = uniqueId(v.id, 'pane')
+      if (hadRetired && tabs.length === 0) retiredPanes.push(id)
+      return { type: 'pane', id, tabs, activeTab }
     }
     if (v.type === 'split') {
       if ((v.direction !== 'row' && v.direction !== 'col') || !Array.isArray(v.children)) return null
@@ -661,7 +698,8 @@ export function parseLayout(raw: unknown): LayoutNode | null {
     return null
   }
 
-  const tree = visit(raw, 0)
+  const parsed = visit(raw, 0)
+  const tree = parsed ? resolveRetiredPanes(parsed, retiredPanes) : null
   return tree ? normalizeLayout(tree) : null
 }
 

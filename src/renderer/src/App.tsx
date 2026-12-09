@@ -1,23 +1,33 @@
 import * as React from 'react'
 
+import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { installStagehandTooltips } from '@/lib/stagehand-tooltip'
-import { DashboardProvider, ShellProvider, useDashboard } from '@/state/dashboard'
+import { DashboardProvider, ShellProvider, useDashboard, useShell } from '@/state/dashboard'
 import { LayoutProvider } from '@/state/layout'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { TitleBar } from '@/components/titlebar/title-bar'
 import { AppRail } from '@/components/rail/app-rail'
 import { DockWorkspace } from '@/components/layout/dock-workspace'
+import { PluginsView } from '@/components/slot/plugins-panel'
 import { SettingsDialog } from '@/components/dialogs/settings-dialog'
 import { AddAppDialog } from '@/components/dialogs/add-app-dialog'
 import { CommandPalette } from '@/components/dialogs/command-palette'
 import { Toaster } from '@/components/toaster'
 
 function Workspace() {
+  const { pluginsOpen } = useShell()
   return (
     <main className="flex min-h-0 flex-1">
       <AppRail />
-      <DockWorkspace />
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        {/* The dock stays mounted and laid out under the Plugins view: chat keeps
+            its place and native panes keep valid bounds for when they return. */}
+        <div inert={pluginsOpen} className={cn('flex min-h-0 min-w-0 flex-1', pluginsOpen && 'invisible')}>
+          <DockWorkspace />
+        </div>
+        {pluginsOpen && <PluginsView />}
+      </div>
     </main>
   )
 }

@@ -46,7 +46,7 @@ function RailButton({
       data-tooltip-hint={hint || undefined}
       data-tooltip-side="right"
       className={cn(
-        'relative flex size-9 items-center justify-center rounded-lg text-sidebar-foreground/70 transition-colors outline-none',
+        'relative flex size-9 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors outline-none',
         'hover:bg-[#2a2927] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
         active && 'bg-[#2c2b29] text-foreground',
         '[&_svg]:size-[18px]',
@@ -65,6 +65,7 @@ export function AppRail() {
     openAddApp,
     openEditApp,
     openSettings,
+    pluginsOpen,
     openPlugins,
     closePlugins,
     setPluginSettingsOpen,
@@ -73,7 +74,6 @@ export function AppRail() {
   } = useShell()
   const { visiblePanels, panelsInTree, openPanel, beginPanelDrag } = useLayout()
   const pluginUpdates = plugins.plugins.filter((p) => p.pendingUpdate).length
-  const pluginsVisible = visiblePanels.has('plugins')
 
   const onAppClick = (appId: string) => {
     if (dragJustEnded()) return
@@ -115,8 +115,7 @@ export function AppRail() {
   }
 
   const onPluginsClick = () => {
-    if (dragJustEnded()) return
-    if (pluginsVisible) closePlugins()
+    if (pluginsOpen) closePlugins()
     else openPlugins()
   }
 
@@ -128,9 +127,9 @@ export function AppRail() {
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
         {apps.apps.map((app) => {
           const panelId = appPanelId(app.id)
-          const isActive = visiblePanels.has(panelId)
+          // The Plugins browser covers the dock, so nothing in it reads as "on screen".
+          const isActive = !pluginsOpen && visiblePanels.has(panelId)
           const isDocked = isActive || panelsInTree.has(panelId)
-          const isLoaded = apps.loadedAppIds.includes(app.id)
           const hasError = Boolean(apps.appErrors[app.id])
           return (
             <div key={app.id} className="relative flex w-full justify-center">
@@ -138,15 +137,15 @@ export function AppRail() {
                 <span
                   aria-hidden
                   className={cn(
-                    'absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r-full bg-primary transition-opacity',
+                    'absolute top-2 bottom-2 left-0 w-[2px] bg-primary transition-opacity',
                     !isActive && 'opacity-35'
                   )}
                 />
               )}
               <RailButton
                 label={app.name}
-                description={app.description ?? hostFromUrl(app.url)}
-                hint="Click to open · Drag to dock · Right-click for options"
+                description={hasError ? 'Failed to load' : (app.description ?? hostFromUrl(app.url))}
+                hint="Drag to dock · Right-click for options"
                 active={isActive}
                 aria-pressed={isActive}
                 onClick={() => onAppClick(app.id)}
@@ -154,16 +153,11 @@ export function AppRail() {
                 onContextMenu={(e) => void onAppContextMenu(e, app)}
               >
                 <AppIconView icon={app.icon} className="size-[18px]" />
-                {isLoaded && !hasError && (
-                  <span
-                    aria-hidden
-                    className="absolute right-1 bottom-1 size-1.5 rounded-full bg-emerald-400 ring-2 ring-sidebar"
-                  />
-                )}
+                {/* Healthy apps stay quiet; only a failure earns a mark. */}
                 {hasError && (
                   <span
                     aria-hidden
-                    className="absolute right-1 bottom-1 size-1.5 rounded-full bg-destructive ring-2 ring-sidebar"
+                    className="absolute right-1 bottom-1 size-1.5 rounded-[1px] bg-destructive ring-2 ring-sidebar"
                   />
                 )}
               </RailButton>
@@ -172,7 +166,7 @@ export function AppRail() {
         })}
         <RailButton
           label="Add Website"
-          description="Pin any site to the rail"
+          description="Pin a site to the rail"
           onClick={openAddApp}
           className="text-muted-foreground/75 hover:text-foreground"
         >
@@ -186,7 +180,7 @@ export function AppRail() {
         {apps.manifestUrl && (
           <RailButton
             label="Sync Manifest"
-            description={manifestSyncing ? 'Syncing…' : 'Pull the latest app manifest'}
+            description={manifestSyncing ? 'Syncing…' : 'Pull the latest app list'}
             onClick={() => void syncManifest()}
             disabled={manifestSyncing}
           >
@@ -194,34 +188,33 @@ export function AppRail() {
           </RailButton>
         )}
         <div className="relative flex w-full justify-center">
-        {panelsInTree.has('plugins') && (
-          <span
-            aria-hidden
-            className={cn(
-              'absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r-full bg-primary',
-              !pluginsVisible && 'opacity-35'
-            )}
-          />
-        )}
-        <RailButton
-          label={pluginsVisible ? 'Close Plugins' : 'Plugins'}
-          description={pluginUpdates ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready` : 'Install and manage sandboxed plugins'}
-          hint="Drag onto a pane to dock"
-          active={pluginsVisible}
-          aria-pressed={pluginsVisible}
-          onClick={onPluginsClick}
-          onPointerDown={(e) => beginPanelDrag(e, 'plugins')}
-        >
-          <IconPuzzle />
-          {pluginUpdates > 0 && (
-            <span
-              aria-hidden
-              className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar"
-            />
+          {pluginsOpen && (
+            <span aria-hidden className="absolute top-2 bottom-2 left-0 w-[2px] bg-primary" />
           )}
-        </RailButton>
+          <RailButton
+            label="Plugins"
+            description={
+              pluginUpdates
+                ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready`
+                : 'Browse & manage'
+            }
+            hint={pluginsOpen ? 'Esc to return' : undefined}
+            active={pluginsOpen}
+            aria-pressed={pluginsOpen}
+            onClick={onPluginsClick}
+          >
+            <IconPuzzle />
+            {pluginUpdates > 0 && (
+              <span
+                aria-hidden
+                className="absolute top-0.5 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-[3px] bg-primary px-[3px] text-[9px] leading-none font-semibold text-primary-foreground tabular-nums ring-2 ring-sidebar"
+              >
+                {pluginUpdates}
+              </span>
+            )}
+          </RailButton>
         </div>
-        <RailButton label="Settings" description="Twitch account, rail apps & updates" onClick={() => openSettings()}>
+        <RailButton label="Settings" description="Account, apps & updates" onClick={() => openSettings()}>
           <IconSettings />
         </RailButton>
       </div>

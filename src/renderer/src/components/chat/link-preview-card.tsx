@@ -400,14 +400,16 @@ const LinkPreviewCard = React.forwardRef<
             className="block max-h-36 w-full border-b border-[#2e2e2c] bg-[#090909] object-cover"
           />
         )}
-        <div className="space-y-0.5 px-2.5 pt-2">
-          {data.title && (
-            <div className="line-clamp-2 text-[12px] leading-snug font-semibold text-foreground">{data.title}</div>
-          )}
-          {data.description && (
-            <div className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">{data.description}</div>
-          )}
-        </div>
+        {(data.title || data.description) && (
+          <div className="space-y-0.5 px-2.5 pt-2">
+            {data.title && (
+              <div className="line-clamp-2 text-[12px] leading-snug font-semibold text-foreground">{data.title}</div>
+            )}
+            {data.description && (
+              <div className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">{data.description}</div>
+            )}
+          </div>
+        )}
         <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-2.5">
           <div className="flex min-w-0 flex-1">
             <DomainLine data={data} url={url} />

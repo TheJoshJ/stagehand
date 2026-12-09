@@ -176,10 +176,11 @@ export function QuickActionsCard() {
                   type="button"
                   onClick={() => setColorIdx((i) => (i + 1) % ANNOUNCEMENT_COLORS.length)}
                   aria-label={`Announcement color: ${color.label}. Click to change.`}
-                  title={`Color: ${color.label}`}
-                  className="flex size-5 shrink-0 items-center justify-center rounded outline-none hover:bg-[#222220] focus-visible:ring-1 focus-visible:ring-ring"
+                  data-tooltip-title={`Color: ${color.label}`}
+                  data-tooltip-hint="Click to change"
+                  className="flex size-5 shrink-0 items-center justify-center rounded-[4px] outline-none hover:bg-[#222220] focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <span className="size-2.5 rounded-full" style={{ background: color.swatch }} />
+                  <span className="size-2.5 rounded-[2px]" style={{ background: color.swatch }} />
                 </button>
               ) : (
                 <span className="shrink-0 text-xs text-muted-foreground/70">@</span>

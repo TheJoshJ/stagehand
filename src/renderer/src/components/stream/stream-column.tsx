@@ -3,7 +3,7 @@ import { IconBrandTwitch, IconLock } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { connectionView, TONE_DOT } from '@/lib/connection'
-import { useDashboard, useShell } from '@/state/dashboard'
+import { useDashboard } from '@/state/dashboard'
 import { Column } from '@/components/panel'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -82,25 +82,18 @@ function ConnectCard() {
   )
 }
 
-/** Right-side dock header status for the Controls panel (live / offline / demo, or locked + connect). */
+/** Right-side dock header status for the Controls panel (live / offline / demo, or locked). */
 export function ControlsStatus() {
   const { auth, streamInfo } = useDashboard()
-  const { openSettings } = useShell()
   const conn = connectionView(auth)
 
+  // Read-only always renders ConnectCard at the top of the pane, which owns the
+  // sign-in action — the header only states the lock.
   if (conn.readOnly) {
     return (
       <span className="flex items-center gap-1.5 pr-1 text-[11px] text-muted-foreground">
         <IconLock className="size-3 text-muted-foreground/70" />
         Locked
-        <span className="text-muted-foreground/35">·</span>
-        <button
-          type="button"
-          onClick={() => openSettings()}
-          className="rounded-[2px] text-foreground/80 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          Connect
-        </button>
       </span>
     )
   }

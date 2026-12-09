@@ -61,7 +61,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-4rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-[#333331] bg-card text-card-foreground shadow-2xl outline-none sm:max-w-lg',
+          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-4rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-md border border-[#333331] bg-card text-card-foreground shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] outline-none sm:max-w-lg',
           'transition-[opacity,transform] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0',
           className
         )}
@@ -75,7 +75,7 @@ function DialogContent({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="absolute top-3 right-3"
+                className="absolute top-2 right-2.5"
                 aria-label="Close dialog"
               />
             }
@@ -92,7 +92,10 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn('flex shrink-0 flex-col gap-1 border-b border-border px-5 pt-4 pb-3.5 pr-12', className)}
+      className={cn(
+        'flex min-h-11 shrink-0 flex-col justify-center gap-1 border-b border-border py-2.5 pr-12 pl-5 select-none',
+        className
+      )}
       {...props}
     />
   )
@@ -113,7 +116,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="dialog-footer"
       className={cn(
-        'flex shrink-0 items-center justify-end gap-2 border-t border-border bg-[#151515] px-5 py-3 rounded-b-xl',
+        'flex shrink-0 items-center justify-end gap-2 rounded-b-[5px] border-t border-border bg-[#151515] px-5 py-2.5 select-none',
         className
       )}
       {...props}
@@ -125,7 +128,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('font-display text-lg leading-none font-medium tracking-wide', className)}
+      className={cn('font-display text-base leading-none font-medium tracking-wide', className)}
       {...props}
     />
   )

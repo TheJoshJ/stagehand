@@ -1,10 +1,12 @@
 import * as React from 'react'
 import {
+  IconAdjustmentsHorizontal,
   IconBookmark,
   IconLayoutBoard,
   IconLock,
   IconLockOpen,
   IconPin,
+  IconPuzzle,
   IconRefresh,
   IconRestore,
   IconSearch,
@@ -46,8 +48,7 @@ interface Command {
 const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywords: string }> = [
   { id: 'chat', label: 'Chat', keywords: 'messages twitch' },
   { id: 'activity', label: 'Activity', keywords: 'events feed alerts follows subs' },
-  { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' },
-  { id: 'plugins', label: 'Plugins', keywords: 'marketplace extensions install' }
+  { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' }
 ]
 
 const ICON = 'size-3.5'
@@ -76,9 +77,19 @@ function score(cmd: Command, q: string): number {
 const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
 const MOD_LABEL = isMac ? '⌘' : 'Ctrl'
 
+/** Display form of the palette shortcut (`Ctrl K` / `⌘ K`). */
+export const COMMAND_PALETTE_SHORTCUT = `${MOD_LABEL} K`
+
+const OPEN_EVENT = 'stagehand:command-palette'
+
+/** Opens the command palette from anywhere in the shell (title bar, empty panes). */
+export function openCommandPalette(): void {
+  window.dispatchEvent(new Event(OPEN_EVENT))
+}
+
 function useCommands(close: () => void): Command[] {
-  const { apps, windowState, setPlugins } = useDashboard()
-  const { openSettings, openPlugins } = useShell()
+  const { apps, plugins, windowState, setPlugins } = useDashboard()
+  const { openSettings, openPlugins, pluginsOpen } = useShell()
   const { panelsInTree, openPanel, presets, applyPreset, locked, setLocked, resetLayout } = useLayout()
   const { enabled: soundOn, toggle: toggleSound } = useActivitySoundSettings()
 
@@ -94,9 +105,19 @@ function useCommands(close: () => void): Command[] {
         keywords: b.keywords,
         hint: panelsInTree.has(b.id) ? 'Focus' : 'Panel',
         icon: <PanelIcon panelId={b.id} className={ICON} />,
-        run: () => (b.id === 'plugins' ? openPlugins() : openPanel(b.id))
+        run: () => openPanel(b.id)
       })
     }
+    // Not a dock panel: Plugins takes over the whole workspace.
+    cmds.push({
+      id: 'view:plugins',
+      group: 'panels',
+      label: 'Plugins',
+      keywords: 'marketplace extensions install browse manage sources',
+      hint: pluginsOpen ? 'Open' : 'Full view',
+      icon: <IconPuzzle className={ICON} />,
+      run: () => openPlugins()
+    })
     for (const app of apps.apps) {
       const panelId = appPanelId(app.id)
       cmds.push({
@@ -107,6 +128,28 @@ function useCommands(close: () => void): Command[] {
         hint: panelsInTree.has(panelId) ? 'Focus' : app.source === 'plugin' ? 'Plugin' : 'App',
         icon: <AppIconView icon={app.icon} className={ICON} />,
         run: () => openPanel(panelId)
+      })
+    }
+
+    // Dedicated setup windows (`manifest.setupUi`) of enabled plugins.
+    for (const plugin of plugins.plugins) {
+      if (!plugin.enabled || !plugin.manifest.setupUi) continue
+      const name = plugin.manifest.name
+      cmds.push({
+        id: `setup:${plugin.id}`,
+        group: 'panels',
+        label: `${name} Setup`,
+        keywords: 'plugin setup configure customize window open',
+        hint: 'Window',
+        icon: <IconAdjustmentsHorizontal className={ICON} />,
+        run: () => {
+          void api.plugins
+            .openSetup(plugin.id)
+            .then((r) => {
+              if (!r.ok) toast.error(`Could not open ${name} setup`, r.error)
+            })
+            .catch((err) => toast.error(`Could not open ${name} setup`, errText(err)))
+        }
       })
     }
 
@@ -218,10 +261,12 @@ function useCommands(close: () => void): Command[] {
     }))
   }, [
     apps.apps,
+    plugins.plugins,
     windowState.alwaysOnTop,
     setPlugins,
     openSettings,
     openPlugins,
+    pluginsOpen,
     panelsInTree,
     openPanel,
     presets,
@@ -233,6 +278,15 @@ function useCommands(close: () => void): Command[] {
     toggleSound,
     close
   ])
+}
+
+function FooterHint({ keys, children, className }: { keys: string; children: React.ReactNode; className?: string }) {
+  return (
+    <span className={cn('flex items-center gap-1.5', className)}>
+      <kbd className="font-sans text-muted-foreground/90">{keys}</kbd>
+      {children}
+    </span>
+  )
 }
 
 function PaletteBody({
@@ -296,14 +350,14 @@ function PaletteBody({
   let row = -1
   return (
     <>
-      <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-[#2a2a2a] px-4">
+      <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-[#2a2a2a] px-3.5">
         <IconSearch className="size-4 shrink-0 text-muted-foreground/70" />
         <input
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search panels, apps, layouts, actions…"
+          placeholder="Search panels, plugins, layouts, actions…"
           aria-label="Search commands"
           role="combobox"
           aria-expanded
@@ -313,9 +367,6 @@ function PaletteBody({
           spellCheck={false}
           className="h-full min-w-0 flex-1 bg-transparent text-[13.5px] select-text text-[#faf9f5] outline-none placeholder:text-muted-foreground/55"
         />
-        <kbd className="shrink-0 rounded border border-[#2a2a2a] bg-[#1c1c1a] px-1.5 py-px font-sans text-[10px] text-muted-foreground">
-          Esc
-        </kbd>
       </div>
       <div
         ref={listRef}
@@ -325,11 +376,11 @@ function PaletteBody({
         className="max-h-[min(420px,60vh)] min-h-0 overflow-y-auto p-1.5 [scrollbar-width:thin]"
       >
         {sections.length === 0 ? (
-          <p className="px-3 py-8 text-center text-[12px] text-muted-foreground">No commands match “{query.trim()}”.</p>
+          <p className="px-3 py-8 text-center text-[12px] text-muted-foreground">No matches for “{query.trim()}”</p>
         ) : (
           sections.map((section) => (
             <div key={section.id} role="group" aria-label={section.label} className="pb-1 last:pb-0">
-              <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-medium tracking-[0.08em] text-muted-foreground/70 uppercase">
+              <div className="px-2 pt-2 pb-1 text-[10.5px] font-medium tracking-[0.08em] text-muted-foreground/70 uppercase">
                 {section.label}
               </div>
               {section.items.map((cmd) => {
@@ -347,23 +398,29 @@ function PaletteBody({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => cmd.run()}
                     className={cn(
-                      'flex h-8 cursor-default items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors',
-                      selected ? 'bg-[#1c1c1a] text-[#faf9f5]' : 'text-foreground/85'
+                      'flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-[12.5px]',
+                      selected ? 'bg-[#222220] text-[#faf9f5]' : 'text-foreground/80'
                     )}
                   >
                     <span
                       className={cn(
                         'flex size-4 shrink-0 items-center justify-center',
-                        selected ? 'text-[#faf9f5]' : 'text-muted-foreground'
+                        selected ? 'text-[#faf9f5]' : 'text-muted-foreground/80'
                       )}
                     >
                       {cmd.icon}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{cmd.label}</span>
                     {cmd.hint && (
-                      <span className="shrink-0 text-[10.5px] text-muted-foreground/65">{cmd.hint}</span>
+                      <span
+                        className={cn(
+                          'shrink-0 text-[10.5px]',
+                          selected ? 'text-muted-foreground' : 'text-muted-foreground/55'
+                        )}
+                      >
+                        {cmd.hint}
+                      </span>
                     )}
-                    {selected && <span aria-hidden className="h-3.5 w-px shrink-0 rounded-full bg-[#c83232]" />}
                   </div>
                 )
               })}
@@ -371,10 +428,12 @@ function PaletteBody({
           ))
         )}
       </div>
-      <div className="flex h-8 shrink-0 items-center gap-3 rounded-b-xl border-t border-[#2a2a2a] bg-[#0f0f0e] px-4 text-[10.5px] text-muted-foreground/60">
-        <span>↑↓ navigate</span>
-        <span>↵ run</span>
-        <span className="ml-auto">{MOD_LABEL} K</span>
+      <div className="flex h-7 shrink-0 items-center gap-3.5 border-t border-[#2a2a2a] bg-[#0f0f0e] px-3.5 text-[10.5px] text-muted-foreground/55">
+        <FooterHint keys="↑↓">Navigate</FooterHint>
+        <FooterHint keys="↵">Run</FooterHint>
+        <FooterHint keys="Esc" className="ml-auto">
+          Close
+        </FooterHint>
       </div>
     </>
   )
@@ -393,8 +452,13 @@ export function CommandPalette() {
       if (e.repeat) return
       setOpen((o) => !o)
     }
+    const onOpen = () => setOpen(true)
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    window.addEventListener(OPEN_EVENT, onOpen)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener(OPEN_EVENT, onOpen)
+    }
   }, [])
 
   return (

@@ -248,7 +248,16 @@ function hitTestPane(x: number, y: number, panelId: DockPanelId, tree: LayoutNod
 /* Layout context                                                      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * What fills the area beside the rail: the docking workspace, or the
+ * full-workspace Plugins browser. The dock stays mounted underneath either way.
+ */
+export type WorkspaceSurface = 'dock' | 'plugins'
+
 export interface LayoutApi {
+  /** Anything that opens or rearranges panels switches back to `'dock'`. */
+  surface: WorkspaceSurface
+  setSurface: (surface: WorkspaceSurface) => void
   tree: LayoutNode
   locked: boolean
   setLocked: (locked: boolean) => void
@@ -289,6 +298,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
     restoredRef.current = saved !== null
     return saved ?? createDefaultLayout(null)
   })
+  const [surface, setSurface] = React.useState<WorkspaceSurface>('dock')
+  const showDock = React.useCallback(() => setSurface('dock'), [])
   const [locked, setLockedState] = React.useState<boolean>(loadLayoutLocked)
   const treeRef = React.useRef(tree)
   treeRef.current = tree
@@ -347,8 +358,17 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
     (paneId: string, panelId: DockPanelId) => setTree((t) => activateTabIn(t, paneId, panelId)),
     []
   )
-  const openPanel = React.useCallback((panelId: DockPanelId) => setTree((t) => openOrFocusPanel(t, panelId)), [])
-  const openViewerPanel = React.useCallback(() => setTree((t) => openViewerPanelIn(t)), [])
+  const openPanel = React.useCallback(
+    (panelId: DockPanelId) => {
+      showDock()
+      setTree((t) => openOrFocusPanel(t, panelId))
+    },
+    [showDock]
+  )
+  const openViewerPanel = React.useCallback(() => {
+    showDock()
+    setTree((t) => openViewerPanelIn(t))
+  }, [showDock])
   const closePanel = React.useCallback(
     (paneId: string, panelId: DockPanelId) => setTree((t) => closePanelIn(t, paneId, panelId)),
     []
@@ -371,8 +391,9 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
   const resetLayout = React.useCallback(() => {
     const appIds = new Set(apps.apps.map((a) => a.id))
     const current = apps.activeAppId && appIds.has(apps.activeAppId) ? apps.activeAppId : (apps.apps[0]?.id ?? null)
+    showDock()
     setTree(createDefaultLayout(current))
-  }, [apps.apps, apps.activeAppId])
+  }, [apps.apps, apps.activeAppId, showDock])
 
   const [presets, setPresetsState] = React.useState<LayoutPreset[]>(loadLayoutPresets)
   const presetsRef = React.useRef(presets)
@@ -413,9 +434,10 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
       // Drop tabs for apps / plugins that are no longer installed.
       const valid = new Set<string>(apps.apps.map((a) => a.id))
       for (const p of plugins.plugins) valid.add(`plugin:${p.id}`)
+      showDock()
       setTree(pruneMissingApps(stripViewerPanel(parsed), valid))
     },
-    [apps.apps, plugins.plugins]
+    [apps.apps, plugins.plugins, showDock]
   )
 
   const deletePreset = React.useCallback(
@@ -449,6 +471,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
         started = true
         // Detach every native view so the drag can travel over plugins freely.
         releaseLock = acquireOverlayLock()
+        // A drag from the rail needs panes to drop onto: reveal the dock.
+        showDock()
         document.documentElement.classList.add('dock-dragging')
         window.getSelection()?.removeAllRanges()
       }
@@ -482,7 +506,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('pointercancel', onCancel)
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('blur', onCancel)
-  }, [])
+  }, [showDock])
 
   const panelsInTree = React.useMemo(() => new Set(listPanels(tree)), [tree])
   const visiblePanels = React.useMemo(() => new Set(visiblePanelsOf(tree)), [tree])
@@ -490,6 +514,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
 
   const value = React.useMemo<LayoutApi>(
     () => ({
+      surface,
+      setSurface,
       tree,
       locked,
       setLocked,
@@ -512,6 +538,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
       beginPanelDrag
     }),
     [
+      surface,
       tree,
       locked,
       setLocked,

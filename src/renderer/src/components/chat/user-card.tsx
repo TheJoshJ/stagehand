@@ -97,7 +97,8 @@ export function UserCard({
   onClose: () => void
 }) {
   const { chat, auth, markChatDeleted, emotes } = useDashboard()
-  const { openSettings, settingsOpen, addAppOpen, safeLinkViewer, linkPreviewMode, trustedPreviewHosts } = useShell()
+  const { openSettings, settingsOpen, addAppOpen, pluginsOpen, safeLinkViewer, linkPreviewMode, trustedPreviewHosts } =
+    useShell()
   const historyWrapRef = React.useRef<HTMLDivElement>(null)
   const preview = useLinkHoverPreview(historyWrapRef, {
     mode: linkPreviewMode,
@@ -142,7 +143,7 @@ export function UserCard({
 
   // Escape closes the card while its tab is visible (unless a dialog or other handler took it).
   React.useEffect(() => {
-    if (!active || settingsOpen || addAppOpen) return
+    if (!active || settingsOpen || addAppOpen || pluginsOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (document.querySelector('[data-slot="popover-content"]')) return
@@ -151,7 +152,7 @@ export function UserCard({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, onClose, settingsOpen, addAppOpen])
+  }, [active, onClose, settingsOpen, addAppOpen, pluginsOpen])
 
   React.useEffect(() => {
     if (!banArmed) return

@@ -118,7 +118,7 @@ export function EmotePicker({
       role="dialog"
       aria-label="Emote picker"
       style={{ height }}
-      className="absolute right-2 bottom-full left-2 z-20 mb-1.5 ml-auto flex max-w-[340px] flex-col overflow-hidden rounded-lg border border-[#2a2a2a] bg-[#131312] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] select-none animate-in fade-in-0 slide-in-from-bottom-1 duration-150"
+      className="absolute right-2 bottom-full left-2 z-20 mb-1.5 ml-auto flex max-w-[340px] flex-col overflow-hidden rounded-md border border-[#2a2a2a] bg-[#131312] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] select-none animate-in fade-in-0 slide-in-from-bottom-1 duration-150"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-[#2a2a2a] px-2.5">
         <IconSearch className="size-3.5 shrink-0 text-muted-foreground/70" />
@@ -156,7 +156,7 @@ export function EmotePicker({
                 aria-label={emote.name}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => onPick(emote, e.shiftKey)}
-                className="flex aspect-square items-center justify-center rounded-md p-1 transition-colors outline-none hover:bg-[#1c1c1a] focus-visible:bg-[#1c1c1a] focus-visible:ring-1 focus-visible:ring-ring/60"
+                className="flex aspect-square items-center justify-center rounded-[4px] p-1 transition-colors outline-none hover:bg-[#1c1c1a] focus-visible:bg-[#1c1c1a] focus-visible:ring-1 focus-visible:ring-ring/60"
               >
                 <img
                   src={emote.url}

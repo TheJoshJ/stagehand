@@ -45,9 +45,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-2.5 px-5 py-4">
-      <h3 className="text-[12px] font-medium text-foreground/90">
-        {title}
-      </h3>
+      <h3 className="text-[12px] font-medium text-foreground/90 select-none">{title}</h3>
       {children}
     </section>
   )
@@ -55,7 +53,7 @@ function Section({
 
 function SubLabel({ children, htmlFor }: { children: React.ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="text-[11px] font-medium text-foreground/85">
+    <label htmlFor={htmlFor} className="text-[11px] font-medium text-foreground/85 select-none">
       {children}
     </label>
   )
@@ -266,29 +264,33 @@ function BroadcasterLogin() {
     return (
       <div className="flex flex-col gap-1.5">
         <SubLabel>Broadcaster</SubLabel>
-        <div className="flex items-center gap-2.5 rounded-md border border-border bg-[#141414] py-1.5 pr-1.5 pl-2">
+        <div className="flex items-center gap-2.5">
           {b.profileImageUrl ? (
-            <img src={b.profileImageUrl} alt="" className="size-7 rounded-full object-cover" draggable={false} />
+            <img
+              src={b.profileImageUrl}
+              alt=""
+              className="size-7 shrink-0 rounded-full object-cover"
+              draggable={false}
+            />
           ) : (
-            <span className="flex size-7 items-center justify-center rounded-full bg-[#1b1b19] text-[#a78bfa]">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#222220] text-[#a78bfa]">
               <IconBrandTwitch className="size-4" />
             </span>
           )}
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 select-none">
             <div className="truncate text-xs font-semibold">{b.displayName}</div>
             <div
-              className="flex items-center gap-1 text-[10.5px] text-muted-foreground"
+              className="truncate text-[10.5px] text-muted-foreground"
               title={auth.hasRefreshToken ? 'Token refreshes automatically' : undefined}
             >
-              <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
-              <span className="truncate">{via}</span>
+              {via}
             </div>
           </div>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Refresh token now"
-            title="Refresh token now"
+            aria-label="Refresh token"
+            title="Refresh token"
             disabled={busy !== null}
             onClick={() => void refresh()}
           >
@@ -304,7 +306,7 @@ function BroadcasterLogin() {
   }
 
   const header = (
-    <div className="flex min-w-0 flex-col">
+    <div className="flex min-w-0 flex-col select-none">
       <SubLabel>Broadcaster login</SubLabel>
       <span className="text-[10.5px] text-muted-foreground">Send chat, edit stream info, moderate</span>
     </div>
@@ -315,63 +317,58 @@ function BroadcasterLogin() {
   if (isConnecting && auth.deviceAuth) {
     const { userCode, verificationUri } = auth.deviceAuth
     return (
-      <div className="flex flex-col gap-2">
-        {header}
-        <div className="flex flex-col gap-2.5 rounded-md border border-border bg-[#141414] p-3" aria-live="polite">
-          <div className="flex items-center gap-2 text-[11.5px] font-medium text-foreground/90">
-            <Spinner className="size-3.5 text-[#a78bfa]" />
-            Complete sign-in in the Twitch window
-          </div>
+      <div className="flex flex-col gap-2" aria-live="polite">
+        <div className="flex min-w-0 flex-col select-none">
+          <SubLabel>Broadcaster login</SubLabel>
+          <span className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+            <Spinner className="size-3 text-[#a78bfa]" />
+            Waiting for sign-in in the Twitch window
+          </span>
+        </div>
 
-          <div className="flex items-center gap-2 rounded-md border border-[#2a2a2a] bg-[#0a0a0a] py-1.5 pr-1.5 pl-2.5">
-            <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-              Code
-            </span>
-            <code
-              className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold tracking-[0.18em] text-[#faf9f5] select-all"
-              aria-label={`Activation code ${userCode}`}
-            >
-              {formatUserCode(userCode)}
-            </code>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Copy activation code"
-              title="Copy code"
-              onClick={() => void copyCode(userCode)}
-            >
-              {codeCopied ? <IconCheck className="text-emerald-400" /> : <IconCopy />}
-            </Button>
-          </div>
+        <div className="flex h-9 items-center gap-2.5 rounded-md border border-border bg-[#121212] pr-1.5 pl-2.5">
+          <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase select-none">
+            Code
+          </span>
+          <code
+            className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold tracking-[0.18em] text-[#faf9f5] select-all"
+            aria-label={`Activation code ${userCode}`}
+          >
+            {formatUserCode(userCode)}
+          </code>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Copy activation code"
+            title="Copy code"
+            onClick={() => void copyCode(userCode)}
+          >
+            {codeCopied ? <IconCheck className="text-emerald-400" /> : <IconCopy />}
+          </Button>
+        </div>
 
-          <p className="text-[10.5px] leading-snug text-muted-foreground">
-            Sign in once and click <span className="text-foreground/85">Activate</span>, then{' '}
-            <span className="text-foreground/85">Authorize</span>. This also unlocks embedded Viewer Card history.
-          </p>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => void window.stagehand.twitch.focusAuthWindow()}
-            >
-              <IconBrandTwitch />
-              Show Twitch window
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Open ${displayHost(verificationUri)} in browser`}
-              title={`Open ${displayHost(verificationUri)} in default browser instead`}
-              onClick={() => void window.stagehand.window.openExternal(verificationUri)}
-            >
-              <IconExternalLink />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => void cancelConnect()}>
-              Cancel
-            </Button>
-          </div>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1"
+            onClick={() => void window.stagehand.twitch.focusAuthWindow()}
+          >
+            <IconBrandTwitch />
+            Show Twitch Window
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Open ${displayHost(verificationUri)} in browser`}
+            title={`Open ${displayHost(verificationUri)} in browser`}
+            onClick={() => void window.stagehand.window.openExternal(verificationUri)}
+          >
+            <IconExternalLink />
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void cancelConnect()}>
+            Cancel
+          </Button>
         </div>
       </div>
     )
@@ -417,13 +414,15 @@ function BroadcasterLogin() {
         {customOpen && (
           <div id="twitch-custom-app" className="mt-2 flex flex-col gap-2 border-l border-[#2a2a2a] pl-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10.5px] text-muted-foreground">Register an app, then paste its credentials</span>
+              <span className="text-[10.5px] text-muted-foreground select-none">
+                Register an app with this redirect URL
+              </span>
               <Button
                 variant="outline"
                 size="xs"
                 onClick={() => void window.stagehand.window.openExternal(CREATE_APP_URL)}
               >
-                Create Twitch App
+                Create App
                 <IconExternalLink />
               </Button>
             </div>
@@ -431,8 +430,8 @@ function BroadcasterLogin() {
             <button
               type="button"
               onClick={() => void copyRedirect(redirectUri)}
-              title="Paste this as the OAuth Redirect URL in your Twitch app"
-              className="group flex h-7 items-center gap-2 rounded-md border border-dashed border-[#363634] bg-[#101010] px-2 text-left outline-none transition-colors hover:border-[#4a4945] focus-visible:ring-2 focus-visible:ring-ring/60"
+              title="Copy redirect URL"
+              className="group flex h-8 items-center gap-2 rounded-md border border-border bg-[#121212] px-2.5 text-left outline-none transition-colors hover:border-[#363634] focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
                 Redirect
@@ -565,9 +564,9 @@ function RailAppsSection() {
       </form>
 
       {custom.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border">
+        <ul className="-mb-1 flex flex-col divide-y divide-border/70">
           {custom.map((app) => (
-            <li key={app.id} className="flex items-center gap-2 bg-[#141414] py-1 pr-1 pl-2">
+            <li key={app.id} className="flex h-8 items-center gap-2 select-none">
               <AppIconView icon={app.icon} className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate text-xs font-medium">{app.name}</span>
               <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted-foreground">{hostFromUrl(app.url)}</span>
@@ -599,7 +598,7 @@ function RailAppsSection() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Footer: version / updates + demo switch                             */
+/* Footer: version / updates                                           */
 /* ------------------------------------------------------------------ */
 
 function UpdateButton() {
@@ -664,6 +663,42 @@ function UpdateButton() {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* General                                                             */
+/* ------------------------------------------------------------------ */
+
+/** One flat setting row: label (+ quiet hint) left, switch right. The whole row toggles. */
+function SwitchRow({
+  id,
+  label,
+  hint,
+  checked,
+  disabled,
+  onCheckedChange
+}: {
+  id: string
+  label: string
+  hint?: string
+  checked: boolean
+  disabled?: boolean
+  onCheckedChange: (next: boolean) => void
+}) {
+  return (
+    <label htmlFor={id} className="flex h-9 cursor-pointer items-center gap-2 select-none">
+      <span className="text-[12px] text-foreground/90">{label}</span>
+      {hint && <span className="min-w-0 truncate text-[10.5px] text-muted-foreground/80">{hint}</span>}
+      <Switch
+        id={id}
+        size="sm"
+        className="ml-auto"
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+      />
+    </label>
+  )
+}
+
 function DemoSwitch() {
   const { auth, setAuth } = useDashboard()
   const [busy, setBusy] = React.useState(false)
@@ -681,10 +716,14 @@ function DemoSwitch() {
   }
 
   return (
-    <div className="flex items-center gap-2 text-[11px] text-muted-foreground select-none">
-      <span aria-hidden>Demo Mode</span>
-      <Switch size="sm" checked={isDemo} disabled={busy} onCheckedChange={(v) => void toggle(v)} aria-label="Demo Mode" />
-    </div>
+    <SwitchRow
+      id="settings-demo-mode"
+      label="Demo Mode"
+      hint="Simulated chat and events"
+      checked={isDemo}
+      disabled={busy}
+      onCheckedChange={(v) => void toggle(v)}
+    />
   )
 }
 
@@ -704,16 +743,25 @@ function StartupSwitch() {
   }
 
   return (
-    <div className="flex items-center gap-2 text-[11px] text-muted-foreground select-none">
-      <span aria-hidden>Launch on startup</span>
-      <Switch
-        size="sm"
-        checked={windowState.openAtLogin}
-        disabled={busy}
-        onCheckedChange={(v) => void toggle(v)}
-        aria-label="Launch on startup"
-      />
-    </div>
+    <SwitchRow
+      id="settings-open-at-login"
+      label="Launch on startup"
+      checked={windowState.openAtLogin}
+      disabled={busy}
+      onCheckedChange={(v) => void toggle(v)}
+    />
+  )
+}
+
+function GeneralSection() {
+  return (
+    <section className="flex flex-col px-5 pt-4 pb-2.5">
+      <h3 className="pb-1 text-[12px] font-medium text-foreground/90 select-none">General</h3>
+      <div className="flex flex-col divide-y divide-border/70">
+        <StartupSwitch />
+        <DemoSwitch />
+      </div>
+    </section>
   )
 }
 
@@ -726,8 +774,8 @@ export function SettingsDialog() {
   return (
     <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
       <DialogContent className="sm:max-w-[460px]">
-        <DialogHeader className="pb-3">
-          <DialogTitle className="text-base">Settings</DialogTitle>
+        <DialogHeader>
+          <DialogTitle>Settings</DialogTitle>
         </DialogHeader>
         <DialogBody className="divide-y divide-border p-0">
           <Section title="Twitch">
@@ -736,17 +784,13 @@ export function SettingsDialog() {
             <BroadcasterLogin />
           </Section>
           <RailAppsSection />
+          <GeneralSection />
         </DialogBody>
-        <DialogFooter className="justify-between py-2.5">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[11px] text-muted-foreground">v{update.currentVersion || '—'}</span>
-            <UpdateButton />
-          </div>
-          <div className="flex items-center gap-3">
-            <StartupSwitch />
-            <span aria-hidden className="h-3.5 w-px bg-border" />
-            <DemoSwitch />
-          </div>
+        <DialogFooter className="justify-between py-2">
+          <span className="font-mono text-[11px] text-muted-foreground">
+            Stagehand v{update.currentVersion || '—'}
+          </span>
+          <UpdateButton />
         </DialogFooter>
       </DialogContent>
     </Dialog>

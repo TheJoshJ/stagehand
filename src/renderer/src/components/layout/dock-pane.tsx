@@ -22,44 +22,13 @@ import { UserCard } from '@/components/chat/user-card'
 import { ChatHeaderActions, ChatPanel } from '@/components/chat/chat-panel'
 import { ActivityFeed, ActivityFeedActions } from '@/components/events/activity-feed'
 import { ControlsStatus, StreamColumn } from '@/components/stream/stream-column'
-import { PluginsPanel } from '@/components/slot/plugins-panel'
 import { AppPanelActions, AppPanelView, AppsLauncher } from '@/components/slot/app-slot'
 import { PanelIcon, usePanelLabel } from '@/components/layout/panel-info'
+import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
 /* ------------------------------------------------------------------ */
 /* Header controls                                                     */
 /* ------------------------------------------------------------------ */
-
-function PluginsHeaderActions() {
-  const { plugins, setPlugins } = useDashboard()
-  const [checking, setChecking] = React.useState(false)
-  const busy = checking || plugins.checkingUpdates
-  const check = async () => {
-    setChecking(true)
-    try {
-      const r = await window.stagehand.plugins.checkUpdates()
-      if (r.ok) {
-        if (r.data) setPlugins(r.data)
-      } else toast.error('Update check failed', r.error)
-    } catch (err) {
-      toast.error('Update check failed', err instanceof Error ? err.message : String(err))
-    } finally {
-      setChecking(false)
-    }
-  }
-  return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      aria-label="Check for plugin updates"
-      title="Check for plugin updates"
-      disabled={busy}
-      onClick={() => void check()}
-    >
-      <IconRefresh className={cn(busy && 'animate-spin')} />
-    </Button>
-  )
-}
 
 function EmptyAppsHeaderActions() {
   const { openAddApp } = useShell()
@@ -161,8 +130,6 @@ function PanelActions({ panelId }: { panelId: DockPanelId }) {
       return <ControlsStatus />
     case 'chat':
       return <ChatHeaderActions />
-    case 'plugins':
-      return <PluginsHeaderActions />
     case 'viewer':
       return <ViewerHeaderActions />
     default:
@@ -202,7 +169,7 @@ function DockTab({
   const label = usePanelLabel(panelId)
   const isApp = isAppPanel(panelId)
   const appId = appIdOf(panelId)
-  const loaded = appId != null && apps.loadedAppIds.includes(appId)
+  const failed = appId != null && Boolean(apps.appErrors[appId])
 
   return (
     <div
@@ -219,18 +186,17 @@ function DockTab({
         type="button"
         role="tab"
         aria-selected={active}
-        title={draggable ? `${label} — drag to move` : label}
+        data-tooltip-title={label}
+        data-tooltip-desc={failed ? 'Failed to load' : undefined}
+        data-tooltip-hint={draggable ? 'Drag to move' : undefined}
         onPointerDown={(e) => draggable && beginPanelDrag(e, panelId)}
         onClick={() => !dragJustEnded() && activateTab(paneId, panelId)}
-        className={cn(
-          'relative inline-flex h-full min-w-0 items-center gap-1.5 font-display text-[13px] font-medium tracking-wide whitespace-nowrap outline-none focus-visible:text-foreground'
-        )}
+        className="relative inline-flex h-full min-w-0 items-center gap-1.5 font-display text-[13px] font-medium tracking-wide whitespace-nowrap outline-none focus-visible:text-foreground"
       >
         {isApp && <PanelIcon panelId={panelId} className={cn('shrink-0', !active && 'opacity-80')} />}
         <span className="max-w-[160px] truncate">{label}</span>
-        {loaded && (
-          <span aria-label="Loaded" title="Loaded in background" className={cn('size-1.5 shrink-0 rounded-full bg-emerald-400/80', active && 'invisible')} />
-        )}
+        {/* Healthy apps stay quiet; only a failure earns a mark. */}
+        {failed && <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-destructive" />}
         {panelId === 'activity' && (
           <span className={cn('contents', active && 'invisible')}>
             <ActivityBadge />
@@ -276,21 +242,24 @@ function PaneHeader({ node }: { node: PaneNode }) {
       data-dock-header
       className="flex h-9 shrink-0 items-stretch gap-2 border-b border-border bg-[#131312] px-1.5 pt-1 select-none"
     >
-      <div role="tablist" className="-mb-px flex min-w-0 items-stretch gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
-        {node.tabs.map((tab) => (
-          <DockTab
-            key={tab}
-            paneId={node.id}
-            panelId={tab}
-            active={tab === node.activeTab}
-            canClose={canClose}
-            draggable={!locked}
-            dragging={draggingPanel === tab}
-          />
-        ))}
-      </div>
+      {node.tabs.length > 0 && (
+        <div role="tablist" className="-mb-px flex min-w-0 items-stretch gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+          {node.tabs.map((tab) => (
+            <DockTab
+              key={tab}
+              paneId={node.id}
+              panelId={tab}
+              active={tab === node.activeTab}
+              canClose={canClose}
+              draggable={!locked}
+              dragging={draggingPanel === tab}
+            />
+          ))}
+        </div>
+      )}
       {empty && (
-        <span className="flex items-center px-1.5 pb-1 font-display text-[12px] tracking-wide text-muted-foreground/50">
+        // 11px inset lines the label up with a tab's label (border + left padding).
+        <span className="flex items-center pb-1 pl-[11px] font-display text-[13px] tracking-wide text-muted-foreground/50">
           Empty
         </span>
       )}
@@ -328,7 +297,7 @@ function ViewerCardView({
   onClose: () => void
 }) {
   const { apps } = useDashboard()
-  const { settingsOpen, addAppOpen } = useShell()
+  const { settingsOpen, addAppOpen, pluginsOpen } = useShell()
   const slotRef = React.useRef<HTMLDivElement>(null)
   const error = apps.appErrors[VIEWER_CARD_VIEW_ID]
   const loading = apps.loadingAppId === VIEWER_CARD_VIEW_ID
@@ -368,7 +337,7 @@ function ViewerCardView({
   // Escape closes the tab while visible (same rules as <UserCard />). Keys typed
   // inside the native view itself never reach this window.
   React.useEffect(() => {
-    if (!active || settingsOpen || addAppOpen) return
+    if (!active || settingsOpen || addAppOpen || pluginsOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (document.querySelector('[data-slot="popover-content"]')) return
@@ -377,7 +346,7 @@ function ViewerCardView({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, onClose, settingsOpen, addAppOpen])
+  }, [active, onClose, settingsOpen, addAppOpen, pluginsOpen])
 
   if (!active) return null
   if (!signedIn) {
@@ -461,8 +430,6 @@ function BuiltinContent({ panelId, active }: { panelId: DockPanelId; active: boo
       return <StreamColumn embedded />
     case 'chat':
       return <ChatPanel />
-    case 'plugins':
-      return <PluginsPanel />
     default:
       return <AppsLauncher />
   }
@@ -502,8 +469,16 @@ const PaneBody = React.memo(function PaneBody({
 
 function EmptyPaneBody() {
   return (
-    <div className="flex flex-1 items-center justify-center bg-background px-6 text-center text-[12px] text-muted-foreground/60 select-none">
-      Drop a panel here or open one from the rail
+    <div className="flex flex-1 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 bg-background px-6 text-center text-[12px] text-muted-foreground/60 select-none">
+      <span>Drop a panel here, or press</span>
+      <button
+        type="button"
+        aria-label="Open command palette"
+        onClick={openCommandPalette}
+        className="rounded-[3px] border border-[#2a2a28] px-1 text-[10px] leading-[15px] whitespace-nowrap text-muted-foreground/80 transition-colors outline-none hover:border-[#3a3937] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        {COMMAND_PALETTE_SHORTCUT}
+      </button>
     </div>
   )
 }

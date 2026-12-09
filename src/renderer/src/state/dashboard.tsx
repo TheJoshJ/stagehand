@@ -326,12 +326,13 @@ export interface ShellUi {
   editingApp: LeftAppItem | null
   openAddApp: () => void
   openEditApp: (app: LeftAppItem) => void
-  /** True while the Plugins browser is docked and visible in a pane. */
+  /** True while the full-workspace Plugins browser covers the dock. */
   pluginsOpen: boolean
-  setPluginsOpen: (open: boolean) => void
-  /** Installed plugin to expand/scroll to when the plugins panel opens. */
+  /** Plugin whose page the Plugins browser should open on. */
   focusedPluginId: string | null
+  /** Switches the workspace to the Plugins browser (optionally straight to one plugin's page). */
   openPlugins: (pluginId?: string) => void
+  /** Returns from the Plugins browser to the dock workspace. */
   closePlugins: () => void
   /** Plugin ids whose docked pane currently shows the in-pane settings view. */
   openPluginSettingsIds: ReadonlySet<string>
@@ -477,8 +478,8 @@ export function ShellProvider({
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [addAppOpen, setAddAppOpen] = React.useState(false)
   const [editingApp, setEditingApp] = React.useState<LeftAppItem | null>(null)
-  const { visiblePanels, panelsInTree, openPanel, openViewerPanel, closePanelEverywhere } = useLayout()
-  const pluginsOpen = visiblePanels.has('plugins')
+  const { surface, setSurface, panelsInTree, openViewerPanel, closePanelEverywhere } = useLayout()
+  const pluginsOpen = surface === 'plugins'
   const [focusedPluginId, setFocusedPluginId] = React.useState<string | null>(null)
   const [manifestSyncing, setManifestSyncing] = React.useState(false)
   const [chatFontSize, setChatFontSize] = usePersistentValue('stagehand.chatFontSize', DEFAULT_CHAT_FONT_SIZE, parseFontSize)
@@ -534,19 +535,15 @@ export function ShellProvider({
   const openPlugins = React.useCallback(
     (pluginId?: string) => {
       setFocusedPluginId(pluginId ?? null)
-      // Dock (or focus) the Plugins browser in the workspace.
-      openPanel('plugins')
+      setSurface('plugins')
     },
-    [openPanel]
+    [setSurface]
   )
-  const closePlugins = React.useCallback(() => {
-    closePanelEverywhere('plugins')
-    setFocusedPluginId(null)
-  }, [closePanelEverywhere])
-  const setPluginsOpen = React.useCallback(
-    (open: boolean) => (open ? openPlugins() : closePlugins()),
-    [openPlugins, closePlugins]
-  )
+  const closePlugins = React.useCallback(() => setSurface('dock'), [setSurface])
+  // The browser can also be left by opening a panel; forget the target either way.
+  React.useEffect(() => {
+    if (!pluginsOpen) setFocusedPluginId(null)
+  }, [pluginsOpen])
 
   const [openPluginSettingsIds, setOpenPluginSettingsIds] = React.useState<ReadonlySet<string>>(() => new Set())
   const setPluginSettingsOpen = React.useCallback((pluginId: string, open: boolean) => {
@@ -646,7 +643,6 @@ export function ShellProvider({
       openAddApp,
       openEditApp,
       pluginsOpen,
-      setPluginsOpen,
       focusedPluginId,
       openPlugins,
       closePlugins,
@@ -683,7 +679,6 @@ export function ShellProvider({
       openAddApp,
       openEditApp,
       pluginsOpen,
-      setPluginsOpen,
       focusedPluginId,
       openPlugins,
       closePlugins,

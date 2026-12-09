@@ -102,6 +102,39 @@ describe('layout-tree', () => {
     expect(listPanes(stripped)[0].tabs).toEqual([])
   })
 
+  it('migrates the retired Plugins tab out of saved layouts', () => {
+    const pane = (id: string, tabs: string[]) => ({ type: 'pane', id, tabs, activeTab: tabs[tabs.length - 1] })
+    const row = (...children: unknown[]) => ({
+      type: 'split',
+      id: 'root',
+      direction: 'row',
+      sizes: children.map(() => 100 / children.length),
+      children
+    })
+    const tabsOf = (raw: unknown) => listPanes(parseLayout(raw)!).map((p) => p.tabs)
+
+    // Sharing a pane: the tab is dropped and a neighbour becomes active.
+    const shared = parseLayout(row(pane('a', ['app:x', 'plugins']), pane('b', ['chat'])))!
+    expect(listPanes(shared).map((p) => p.tabs)).toEqual([['app:x'], ['chat']])
+    expect(listPanes(shared)[0].activeTab).toBe('app:x')
+
+    // Alone, with nothing else hosting apps: the launcher takes its slot back.
+    expect(tabsOf(row(pane('a', ['plugins']), pane('b', ['activity']), pane('c', ['chat'])))).toEqual([
+      ['apps-empty'],
+      ['activity'],
+      ['chat']
+    ])
+
+    // Alone, next to an app pane: the pane goes away instead of leaving a ghost slot.
+    expect(tabsOf(row(pane('a', ['plugins']), pane('b', ['app:x']), pane('c', ['chat'])))).toEqual([['app:x'], ['chat']])
+
+    // A whole layout that was only Plugins still restores to something usable.
+    expect(tabsOf(pane('a', ['plugins']))).toEqual([['apps-empty']])
+
+    // Deliberately empty panes are untouched.
+    expect(tabsOf(row(pane('a', []), pane('b', ['chat'])))).toEqual([[], ['chat']])
+  })
+
   it('refuses to close the last remaining pane', () => {
     const single = createPane([])
     expect(closePane(single, single.id)).toBe(single)

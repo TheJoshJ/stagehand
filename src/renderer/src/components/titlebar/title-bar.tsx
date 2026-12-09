@@ -12,6 +12,7 @@ import {
   IconPlus,
   IconRefresh,
   IconRestore,
+  IconSearch,
   IconSquare,
   IconX
 } from '@tabler/icons-react'
@@ -24,6 +25,7 @@ import { useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BUILTIN_PANEL_LABELS, PanelIcon } from '@/components/layout/panel-info'
+import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
 function TitleIconButton({
   label,
@@ -51,6 +53,26 @@ function TitleIconButton({
     >
       {children}
     </Button>
+  )
+}
+
+/** Quiet entry point to the command palette; the key cap doubles as the shortcut hint. */
+function CommandTrigger() {
+  return (
+    <button
+      type="button"
+      aria-label="Command palette"
+      data-tooltip-title="Command palette"
+      data-tooltip-desc="Jump to panels, apps, layouts & actions"
+      data-tooltip-side="bottom"
+      onClick={openCommandPalette}
+      className="app-no-drag group/cmd inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground transition-colors outline-none hover:bg-[#1e1e1c] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      <IconSearch className="size-4" />
+      <kbd className="rounded-[3px] border border-[#2a2a28] px-1 font-sans text-[10px] leading-[15px] whitespace-nowrap text-muted-foreground/75 transition-colors group-hover/cmd:border-[#3a3937] group-hover/cmd:text-foreground/85">
+        {COMMAND_PALETTE_SHORTCUT}
+      </kbd>
+    </button>
   )
 }
 
@@ -104,10 +126,7 @@ function UpdatePill() {
 }
 
 const MENU_ROW =
-  'flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-left text-[12.5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
-
-/** Plugins has its own rail button, so the menu only lists the workspace panels. */
-const WORKSPACE_PANELS = BUILTIN_PANELS.filter((id) => id !== 'plugins')
+  'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[12.5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
 
 const SECTION_LABEL = 'px-2 pt-1 pb-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase'
 
@@ -134,7 +153,7 @@ function LayoutPresets() {
       toast.success('Layout saved', trimmed)
       cancel()
     } else {
-      toast.error('Preset limit reached', `Delete a preset to save more (max ${MAX_LAYOUT_PRESETS}).`)
+      toast.error('Layout limit reached', `Delete one to save more (max ${MAX_LAYOUT_PRESETS}).`)
     }
   }
 
@@ -146,15 +165,18 @@ function LayoutPresets() {
           <button
             type="button"
             onClick={() => applyPreset(p.id)}
-            title={`Apply “${p.name}”`}
+            data-tooltip-title="Apply layout"
+            data-tooltip-desc={p.name}
+            data-tooltip-side="left"
             className={cn(MENU_ROW, 'pr-7 text-foreground/90 hover:bg-[#2a2927]')}
           >
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
           </button>
           <button
             type="button"
-            aria-label="Delete preset"
-            title="Delete preset"
+            aria-label={`Delete ${p.name}`}
+            data-tooltip-title="Delete layout"
+            data-tooltip-side="right"
             onClick={() => deletePreset(p.id)}
             className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 transition-[opacity,color,background-color] outline-none group-hover/preset:opacity-100 hover:bg-[#3a3937] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring"
           >
@@ -164,7 +186,7 @@ function LayoutPresets() {
       ))}
       {naming ? (
         <form
-          className="flex h-7 items-center gap-1 px-1"
+          className="flex h-7 items-center gap-1 px-0.5"
           onSubmit={(e) => {
             e.preventDefault()
             commit()
@@ -174,8 +196,8 @@ function LayoutPresets() {
             ref={inputRef}
             value={name}
             maxLength={MAX_PRESET_NAME}
-            placeholder="Preset name…"
-            aria-label="Preset name"
+            placeholder="Layout name…"
+            aria-label="Layout name"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
@@ -188,7 +210,9 @@ function LayoutPresets() {
           />
           <button
             type="submit"
-            aria-label="Save preset"
+            aria-label="Save layout"
+            data-tooltip-title="Save layout"
+            data-tooltip-side="right"
             disabled={!name.trim()}
             className="flex size-6 shrink-0 items-center justify-center rounded-[4px] text-primary transition-colors outline-none hover:bg-[#2a2927] focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
           >
@@ -238,9 +262,9 @@ function PanelsMenu() {
       >
         <IconLayoutGridAdd />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-56 p-1 select-none">
+      <PopoverContent align="end" className="w-56 rounded-md p-1 select-none">
         <div className={SECTION_LABEL}>Panels</div>
-        {WORKSPACE_PANELS.map((id) => {
+        {BUILTIN_PANELS.map((id) => {
           const docked = panelsInTree.has(id)
           return (
             <button
@@ -301,6 +325,7 @@ export function TitleBar() {
 
       <div className="ml-auto flex h-full items-center gap-1">
         <UpdatePill />
+        <CommandTrigger />
         <PanelsMenu />
         <TitleIconButton
           label={locked ? 'Unlock layout' : 'Lock layout'}

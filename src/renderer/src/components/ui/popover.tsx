@@ -62,7 +62,7 @@ function PopoverContent({
           data-slot="popover-content"
           initialFocus={initialFocus}
           className={cn(
-            'z-50 w-72 origin-(--transform-origin) rounded-lg border border-[#3a3a38] bg-[#1f1f1d] p-2 text-popover-foreground shadow-2xl outline-none',
+            'z-50 w-72 origin-(--transform-origin) rounded-md border border-[#3a3a38] bg-[#1f1f1d] p-2 text-popover-foreground shadow-2xl outline-none',
             'transition-[opacity,transform] duration-100 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0',
             className
           )}

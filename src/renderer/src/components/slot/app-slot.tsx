@@ -4,7 +4,6 @@ import {
   IconAlertTriangle,
   IconArrowLeft,
   IconExternalLink,
-  IconLayoutGrid,
   IconPencil,
   IconPlus,
   IconPuzzle,
@@ -23,7 +22,7 @@ import { useDashboard, useShell } from '@/state/dashboard'
 import { dragJustEnded, useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { PLUGIN_STATUS_STYLE, PluginLogsView, PluginSettingsForm } from '@/components/slot/plugins-panel'
+import { FlatTab, PLUGIN_STATUS_STYLE, PluginLogsView, PluginSettingsForm } from '@/components/slot/plugins-panel'
 import type { InstalledPluginView } from '@shared/plugin-types'
 import type { LeftAppItem } from '@shared/types'
 
@@ -55,8 +54,8 @@ function openPluginSetup(pluginId: string, name: string): void {
 }
 
 /**
- * Header icon button for app panes. Uses a native `title` tooltip: a DOM
- * tooltip could open underneath a neighbouring native view.
+ * Header icon button for app panes. The `title` is picked up by the overlay
+ * tooltip, which renders above neighbouring native views.
  */
 function PaneIconButton({
   label,
@@ -133,10 +132,11 @@ export function AppPanelActions({ appId }: { appId: string }) {
 
   return (
     <>
-      {loading && <Spinner className="mr-1" />}
+      {/* The spinning icon is the only loading indicator in the header. */}
       <PaneIconButton
-        label={pluginId ? `Reload ${app.name} (worker + panel)` : `Reload ${app.name}`}
+        label={loading ? `Loading ${app.name}…` : `Reload ${app.name}`}
         onClick={() => reloadApp(app)}
+        className={cn(loading && 'text-foreground')}
       >
         <IconRefresh className={cn(loading && 'animate-spin')} />
       </PaneIconButton>
@@ -179,7 +179,7 @@ export function AppPanelActions({ appId }: { appId: string }) {
   )
 }
 
-function AppErrorCard({
+function AppErrorState({
   appName,
   error,
   onReload,
@@ -190,24 +190,25 @@ function AppErrorCard({
   onReload: () => void
   onClose: () => void
 }) {
-  // Errored apps are never attached natively, so this DOM card is visible as-is.
+  // Errored apps are never attached natively, so this DOM state is visible as-is.
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-background p-6">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 text-center">
-        <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full border border-destructive/30 bg-destructive/10 text-[#ff7a70]">
-          <IconAlertTriangle className="size-5" />
-        </div>
-        <h3 className="font-display text-base font-medium">{appName} failed to load</h3>
-        <p className="mt-1.5 text-xs break-words text-muted-foreground">{error}</p>
-        <div className="mt-4 flex justify-center gap-2">
-          <Button size="sm" onClick={onReload}>
-            <IconRefresh />
-            Reload
-          </Button>
-          <Button size="sm" variant="outline" onClick={onClose}>
-            Close panel
-          </Button>
-        </div>
+    <div
+      role="alert"
+      className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0a0a0a] px-6 text-center"
+    >
+      <IconAlertTriangle className="size-5 text-[#ff7a70]" />
+      <div className="space-y-1">
+        <p className="text-[12.5px] font-medium text-foreground">{appName} failed to load</p>
+        <p className="max-w-xs text-[11.5px] break-words text-muted-foreground select-text">{error}</p>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <Button size="sm" variant="outline" onClick={onReload}>
+          <IconRefresh />
+          Retry
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Close panel
+        </Button>
       </div>
     </div>
   )
@@ -257,81 +258,77 @@ function PluginSettingsSurface({
       }}
       className="absolute inset-0 z-10 flex flex-col overflow-hidden bg-background outline-none"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-[#131312] px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Button variant="ghost" size="xs" onClick={onBack} title="Back to plugin (Esc)" className="-ml-1.5 shrink-0">
-            <IconArrowLeft />
-            Back
-          </Button>
-          <span className="truncate text-[12.5px] font-medium">{name}</span>
-          {plugin && (
-            <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">v{plugin.manifest.version}</span>
-          )}
+      <div className="@container flex h-9 shrink-0 items-stretch border-b border-[#282826] bg-[#0d0d0c] pr-1.5 select-none">
+        <button
+          type="button"
+          onClick={onBack}
+          title={`Back to ${name} (Esc)`}
+          className="group/exit flex min-w-0 items-center gap-1.5 border-r border-[#282826] pr-3 pl-2.5 text-[12px] font-medium text-muted-foreground transition-colors outline-none hover:bg-[#161615] hover:text-foreground focus-visible:bg-[#161615] focus-visible:text-foreground"
+        >
+          <IconArrowLeft className="size-3.5 shrink-0 transition-transform duration-150 group-hover/exit:-translate-x-0.5" />
+          <span className="max-w-[140px] truncate">{name}</span>
+        </button>
+        {plugin && (
+          <div role="tablist" aria-label={`${name} views`} className="flex shrink-0 items-stretch gap-4 pl-3.5">
+            <FlatTab active={tab === 'settings'} onClick={() => setTab('settings')}>
+              Settings
+            </FlatTab>
+            <FlatTab active={tab === 'logs'} onClick={() => setTab('logs')}>
+              Logs
+              {plugin.logs.length > 0 && (
+                <span className="font-normal text-muted-foreground tabular-nums">{plugin.logs.length}</span>
+              )}
+            </FlatTab>
+          </div>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
           {plugin && status && (
             <span
-              className="flex shrink-0 items-center gap-1 text-[10.5px] text-muted-foreground"
-              title={plugin.status === 'error' && plugin.error ? plugin.error : undefined}
+              className="mr-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"
+              title={plugin.status === 'error' && plugin.error ? plugin.error : status.label}
             >
-              <span className={cn('size-1.5 rounded-full', status.dot)} />
-              {status.label}
+              <span aria-hidden className={cn('size-1.5 rounded-full', status.dot)} />
+              <span className="hidden @md:inline">{status.label}</span>
+              <span className="hidden font-mono text-[10.5px] text-muted-foreground/70 @lg:inline">
+                v{plugin.manifest.version}
+              </span>
             </span>
           )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
           {plugin?.enabled && plugin.manifest.setupUi && (
             <Button
-              variant="outline"
+              variant="ghost"
               size="xs"
+              aria-label="Open Setup"
+              title="Open Setup"
               onClick={() => openPluginSetup(plugin.id, name)}
-              title="Open this plugin's setup window"
+              className="@max-sm:w-6 @max-sm:px-0"
             >
               <IconWand />
-              Open Setup
+              <span className="hidden @sm:inline">Setup</span>
             </Button>
           )}
-          {plugin && (
-            <div role="tablist" aria-label="Plugin view" className="flex rounded-md border border-border bg-[#0d0d0c] p-0.5">
-              {(['settings', 'logs'] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === key}
-                  onClick={() => setTab(key)}
-                  className={cn(
-                    'rounded px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
-                    tab === key && 'bg-[#242422] text-foreground'
-                  )}
-                >
-                  {key === 'settings' ? 'Settings' : 'Logs'}
-                  {key === 'logs' && plugin.logs.length > 0 && (
-                    <span className="ml-1 font-normal text-muted-foreground">{plugin.logs.length}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => openPlugins(plugin?.id)}
             title="Permissions, updates & uninstall"
-            className="text-[11px] text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
           >
-            All Plugins
-          </button>
+            Manage
+          </Button>
         </div>
       </div>
-      <div className={cn('min-h-0 flex-1 p-3', tab === 'logs' && plugin ? 'flex flex-col' : 'overflow-y-auto')}>
+      <div className={cn('min-h-0 flex-1 px-4 py-3', tab === 'logs' && plugin ? 'flex flex-col' : 'overflow-y-auto')}>
         {!plugin ? (
           <p className="text-[11.5px] text-muted-foreground">This plugin is no longer installed.</p>
         ) : tab === 'logs' ? (
           <PluginLogsView plugin={plugin} />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex max-w-2xl flex-col gap-3">
             {plugin.status === 'error' && plugin.error && (
-              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] break-words text-[#ff9b93]">
-                {plugin.error}
-              </p>
+              <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/[0.07] px-3 py-2 text-[11.5px] text-[#ff9b93]">
+                <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                <span className="min-w-0 flex-1 break-words select-text">{plugin.error}</span>
+              </div>
             )}
             <PluginSettingsForm plugin={plugin} />
           </div>
@@ -385,8 +382,8 @@ export function AppPanelView({ appId, onClose }: { appId: string; onClose: () =>
 
   if (!app) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <span className="text-xs text-muted-foreground">This app is no longer available.</span>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center select-none">
+        <span className="text-[12px] text-muted-foreground">This app is no longer available</span>
         <Button size="sm" variant="outline" onClick={onClose}>
           Close panel
         </Button>
@@ -397,13 +394,11 @@ export function AppPanelView({ appId, onClose }: { appId: string; onClose: () =>
   return (
     <div ref={hostRef} className="relative min-h-0 flex-1 bg-[#0a0a0a]">
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-muted-foreground select-none">
-        <span className="flex size-11 items-center justify-center rounded-xl border border-border bg-[#121212] text-foreground/70">
-          <AppIconView icon={app.icon} className="size-5" />
-        </span>
+        <AppIconView icon={app.icon} className="size-5 text-foreground/55" />
         <span className="font-display text-[13px] tracking-wide text-foreground/70">{app.name}</span>
         <span className="flex h-4 items-center">{loading && <Spinner className="size-3.5" />}</span>
       </div>
-      {error && <AppErrorCard appName={app.name} error={error} onReload={() => reloadApp(app)} onClose={onClose} />}
+      {error && <AppErrorState appName={app.name} error={error} onReload={() => reloadApp(app)} onClose={onClose} />}
       {settingsOpen && pluginId && (
         <PluginSettingsSurface
           plugin={pluginRecord}
@@ -415,6 +410,9 @@ export function AppPanelView({ appId, onClose }: { appId: string; onClose: () =>
   )
 }
 
+const LAUNCHER_ROW =
+  'group flex h-12 w-full items-center gap-3 border-b border-[#232321] px-3 text-left transition-colors outline-none hover:bg-[#141413] focus-visible:bg-[#141413]'
+
 /** The `apps-empty` placeholder: a launcher listing every rail app (click or drag one into the workspace). */
 export function AppsLauncher() {
   const { apps } = useDashboard()
@@ -423,16 +421,16 @@ export function AppsLauncher() {
 
   if (apps.apps.length === 0) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">
-        <span className="text-xs text-muted-foreground">Nothing in the rail yet</span>
-        <div className="flex gap-2">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center select-none">
+        <span className="text-[12px] text-muted-foreground">No apps yet</span>
+        <div className="flex gap-1.5">
           <Button size="sm" variant="outline" onClick={openAddApp}>
             <IconPlus />
             Add Website
           </Button>
           <Button size="sm" variant="outline" onClick={() => openPlugins()}>
             <IconPuzzle />
-            Plugins
+            Browse Plugins
           </Button>
         </div>
       </div>
@@ -440,54 +438,54 @@ export function AppsLauncher() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="px-4 pt-6 pb-3">
-        <div className="mb-1 flex items-center gap-2 text-primary">
-          <IconLayoutGrid className="size-4" />
-          <span className="text-[10.5px] font-semibold tracking-[0.14em] uppercase">Apps</span>
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto select-none">
+      <div className="mx-auto flex w-full max-w-[560px] flex-col px-3 pt-3 pb-4">
+        <div className="flex h-7 items-center justify-between border-b border-[#232321] px-3 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+          <span>Open an app</span>
+          <span className="font-normal tracking-normal text-muted-foreground/60 normal-case">Drag to split</span>
         </div>
-        <h2 className="font-display text-xl font-medium tracking-wide">Open a plugin</h2>
-        <p className="mt-1 text-[11.5px] text-muted-foreground">Click to open here, or drag onto any pane edge to split.</p>
-      </div>
-      <div className="flex flex-col gap-1.5 px-3 pb-4">
         {apps.apps.map((app) => {
-          const loaded = apps.loadedAppIds.includes(app.id)
+          const failed = Boolean(apps.appErrors[app.id])
           return (
             <button
               key={app.id}
               type="button"
               onPointerDown={(e) => beginPanelDrag(e, appPanelId(app.id))}
               onClick={() => !dragJustEnded() && openPanel(appPanelId(app.id))}
-              className="group flex items-center gap-3 rounded-lg border border-border bg-card/70 px-3 py-2.5 text-left transition-colors outline-none hover:border-[#3a3a38] hover:bg-[#1f1f1d] focus-visible:ring-2 focus-visible:ring-ring/60"
+              className={LAUNCHER_ROW}
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-muted-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
-                <AppIconView icon={app.icon} className="size-4" />
-              </span>
+              <AppIconView
+                icon={app.icon}
+                className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+              />
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5">
-                  <span className="truncate text-[13px] font-medium">{app.name}</span>
-                  {app.source !== 'manifest' && (
-                    <span className="text-[11px] text-muted-foreground/70">{app.source === 'plugin' ? 'plugin' : 'custom'}</span>
-                  )}
-                  {loaded && <span className="size-1.5 rounded-full bg-emerald-400" title="Loaded in memory" />}
-                </span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-[13px] leading-tight font-medium text-foreground/90">{app.name}</span>
+                <span className="block truncate text-[11px] leading-tight text-muted-foreground">
                   {app.description ?? hostFromUrl(app.url)}
                 </span>
               </span>
+              {failed ? (
+                <span className="shrink-0 text-[11px] text-[#ff7a70]">Failed</span>
+              ) : (
+                app.source !== 'manifest' && (
+                  <span className="shrink-0 text-[11px] text-muted-foreground/60">
+                    {app.source === 'plugin' ? 'Plugin' : 'Custom'}
+                  </span>
+                )
+              )}
             </button>
           )
         })}
-        <button
-          type="button"
-          onClick={openAddApp}
-          className="flex items-center gap-3 rounded-lg border border-dashed border-[#363634] px-3 py-2.5 text-left text-muted-foreground transition-colors outline-none hover:border-primary/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
-          <span className="flex size-8 items-center justify-center rounded-md border border-dashed border-[#363634]">
-            <IconPlus className="size-4" />
-          </span>
-          <span className="text-[13px] font-medium">Add Website</span>
-        </button>
+        <div className="flex items-center gap-1 pt-2">
+          <Button size="xs" variant="ghost" onClick={openAddApp}>
+            <IconPlus />
+            Add Website
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => openPlugins()}>
+            <IconPuzzle />
+            Browse Plugins
+          </Button>
+        </div>
       </div>
     </div>
   )

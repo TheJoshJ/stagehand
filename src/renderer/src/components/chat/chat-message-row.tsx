@@ -144,7 +144,7 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
         })}
         {/* Live pointer marker */}
         <div
-          className={cn('absolute -top-0.5 -bottom-0.5 w-[2px] rounded-full', view.cancelled ? 'bg-[#6f6e68]' : 'bg-white')}
+          className={cn('absolute -top-0.5 -bottom-0.5 w-[2px] rounded-[1px]', view.cancelled ? 'bg-[#6f6e68]' : 'bg-white')}
           style={{ left: Math.min(geometry.railWidth - 10, Math.max(0, view.x - geometry.railLeft - 5)) }}
         />
       </div>

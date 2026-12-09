@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { formatNumber, formatRelativeShort } from '@/lib/format'
@@ -60,10 +60,10 @@ const EventCard = React.memo(function EventCard({
       type="button"
       onClick={() => !acked && onAck(evt.id)}
       aria-pressed={acked}
-      title={acked ? 'Acknowledged' : 'Click to acknowledge'}
+      data-tooltip-title={acked ? 'Acknowledged' : 'Click to acknowledge'}
       style={eventTintVars(evt.type)}
       className={cn(
-        'block w-full rounded-lg border border-[var(--tint-border)] px-3.5 py-3 text-left transition-[opacity,background] outline-none animate-in fade-in-0 slide-in-from-top-1 duration-300',
+        'block w-full rounded-md border border-[var(--tint-border)] px-3.5 py-3 text-left transition-[opacity,background] outline-none animate-in fade-in-0 slide-in-from-top-1 duration-300',
         '[background:linear-gradient(var(--tint),var(--tint)),var(--card)]',
         'focus-visible:ring-2 focus-visible:ring-ring/60',
         acked
@@ -144,11 +144,12 @@ function ActivitySoundToggle() {
   )
 }
 
-/** Right-side header actions for the activity feed (sound, test event, clear). */
+/** Right-side header actions for the activity feed (sound, test event, mark all read, clear). */
 export function ActivityFeedActions() {
   const { events, auth } = useDashboard()
-  const { clear, simulate } = useActivityActions()
+  const { ackAll, clear, simulate } = useActivityActions()
   const isDemo = connectionView(auth).isDemo
+  const unread = React.useMemo(() => events.filter((e) => !e.acknowledged).length, [events])
 
   return (
     <>
@@ -159,18 +160,29 @@ export function ActivityFeedActions() {
           size="icon-xs"
           onClick={() => void simulate()}
           aria-label="Fire a test event"
-          title="Fire a test event"
+          data-tooltip-title="Fire a test event"
         >
           <IconFlask />
         </Button>
       )}
+      {/* Stays mounted (disabled at 0) so the header never reflows under the cursor. */}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={ackAll}
+        disabled={unread === 0}
+        aria-label="Mark all events read"
+        data-tooltip-title="Mark all read"
+      >
+        <IconChecks />
+      </Button>
       <Button
         variant="ghost"
         size="icon-xs"
         onClick={() => void clear()}
         disabled={events.length === 0}
         aria-label="Clear events"
-        title="Clear events"
+        data-tooltip-title="Clear events"
       >
         <IconTrash />
       </Button>
