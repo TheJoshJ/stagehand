@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto'
 import { app, BrowserWindow, dialog, session, type FileFilter, type WebContents } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { resolveAppIconPath } from '../appIcon'
 import type { ActionResult, ChatMessage, LeftAppItem, StreamEvent, StreamInfo } from '@shared/types'
 import type {
   InstalledPluginView,
@@ -1016,6 +1017,7 @@ export class PluginManager {
       minHeight: 480,
       title: `${rec.manifest.name} — Setup`,
       backgroundColor: '#0c0c0b',
+      icon: resolveAppIconPath(),
       autoHideMenuBar: true,
       show: false,
       webPreferences: {

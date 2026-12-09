@@ -11,6 +11,7 @@ import type {
 } from '@shared/types'
 import { PLUGIN_SETUP_SLOT_PREFIX, VIEWER_CARD_VIEW_ID } from '@shared/constants'
 import { PLUGIN_SCHEME } from '../plugins/protocol'
+import { resolveAppIconPath } from '../appIcon'
 import { normalizeAppIcon, type AppStore } from '../store'
 
 export { PLUGIN_SETUP_SLOT_PREFIX, VIEWER_CARD_VIEW_ID }
@@ -889,6 +890,7 @@ export class AppViewManager {
       minWidth: 420,
       minHeight: 540,
       backgroundColor: '#0e0e10',
+      icon: resolveAppIconPath(),
       autoHideMenuBar: true,
       title: 'Sign in to Twitch — Stagehand',
       webPreferences: {
@@ -915,6 +917,7 @@ export class AppViewManager {
       minWidth: 340,
       minHeight: 460,
       backgroundColor: '#0b0b0b',
+      icon: resolveAppIconPath(),
       autoHideMenuBar: true,
       title: title ? `${title} — Twitch Viewer Card` : 'Twitch Viewer Card',
       webPreferences: {

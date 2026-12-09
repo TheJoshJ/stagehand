@@ -10,6 +10,7 @@ import type {
   TwitchClientConfigInput,
   TwitchDeviceAuthState
 } from '@shared/types'
+import { resolveAppIconPath } from '../appIcon'
 import type { AppStore, PersistedTokenData } from '../store'
 
 export const STAGEHAND_PUBLIC_CLIENT_ID = 'iwcpbd6dig8j0m6ujbxkgtt27q0jkg'
@@ -338,6 +339,7 @@ export class TwitchAuthManager {
       minWidth: 420,
       minHeight: 560,
       backgroundColor: '#0e0e10',
+      icon: resolveAppIconPath(),
       autoHideMenuBar: true,
       title: 'Connect with Twitch — Stagehand',
       webPreferences: {

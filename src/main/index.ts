@@ -1,8 +1,8 @@
 import { app, BrowserWindow, screen, session, shell } from 'electron'
-import { existsSync } from 'fs'
 import { join } from 'path'
 import { VIEWER_CARD_VIEW_ID } from '@shared/constants'
 import { IPC } from '@shared/ipc'
+import { resolveAppIconPath } from './appIcon'
 import { AppStore } from './store'
 import { AppViewManager } from './views/appViewManager'
 import { SafeLinkViewerManager } from './views/safeLinkViewer'
@@ -47,15 +47,6 @@ function sendToRenderer(channel: string, payload: unknown): void {
   } else if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload)
   }
-}
-
-function resolveAppIconPath(): string | undefined {
-  const candidates = [
-    join(__dirname, '../../assets/icon.ico'),
-    join(app.getAppPath(), 'assets/icon.ico'),
-    join(process.cwd(), 'assets/icon.ico')
-  ]
-  return candidates.find((p) => existsSync(p))
 }
 
 function installRendererCsp(): void {

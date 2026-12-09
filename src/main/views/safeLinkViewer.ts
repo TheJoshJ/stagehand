@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import { BrowserWindow, ipcMain, session, shell, WebContentsView } from 'electron'
 import type { ActionResult } from '@shared/types'
+import { resolveAppIconPath } from '../appIcon'
 import { isPrivateOrLocalHost, validatePublicHttpUrl } from '../net/urlGuard'
 
 const TOOLBAR_HEIGHT = 44
@@ -358,6 +359,7 @@ export class SafeLinkViewerManager {
       minHeight: 400,
       frame: false,
       backgroundColor: '#0a0a0a',
+      icon: resolveAppIconPath(),
       title: 'Stagehand Safe Viewer',
       webPreferences: {
         preload: this.toolbarPreloadPath,
