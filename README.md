@@ -6,7 +6,7 @@ An open-source, side-monitor broadcast dashboard and sandboxed plugin host built
 
 ## Features
 
-- **Flexible Side-Monitor Dockable Layout**: Frameless obsidian desktop shell with drag-and-drop split panes, stackable tabs, named **Layout Presets**, **Command Palette (`Ctrl+K`)**, layout lock, always-on-top pin, and Launch on Startup.
+- **Flexible Side-Monitor Dockable Layout**: Frameless obsidian desktop shell with drag-and-drop split panes, stackable tabs, **tear-off popout windows** with **cross-window docking**, named **Layout Presets**, **Command Palette (`Ctrl+K`)**, layout lock, always-on-top pin, and Launch on Startup.
 - **1-Click Twitch Sign-In & Live Chat**:
   - Watch any Twitch channel's live chat immediately via anonymous IRC (with recent history hydration), or connect your broadcaster account in one click via Twitch Device Code Flow (OS-encrypted `safeStorage`, auto-refreshing tokens, shared session with embedded Twitch views).
   - Virtualized chat feed (`@tanstack/react-virtual`) with **7TV + Twitch emotes**, clickable **Emote Picker**, `@user` / `:emote` Tab autocomplete, link hover previews, and opt-in Safe Link Viewer.
@@ -16,9 +16,9 @@ An open-source, side-monitor broadcast dashboard and sandboxed plugin host built
   - Stream title, category (with box art), tags, and one-click Stream Markers.
 - **Sandboxed Permission-Gated Plugin Marketplace**:
   - Built-in storefront backed by [`TheJoshJ/stagehand-plugins`](https://github.com/TheJoshJ/stagehand-plugins) (**OBS Studio**, **Govee Lights**), plus support for community collections, direct GitHub repos (`owner/repo`), and local dev folders.
-  - Plugins run inside an isolated Chromium sandbox (`sandbox: true`, `nodeIntegration: false`, strict CSP, session network blocking) with explicit per-host HTTP (`network:https://...`) and WebSocket (`network:ws://...`) permissions and permission-diff review on upgrades.
-  - Manage plugin settings and live logs directly inside each docked plugin pane or from the Marketplace.
-  - See [docs/PLUGINS.md](docs/PLUGINS.md) and [docs/stagehand-plugin.d.ts](docs/stagehand-plugin.d.ts) to build and publish your own plugins.
+  - Plugins run inside an isolated Chromium sandbox (`sandbox: true`, `nodeIntegration: false`, strict CSP including `img-src 'self' data: blob:`, session network blocking, and allowlist-enforced HTTP redirects with cross-origin secret stripping) with explicit per-host HTTP (`network:https://...`) and WebSocket (`network:ws://...`) permissions and permission-diff review on upgrades.
+  - Manage plugin settings, dedicated Setup windows (`setupUi`), local OBS Browser Source overlays (`overlay`), and live logs directly inside each docked plugin pane or from the Marketplace.
+  - Read the full **[Plugin Developer Docs](https://thejoshj.github.io/stagehand/)** (or the quick reference in [docs/PLUGINS.md](docs/PLUGINS.md) and [docs/stagehand-plugin.d.ts](docs/stagehand-plugin.d.ts)) to build and publish your own plugins.
 
 ## Development
 
@@ -31,7 +31,20 @@ Run tests, typecheck, and build:
 
 ```bash
 pnpm test
+pnpm run typecheck
 pnpm run build
+```
+
+Run the VitePress Plugin Developer Docs locally (located in `docs-site/`):
+
+```bash
+pnpm run docs:dev
+```
+
+Build the docs site:
+
+```bash
+pnpm run docs:build
 ```
 
 Package Windows installer:

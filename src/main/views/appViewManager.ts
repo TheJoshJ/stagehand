@@ -15,6 +15,8 @@ import { normalizeAppIcon, type AppStore } from '../store'
 export { VIEWER_CARD_VIEW_ID }
 
 const APPS_PARTITION = 'persist:stagehand-apps'
+const MAX_FAVICON_HTML_BYTES = 64 * 1024
+const MAX_FAVICON_REDIRECTS = 5
 
 const VIEWER_CARD_THEME_CSS = `
 :root,
@@ -487,32 +489,87 @@ export class AppViewManager {
     } catch {
       return null
     }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null
+    }
 
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 3500)
     try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 3500)
-      const res = await fetch(parsed.toString(), {
-        signal: controller.signal,
-        redirect: 'follow'
-      })
-      clearTimeout(timer)
-      if (res.ok) {
-        const html = (await res.text()).slice(0, 40_000)
+      let currentUrl = parsed
+      let res: Response | null = null
+
+      for (let redirects = 0; redirects <= MAX_FAVICON_REDIRECTS; redirects++) {
+        res = await fetch(currentUrl.toString(), {
+          signal: controller.signal,
+          redirect: 'manual'
+        })
+        if (res.status >= 300 && res.status < 400) {
+          const location = res.headers.get('location')
+          await res.body?.cancel().catch(() => {})
+          if (!location || redirects === MAX_FAVICON_REDIRECTS) {
+            res = null
+            break
+          }
+          const nextUrl = new URL(location, currentUrl.toString())
+          if (nextUrl.protocol !== 'https:' && nextUrl.protocol !== 'http:') {
+            res = null
+            break
+          }
+          currentUrl = nextUrl
+          continue
+        }
+        break
+      }
+
+      if (res && res.ok) {
+        let html = ''
+        if (res.body) {
+          const reader = res.body.getReader()
+          const decoder = new TextDecoder('utf-8')
+          let totalBytes = 0
+          try {
+            while (totalBytes < MAX_FAVICON_HTML_BYTES) {
+              const { done, value } = await reader.read()
+              if (done) break
+              if (!value || value.byteLength === 0) continue
+              const remaining = MAX_FAVICON_HTML_BYTES - totalBytes
+              const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
+              totalBytes += slice.byteLength
+              html += decoder.decode(slice, { stream: totalBytes < MAX_FAVICON_HTML_BYTES })
+              if (totalBytes >= MAX_FAVICON_HTML_BYTES) {
+                await reader.cancel().catch(() => {})
+                break
+              }
+            }
+            html += decoder.decode()
+          } finally {
+            reader.releaseLock()
+          }
+        }
+
         const linkRegex = /<link\b[^>]*rel=["'][^"']*(?:apple-touch-icon|icon)[^"']*["'][^>]*>/gi
         const matches = html.match(linkRegex) ?? []
         for (const tag of matches) {
           const hrefMatch = tag.match(/href=["']([^"']+)["']/i)
           if (hrefMatch?.[1]) {
             try {
-              return new URL(hrefMatch[1], parsed.toString()).toString()
+              const resolved = new URL(hrefMatch[1], currentUrl.toString())
+              if (resolved.protocol === 'https:' || resolved.protocol === 'http:') {
+                return resolved.toString()
+              }
             } catch {
               // try next match
             }
           }
         }
+      } else if (res) {
+        await res.body?.cancel().catch(() => {})
       }
     } catch {
       // Fall back to default favicon URL
+    } finally {
+      clearTimeout(timer)
     }
 
     return this.buildDefaultFaviconUrl(parsed)
@@ -527,7 +584,7 @@ export class AppViewManager {
   }
 
   private captureLiveFavicon(appId: string, faviconUrl: string): void {
-    if (!faviconUrl) return
+    if (!faviconUrl || !/^https?:\/\//i.test(faviconUrl)) return
     const customApps = this.store.getConfig().customApps
     const idx = customApps.findIndex((a) => a.id === appId)
     if (idx !== -1) {

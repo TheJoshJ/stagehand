@@ -1,6 +1,8 @@
 # Stagehand — Sandboxed Plugin API & Publishing Guide
 
-Plugins run inside an isolated Chromium sandbox (`sandbox: true`, `nodeIntegration: false`, strict CSP + session network filter). They have **no filesystem, shell, or raw network access**—every capability is explicitly declared in `plugin.json`, approved by the user, and enforced in the Electron main process.
+> **Full Documentation Site:** Browse the complete guides, API reference, security model, and examples at **[https://thejoshj.github.io/stagehand/](https://thejoshj.github.io/stagehand/)** (source in [`docs-site/`](../docs-site/), preview locally with `pnpm run docs:dev`).
+
+Plugins run inside an isolated Chromium sandbox (`sandbox: true`, `nodeIntegration: false`, strict CSP including `img-src 'self' data: blob:` so plugin views cannot leak data via remote image loads, plus session-level network blocking). They have **no filesystem, shell, or raw network access**—every capability is explicitly declared in `plugin.json`, approved by the user, and enforced in the Electron main process.
 
 TypeScript definitions for the full runtime SDK are available at [`docs/stagehand-plugin.d.ts`](stagehand-plugin.d.ts) and in [`TheJoshJ/stagehand-plugins`](https://github.com/TheJoshJ/stagehand-plugins) alongside a copy-paste starter template (`templates/starter-plugin/`).
 
@@ -16,6 +18,8 @@ my-plugin/
 ├── plugin.js     # Optional background worker (always-on while enabled)
 ├── panel.html    # Optional live dashboard panel (quick mid-stream controls)
 ├── setup.html    # Optional dedicated Setup window (`"setupUi": "setup.html"`)
+├── overlay/      # Optional OBS Browser Source files (requires `overlay` permission)
+├── assets/       # Optional static assets served alongside `overlay/`
 └── banner.png    # Optional 16:9 (640×360) marketplace cover image
 ```
 
@@ -35,6 +39,7 @@ my-plugin/
   "icon": { "type": "heroicon", "name": "VideoCameraIcon" },
   "entry": "plugin.js",
   "ui": "panel.html",
+  "setupUi": "setup.html",
   "permissions": [
     "network:ws://127.0.0.1:4455/*",
     "twitch:events:read",
@@ -65,17 +70,21 @@ my-plugin/
 
 ## 2. Runtime SDK (`window.stagehandPlugin`)
 
-Available in both `plugin.js` (background worker) and `panel.html` (dockable panel UI):
+Available in `plugin.js` (background worker), `panel.html` (dockable panel UI), and `setup.html` (dedicated Setup window declared via `"setupUi"`):
 
 - **`http.fetch(url, { method, headers, body, timeoutMs })`**
-  - Enforces granted `network:` allowlist in the main process.
+  - Enforces the granted `network:` allowlist in the main process on the initial request **and on every redirect hop** (redirects to unapproved hosts are blocked).
   - Supports `{{secret:keyName}}` placeholders inside `headers` so secrets are injected only on approved origins without exposing raw secret strings in JS.
+  - **Cross-origin redirect protection:** When a redirect changes origin, Stagehand automatically strips `Authorization`, `Cookie`, and any secret-substituted headers so credentials cannot be exfiltrated via open redirects.
 - **`ws`**: `connect(url)` → `{ socketId }`, `send(socketId, data)`, `close(socketId)`, `onEvent(cb)` — permission-gated outbound WebSockets (`network:ws://...` / `network:wss://...`) brokered in the main process without relaxing CSP.
+- **`overlay`** *(requires `overlay` permission)*: `getBaseUrl()` returns the plugin's local `127.0.0.1` OBS Browser Source base URL serving `overlay/` and `assets/`; `setState(state)` publishes JSON to `/state.json` and pushes an instant Server-Sent Events (`state`) update to connected overlays.
 - **`twitch`**: `onEvent(cb)`, `onChat(cb)`, `getRewards()`, `getStreamInfo()`, `sendChat(msg, replyId?)`, `sendAnnouncement(msg, color?)`, `createMarker(desc?)`, `updateStreamInfo(patch)`, `banUser({ userId, durationSeconds?, reason? })`, `unbanUser(userId)`, `deleteMessage(messageId)`.
 - **`settings`**: `getAll()`, `get(key)`, `onChange(cb)`.
 - **`secrets`**: `has(key)`, `get(key)`.
 - **`storage`**: `getAll()`, `get(key)`, `set(key, value)`, `delete(key)` (persisted per plugin).
-- **`ipc`**: `handle(channel, fn)` & `emit(channel, payload)` (in `plugin.js`), and `invoke(channel, payload)` & `on(channel, cb)` (in `panel.html` → bidirectional RPC/push with your own `plugin.js` worker).
+- **`ipc`**: `handle(channel, fn)` & `emit(channel, payload)` (in `plugin.js`), and `invoke(channel, payload)` & `on(channel, cb)` (in `panel.html` / `setup.html` → bidirectional RPC/push with your own `plugin.js` worker).
+- **`openSetup()`**: Opens the plugin's dedicated Setup window (configured via `"setupUi": "setup.html"` in `plugin.json`) so complex first-time setup or configuration stays out of the compact mid-stream `panel.html`.
+- **`openExternal(url)`**: Opens an external `http(s):` URL in the user's default browser.
 - **`log`**: `info(...)`, `warn(...)`, `error(...)` (visible in the Plugins Marketplace and in-pane Plugin Settings).
 
 ---

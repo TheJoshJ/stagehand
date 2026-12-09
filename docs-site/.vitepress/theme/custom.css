@@ -1,0 +1,572 @@
+/* ------------------------------------------------------------------
+ * Stagehand obsidian theme for VitePress
+ * Canvas #0b0b0b · crimson #dc3b3b · crisp 4–6px corners
+ * ------------------------------------------------------------------ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root,
+.dark {
+  /* Surfaces */
+  --sh-canvas: #0b0b0b;
+  --sh-alt: #111110;
+  --sh-elevated: #181816;
+  --sh-raised: #1f1f1d;
+  --sh-border: #262624;
+  --sh-border-strong: #34342f;
+
+  /* Text */
+  --sh-text: #faf9f5;
+  --sh-text-2: #a8a69d;
+  --sh-text-3: #75736b;
+
+  /* Crimson */
+  --sh-crimson: #dc3b3b;
+  --sh-crimson-deep: #c83232;
+  --sh-crimson-hover: #ef4c4c;
+  --sh-crimson-soft: rgba(200, 50, 50, 0.14);
+  --sh-crimson-line: rgba(220, 59, 59, 0.38);
+
+  /* VitePress tokens */
+  --vp-c-bg: var(--sh-canvas);
+  --vp-c-bg-alt: var(--sh-alt);
+  --vp-c-bg-elv: var(--sh-elevated);
+  --vp-c-bg-soft: var(--sh-elevated);
+
+  --vp-c-border: var(--sh-border);
+  --vp-c-divider: var(--sh-border);
+  --vp-c-gutter: #000;
+
+  --vp-c-text-1: var(--sh-text);
+  --vp-c-text-2: var(--sh-text-2);
+  --vp-c-text-3: var(--sh-text-3);
+
+  --vp-c-default-1: #34342f;
+  --vp-c-default-2: #2a2a27;
+  --vp-c-default-3: #222220;
+  --vp-c-default-soft: rgba(168, 166, 157, 0.1);
+
+  --vp-c-brand-1: var(--sh-crimson-hover);
+  --vp-c-brand-2: var(--sh-crimson);
+  --vp-c-brand-3: var(--sh-crimson-deep);
+  --vp-c-brand-soft: var(--sh-crimson-soft);
+
+  --vp-c-tip-1: #e8e6dc;
+  --vp-c-tip-2: #d4d2c8;
+  --vp-c-tip-3: #a8a69d;
+  --vp-c-tip-soft: rgba(168, 166, 157, 0.08);
+
+  --vp-c-warning-1: #e0a84a;
+  --vp-c-warning-2: #c99236;
+  --vp-c-warning-3: #a87a2c;
+  --vp-c-warning-soft: rgba(224, 168, 74, 0.1);
+
+  --vp-c-danger-1: var(--sh-crimson-hover);
+  --vp-c-danger-2: var(--sh-crimson);
+  --vp-c-danger-3: var(--sh-crimson-deep);
+  --vp-c-danger-soft: var(--sh-crimson-soft);
+
+  --vp-font-family-base: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Menlo, monospace;
+
+  /* Code */
+  --vp-code-bg: rgba(168, 166, 157, 0.09);
+  --vp-code-color: #f2d6d1;
+  --vp-code-block-bg: #10100f;
+  --vp-code-block-bg-light: #141413;
+  --vp-code-block-divider-color: var(--sh-border);
+  --vp-code-copy-code-bg: var(--sh-elevated);
+  --vp-code-copy-code-hover-bg: var(--sh-raised);
+  --vp-code-copy-code-border-color: var(--sh-border);
+  --vp-code-tab-bg: #10100f;
+  --vp-code-tab-divider: var(--sh-border);
+  --vp-code-tab-active-bar-color: var(--sh-crimson);
+  --vp-code-tab-active-text-color: var(--sh-text);
+  --vp-code-tab-text-color: var(--sh-text-2);
+
+  /* Buttons */
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-text: #fff;
+  --vp-button-brand-bg: var(--sh-crimson-deep);
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-hover-text: #fff;
+  --vp-button-brand-hover-bg: var(--sh-crimson);
+  --vp-button-brand-active-bg: var(--sh-crimson-deep);
+  --vp-button-alt-border: var(--sh-border-strong);
+  --vp-button-alt-text: var(--sh-text);
+  --vp-button-alt-bg: var(--sh-elevated);
+  --vp-button-alt-hover-border: #45443e;
+  --vp-button-alt-hover-text: var(--sh-text);
+  --vp-button-alt-hover-bg: var(--sh-raised);
+
+  /* Home */
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #faf9f5 10%, #ef4c4c 70%, #c83232);
+  --vp-home-hero-image-background-image: radial-gradient(circle, rgba(220, 59, 59, 0.32) 0%, rgba(11, 11, 11, 0) 62%);
+  --vp-home-hero-image-filter: blur(56px);
+
+  /* Misc */
+  --vp-nav-bg-color: rgba(11, 11, 11, 0.86);
+  --vp-nav-screen-bg-color: var(--sh-canvas);
+  --vp-sidebar-bg-color: var(--sh-alt);
+  --vp-local-search-bg: var(--sh-alt);
+  --vp-local-search-result-bg: var(--sh-elevated);
+  --vp-local-search-result-border: var(--sh-border);
+  --vp-local-search-result-selected-bg: var(--sh-crimson-soft);
+  --vp-local-search-result-selected-border: var(--sh-crimson-line);
+  --vp-local-search-highlight-bg: var(--sh-crimson-deep);
+  --vp-local-search-highlight-text: #fff;
+  --vp-custom-block-font-size: 14px;
+  --vp-custom-block-code-font-size: 13px;
+  --vp-badge-tip-border: transparent;
+  --vp-badge-tip-text: var(--sh-text-2);
+  --vp-badge-tip-bg: rgba(168, 166, 157, 0.12);
+  --vp-badge-warning-border: transparent;
+  --vp-badge-danger-border: transparent;
+  --vp-badge-info-border: transparent;
+}
+
+body {
+  background: var(--sh-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(220, 59, 59, 0.35);
+  color: #fff;
+}
+
+/* ---------- Crisp corners everywhere (no pill bloat) ---------- */
+.VPButton,
+.VPButton.medium,
+.VPButton.big {
+  border-radius: 5px !important;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+.VPFeature,
+.custom-block,
+.vp-doc div[class*='language-'],
+.vp-code-group .tabs,
+.VPLocalSearchBox .shell,
+.VPLocalSearchBox .result,
+.DocSearch-Button,
+.VPNavBarSearch .DocSearch-Button,
+.VPSocialLink,
+.vp-doc table,
+.VPDocAsideOutline,
+.VPBadge,
+.vp-doc .sh-card {
+  border-radius: 6px !important;
+}
+.vp-doc :not(pre) > code {
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 0.86em;
+}
+.VPBadge {
+  border-radius: 4px !important;
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Nav & sidebar ---------- */
+.VPNavBar,
+.VPNavBar.has-sidebar .content-body,
+.VPNavBar:not(.home.top) .content-body {
+  backdrop-filter: saturate(140%) blur(10px);
+}
+.VPNavBar .divider-line,
+.VPNavBar.has-sidebar .divider {
+  background-color: var(--sh-border) !important;
+}
+.VPNavBarTitle .title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.VPNavBarTitle .logo {
+  height: 22px;
+}
+.VPSidebar {
+  border-right: 1px solid var(--sh-border);
+}
+.VPSidebarItem.level-0 > .item > .text,
+.VPSidebarItem.level-0 > .item h2.text {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sh-text-3);
+}
+.VPSidebarItem .link {
+  border-radius: 4px;
+}
+.VPSidebarItem.is-active > .item > .link > .text {
+  color: var(--sh-text);
+}
+.VPSidebarItem.is-active > .item > .indicator {
+  background-color: var(--sh-crimson);
+  width: 2px;
+}
+.VPSidebarItem .text {
+  font-size: 13.5px;
+}
+
+/* ---------- Docs body ---------- */
+.vp-doc h1 {
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+.vp-doc h2 {
+  letter-spacing: -0.015em;
+  border-top-color: var(--sh-border);
+}
+.vp-doc h3 {
+  letter-spacing: -0.01em;
+}
+.vp-doc a {
+  text-decoration-color: var(--sh-crimson-line);
+  text-underline-offset: 3px;
+}
+.vp-doc a:hover {
+  color: var(--sh-crimson-hover);
+  text-decoration-color: var(--sh-crimson-hover);
+}
+.vp-doc blockquote {
+  border-left-color: var(--sh-crimson);
+}
+.vp-doc hr {
+  border-top-color: var(--sh-border);
+}
+
+/* Tables */
+.vp-doc table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--sh-border);
+  overflow: hidden;
+  font-size: 14px;
+}
+.vp-doc tr {
+  border-top: none;
+  background: transparent !important;
+}
+.vp-doc th {
+  background: var(--sh-elevated);
+  color: var(--sh-text-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: none;
+  border-bottom: 1px solid var(--sh-border);
+}
+.vp-doc td {
+  border: none;
+  border-top: 1px solid var(--sh-border);
+  vertical-align: top;
+}
+.vp-doc tbody tr:first-child td {
+  border-top: none;
+}
+.vp-doc tbody tr:hover td {
+  background: rgba(250, 249, 245, 0.018);
+}
+.vp-doc td code {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .vp-doc table {
+    display: block;
+    overflow-x: auto;
+  }
+  .vp-doc td code {
+    white-space: normal;
+  }
+}
+
+/* Code blocks */
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--sh-border);
+}
+.vp-doc div[class*='language-'] > span.lang {
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--sh-text-3);
+}
+.vp-code-group .tabs {
+  border: 1px solid var(--sh-border);
+  border-bottom: none;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.vp-code-group div[class*='language-'] {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
+.vp-doc .line.highlighted {
+  background-color: rgba(220, 59, 59, 0.1) !important;
+  box-shadow: inset 2px 0 0 var(--sh-crimson);
+}
+
+/* Custom blocks */
+.custom-block {
+  border: 1px solid var(--sh-border);
+  border-left-width: 3px;
+}
+.custom-block.tip {
+  border-left-color: var(--sh-text-3);
+  background: var(--sh-alt);
+}
+.custom-block.info {
+  border-left-color: #5e6b7a;
+  background: var(--sh-alt);
+}
+.custom-block.warning {
+  border-left-color: var(--vp-c-warning-2);
+}
+.custom-block.danger {
+  border-left-color: var(--sh-crimson);
+}
+.custom-block .custom-block-title {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* ---------- Home ---------- */
+.VPHome {
+  background:
+    radial-gradient(1100px 420px at 50% -120px, rgba(200, 50, 50, 0.14), transparent 70%),
+    var(--sh-canvas);
+}
+.VPHero .name,
+.VPHero .text {
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+.VPHero .tagline {
+  color: var(--sh-text-2);
+  max-width: 620px;
+}
+.VPFeature {
+  background: var(--sh-alt) !important;
+  border: 1px solid var(--sh-border) !important;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+.VPFeature:hover {
+  border-color: var(--sh-crimson-line) !important;
+  background: var(--sh-elevated) !important;
+}
+.VPFeature .icon {
+  border-radius: 5px;
+  background: var(--sh-crimson-soft);
+  border: 1px solid var(--sh-crimson-line);
+}
+.VPFeature .title {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.VPFeature .details {
+  color: var(--sh-text-2);
+}
+
+/* ---------- Custom components used in Markdown ---------- */
+
+/* Permission / surface pills */
+.sh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--sh-border-strong);
+  background: var(--sh-elevated);
+  color: var(--sh-text-2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.sh-badge.perm {
+  color: #f3b4ad;
+  border-color: var(--sh-crimson-line);
+  background: var(--sh-crimson-soft);
+}
+.sh-badge.surface {
+  color: var(--sh-text);
+}
+.sh-badge.surface::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--sh-crimson);
+}
+.sh-badge.none {
+  color: var(--sh-text-3);
+}
+
+/* Spec grid — compact facts */
+.sh-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 1px;
+  margin: 20px 0;
+  border: 1px solid var(--sh-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--sh-border);
+}
+.sh-specs > div {
+  background: var(--sh-alt);
+  padding: 12px 14px;
+}
+.sh-specs .v {
+  display: block;
+  font-family: var(--vp-font-family-mono);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--sh-text);
+  letter-spacing: -0.01em;
+}
+.sh-specs .k {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sh-text-2);
+}
+
+/* Link cards */
+.sh-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.vp-doc a.sh-card {
+  display: block;
+  padding: 14px 16px;
+  border: 1px solid var(--sh-border);
+  background: var(--sh-alt);
+  text-decoration: none;
+  color: var(--sh-text);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+.vp-doc a.sh-card:hover {
+  border-color: var(--sh-crimson-line);
+  background: var(--sh-elevated);
+  color: var(--sh-text);
+}
+.vp-doc a.sh-card strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+.vp-doc a.sh-card span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sh-text-2);
+}
+.vp-doc a.sh-card strong::after {
+  content: ' →';
+  color: var(--sh-crimson);
+}
+
+/* Home quick-links section */
+.sh-home {
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 8px 24px 72px;
+}
+@media (min-width: 640px) {
+  .sh-home {
+    padding: 8px 48px 96px;
+  }
+}
+@media (min-width: 960px) {
+  .sh-home {
+    padding: 8px 64px 96px;
+  }
+}
+.sh-home h2 {
+  margin: 48px 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sh-text-3);
+  border: none;
+  padding: 0;
+}
+.sh-home .vp-doc,
+.sh-home {
+  color: var(--sh-text);
+}
+.sh-home a.sh-card {
+  display: block;
+  padding: 14px 16px;
+  border: 1px solid var(--sh-border);
+  border-radius: 6px;
+  background: var(--sh-alt);
+  text-decoration: none;
+  color: var(--sh-text);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+.sh-home a.sh-card:hover {
+  border-color: var(--sh-crimson-line);
+  background: var(--sh-elevated);
+}
+.sh-home a.sh-card strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+.sh-home a.sh-card strong::after {
+  content: ' →';
+  color: var(--sh-crimson);
+}
+.sh-home a.sh-card span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sh-text-2);
+}
+.sh-home pre {
+  margin: 16px 0 0;
+  padding: 16px 18px;
+  border: 1px solid var(--sh-border);
+  border-radius: 6px;
+  background: #10100f;
+  overflow-x: auto;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--sh-text-2);
+}
+.sh-home pre .c {
+  color: var(--sh-text-3);
+}
+.sh-home pre .s {
+  color: #f3b4ad;
+}
+.sh-home pre .k {
+  color: var(--sh-text);
+}
+
+/* Scrollbars */
+* {
+  scrollbar-color: #2e2e2b transparent;
+}

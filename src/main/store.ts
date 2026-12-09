@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import type {
   AppIcon,
@@ -186,7 +186,9 @@ export class AppStore {
   private saveConfig(): void {
     try {
       this.ensureDir(this.configPath)
-      writeFileSync(this.configPath, JSON.stringify(this.config, null, 2), 'utf-8')
+      const tmpPath = `${this.configPath}.tmp`
+      writeFileSync(tmpPath, JSON.stringify(this.config, null, 2), 'utf-8')
+      renameSync(tmpPath, this.configPath)
     } catch (err) {
       console.error('[store] Failed to save config:', err)
     }
@@ -229,9 +231,11 @@ export class AppStore {
     this.secretsWriteQueue = this.secretsWriteQueue
       .then(async () => {
         this.ensureDir(this.secretsPath)
+        const tmpPath = `${this.secretsPath}.tmp`
         if (this.encryptionAvailable) {
           const encrypted = await safeStorage.encryptStringAsync(jsonStr)
-          writeFileSync(this.secretsPath, encrypted)
+          writeFileSync(tmpPath, encrypted)
+          renameSync(tmpPath, this.secretsPath)
         } else {
           if (!this.warnedPlaintextSecrets) {
             this.warnedPlaintextSecrets = true
@@ -239,7 +243,8 @@ export class AppStore {
               '[store] OS keychain encryption is unavailable; persisting secrets in plaintext with mode 0600.'
             )
           }
-          writeFileSync(this.secretsPath, jsonStr, { encoding: 'utf-8', mode: 0o600 })
+          writeFileSync(tmpPath, jsonStr, { encoding: 'utf-8', mode: 0o600 })
+          renameSync(tmpPath, this.secretsPath)
         }
       })
       .catch((err) => {

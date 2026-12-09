@@ -11,6 +11,7 @@ import { TitleBar } from '@/components/titlebar/title-bar'
 import { PopoutTitleBar } from '@/components/titlebar/popout-title-bar'
 import { AppRail } from '@/components/rail/app-rail'
 import { DockWorkspace } from '@/components/layout/dock-workspace'
+import { AppErrorBoundary } from '@/components/layout/pane-error-boundary'
 import { PluginsView } from '@/components/slot/plugins-panel'
 import { SettingsDialog } from '@/components/dialogs/settings-dialog'
 import { AddAppDialog } from '@/components/dialogs/add-app-dialog'
@@ -100,8 +101,10 @@ export function App() {
     )
   }
   return (
-    <DashboardProvider>
-      <LayoutProvider>{isMainWindow ? <Shell /> : <PopoutShell />}</LayoutProvider>
-    </DashboardProvider>
+    <AppErrorBoundary>
+      <DashboardProvider>
+        <LayoutProvider>{isMainWindow ? <Shell /> : <PopoutShell />}</LayoutProvider>
+      </DashboardProvider>
+    </AppErrorBoundary>
   )
 }

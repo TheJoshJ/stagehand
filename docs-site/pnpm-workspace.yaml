@@ -1,0 +1,4 @@
+# Standalone pnpm root so the docs site stays isolated from the Electron app's workspace.
+packages: []
+allowBuilds:
+  esbuild: true

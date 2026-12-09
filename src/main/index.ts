@@ -7,7 +7,7 @@ import { AppStore } from './store'
 import { AppViewManager } from './views/appViewManager'
 import { SafeLinkViewerManager } from './views/safeLinkViewer'
 import { TooltipOverlayManager } from './views/tooltipOverlay'
-import { WindowManager } from './views/windowManager'
+import { isAllowedRendererNavigation, WindowManager } from './views/windowManager'
 import { registerIpcHandlers } from './ipc/registerIpc'
 import { TwitchAuthManager } from './twitch/authManager'
 import { TwitchService } from './twitch/twitchService'
@@ -15,11 +15,20 @@ import { UpdaterManager } from './updater'
 import { PluginManager } from './plugins/pluginManager'
 import { registerPluginSchemePrivileges } from './plugins/protocol'
 
+// Log unexpected main-process crashes/rejections early so they never vanish silently
+process.on('uncaughtException', (err) => {
+  console.error('[main] Uncaught exception:', err)
+})
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] Unhandled promise rejection:', reason)
+})
+
 // Must register custom stagehand-plugin:// scheme privileges before app.whenReady()
 registerPluginSchemePrivileges()
 
 const PROD_RENDERER_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'"
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com; img-src 'self' https: data: blob:; font-src 'self' data: https://cdn.fontshare.com; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'"
 
 let mainWindow: BrowserWindow | null = null
 let store: AppStore
@@ -69,9 +78,9 @@ function installRendererCsp(): void {
       ? [
           "default-src 'self'",
           `script-src 'self' 'unsafe-inline' ${devOrigin}`,
-          "style-src 'self' 'unsafe-inline'",
+          "style-src 'self' 'unsafe-inline' https://api.fontshare.com",
           "img-src 'self' https: data: blob:",
-          "font-src 'self' data:",
+          "font-src 'self' data: https://cdn.fontshare.com",
           "media-src 'self' data: blob:",
           `connect-src 'self' ${devOrigin} ${devWsOrigin}`,
           "object-src 'none'",
@@ -200,6 +209,15 @@ function createWindow(): void {
     windowManager.restorePersistedPopouts()
   })
 
+  const rendererHtmlPath = join(__dirname, '../renderer/index.html')
+
+  // Block navigation away from Stagehand's renderer (e.g. dragged files or external links)
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedRendererNavigation(url, rendererHtmlPath)) {
+      event.preventDefault()
+    }
+  })
+
   // Open external links from renderer in system browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     try {
@@ -213,31 +231,63 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
-  const persistBounds = () => {
+  let lastNormalBounds = {
+    width: bounds.width,
+    height: bounds.height,
+    x: bounds.x,
+    y: bounds.y
+  }
+  let boundsPersistTimer: ReturnType<typeof setTimeout> | null = null
+
+  const captureNormalBounds = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return
+    if (!mainWindow.isMaximized() && !mainWindow.isMinimized()) {
+      const b = mainWindow.getBounds()
+      lastNormalBounds = { width: b.width, height: b.height, x: b.x, y: b.y }
+    }
+  }
+
+  const persistBoundsNow = () => {
+    if (boundsPersistTimer) {
+      clearTimeout(boundsPersistTimer)
+      boundsPersistTimer = null
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    captureNormalBounds()
     const isMaximized = mainWindow.isMaximized()
-    const current = isMaximized ? store.getConfig().windowBounds : mainWindow.getBounds()
     store.updateConfig({
       windowBounds: {
-        width: current.width,
-        height: current.height,
-        x: current.x,
-        y: current.y,
+        width: lastNormalBounds.width,
+        height: lastNormalBounds.height,
+        x: lastNormalBounds.x,
+        y: lastNormalBounds.y,
         isMaximized
       }
     })
   }
 
+  const schedulePersistBounds = () => {
+    captureNormalBounds()
+    if (boundsPersistTimer) {
+      clearTimeout(boundsPersistTimer)
+    }
+    boundsPersistTimer = setTimeout(() => {
+      boundsPersistTimer = null
+      persistBoundsNow()
+    }, 300)
+  }
+
   mainWindow.on('maximize', () => {
-    persistBounds()
+    persistBoundsNow()
     if (mainWindow) windowManager.sendWindowState(mainWindow)
   })
   mainWindow.on('unmaximize', () => {
-    persistBounds()
+    persistBoundsNow()
     if (mainWindow) windowManager.sendWindowState(mainWindow)
   })
-  mainWindow.on('resize', persistBounds)
-  mainWindow.on('move', persistBounds)
+  mainWindow.on('resize', schedulePersistBounds)
+  mainWindow.on('move', schedulePersistBounds)
+  mainWindow.on('close', persistBoundsNow)
 
   appViewManager = new AppViewManager({
     mainWindow,
@@ -261,10 +311,14 @@ function createWindow(): void {
   if (!app.isPackaged && process.env['ELECTRON_RENDERER_URL']) {
     void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    void mainWindow.loadFile(rendererHtmlPath)
   }
 
   mainWindow.on('closed', () => {
+    if (boundsPersistTimer) {
+      clearTimeout(boundsPersistTimer)
+      boundsPersistTimer = null
+    }
     tooltipOverlay?.dispose()
     tooltipOverlay = null
     appViewManager?.dispose()

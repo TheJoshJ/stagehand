@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Build application
+        run: pnpm run build
+
+      - name: Verify preload bundle has no external chunks
+        shell: pwsh
+        run: |
+          if (Test-Path out/preload/chunks) {
+            Write-Error "Unexpected out/preload/chunks directory found; sandboxed preload scripts must be self-contained."
+            exit 1
+          }
+
+  docs-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install docs dependencies
+        run: |
+          if [ -f docs-site/pnpm-lock.yaml ]; then
+            pnpm --dir docs-site install --frozen-lockfile
+          else
+            pnpm --dir docs-site install
+          fi
+
+      - name: Build docs site
+        run: pnpm --dir docs-site build

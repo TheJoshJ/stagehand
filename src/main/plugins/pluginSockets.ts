@@ -8,9 +8,16 @@ interface ManagedSocket {
   pluginId: string
   ownerWc: WebContents
   ws: WebSocket
+  closeEmitted: boolean
+}
+
+interface OwnerWatcher {
+  socketIds: Set<string>
+  onDestroyed: () => void
 }
 
 const MAX_SOCKETS_PER_PLUGIN = 8
+export const MAX_WS_MESSAGE_BYTES = 2 * 1024 * 1024 // 2 MB
 
 /**
  * Permission-gated WebSocket broker for sandboxed plugins.
@@ -20,6 +27,7 @@ const MAX_SOCKETS_PER_PLUGIN = 8
  */
 export class PluginSocketManager {
   private sockets = new Map<string, ManagedSocket>()
+  private ownerWatchers = new Map<WebContents, OwnerWatcher>()
 
   private emit(
     entry: ManagedSocket,
@@ -37,12 +45,65 @@ export class PluginSocketManager {
     }
   }
 
+  private watchOwner(ownerWc: WebContents, socketId: string): void {
+    let watcher = this.ownerWatchers.get(ownerWc)
+    if (!watcher) {
+      const onDestroyed = () => {
+        this.closeForOwner(ownerWc)
+      }
+      watcher = { socketIds: new Set(), onDestroyed }
+      this.ownerWatchers.set(ownerWc, watcher)
+      ownerWc.once('destroyed', onDestroyed)
+    }
+    watcher.socketIds.add(socketId)
+  }
+
+  private unwatchOwner(ownerWc: WebContents, socketId: string): void {
+    const watcher = this.ownerWatchers.get(ownerWc)
+    if (!watcher) return
+    watcher.socketIds.delete(socketId)
+    if (watcher.socketIds.size === 0) {
+      this.ownerWatchers.delete(ownerWc)
+      try {
+        ownerWc.removeListener('destroyed', watcher.onDestroyed)
+      } catch {
+        // ignore if owner WebContents is already torn down
+      }
+    }
+  }
+
+  private closeForOwner(ownerWc: WebContents): void {
+    const watcher = this.ownerWatchers.get(ownerWc)
+    if (!watcher) return
+    const ids = Array.from(watcher.socketIds)
+    this.ownerWatchers.delete(ownerWc)
+    try {
+      ownerWc.removeListener('destroyed', watcher.onDestroyed)
+    } catch {
+      // ignore
+    }
+    for (const id of ids) {
+      const entry = this.sockets.get(id)
+      if (!entry) continue
+      this.sockets.delete(id)
+      try {
+        entry.ws.close(1001, 'Owner window closed')
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   connect(
     pluginId: string,
     ownerWc: WebContents,
     rawUrl: string,
     grantedPermissions: readonly PluginPermission[]
   ): { socketId: string } {
+    if (ownerWc.isDestroyed()) {
+      throw new Error('Cannot open WebSocket for a destroyed window.')
+    }
+
     let parsed: URL
     try {
       parsed = new URL(rawUrl)
@@ -68,24 +129,68 @@ export class PluginSocketManager {
 
     const socketId = randomUUID()
     const ws = new WebSocket(parsed.toString())
-    const entry: ManagedSocket = { id: socketId, pluginId, ownerWc, ws }
+    const entry: ManagedSocket = { id: socketId, pluginId, ownerWc, ws, closeEmitted: false }
     this.sockets.set(socketId, entry)
+    this.watchOwner(ownerWc, socketId)
 
     ws.addEventListener('open', () => {
+      if (!this.sockets.has(socketId)) return
       this.emit(entry, { socketId, type: 'open' })
     })
 
     ws.addEventListener('message', (event) => {
-      const data = typeof event.data === 'string' ? event.data : String(event.data ?? '')
+      if (!this.sockets.has(socketId)) return
+
+      let byteLength: number
+      let data: string
+      if (typeof event.data === 'string') {
+        byteLength = Buffer.byteLength(event.data, 'utf8')
+        data = event.data
+      } else if (Buffer.isBuffer(event.data) || ArrayBuffer.isView(event.data)) {
+        byteLength = event.data.byteLength
+        data =
+          byteLength <= MAX_WS_MESSAGE_BYTES
+            ? Buffer.from(event.data.buffer, event.data.byteOffset, event.data.byteLength).toString(
+                'utf8'
+              )
+            : ''
+      } else if (event.data instanceof ArrayBuffer) {
+        byteLength = event.data.byteLength
+        data = byteLength <= MAX_WS_MESSAGE_BYTES ? Buffer.from(event.data).toString('utf8') : ''
+      } else {
+        data = String(event.data ?? '')
+        byteLength = Buffer.byteLength(data, 'utf8')
+      }
+
+      if (byteLength > MAX_WS_MESSAGE_BYTES) {
+        this.emit(entry, {
+          socketId,
+          type: 'error',
+          error: `WebSocket message exceeded maximum size of ${MAX_WS_MESSAGE_BYTES} bytes.`
+        })
+        this.sockets.delete(socketId)
+        this.unwatchOwner(entry.ownerWc, socketId)
+        try {
+          ws.close(1009, 'Message too big')
+        } catch {
+          // ignore
+        }
+        return
+      }
+
       this.emit(entry, { socketId, type: 'message', data })
     })
 
     ws.addEventListener('error', () => {
+      if (!this.sockets.has(socketId)) return
       this.emit(entry, { socketId, type: 'error', error: 'WebSocket connection error' })
     })
 
     ws.addEventListener('close', (event) => {
       this.sockets.delete(socketId)
+      this.unwatchOwner(entry.ownerWc, socketId)
+      if (entry.closeEmitted) return
+      entry.closeEmitted = true
       this.emit(entry, {
         socketId,
         type: 'close',
@@ -112,6 +217,7 @@ export class PluginSocketManager {
     const entry = this.sockets.get(socketId)
     if (!entry || entry.pluginId !== pluginId) return
     this.sockets.delete(socketId)
+    this.unwatchOwner(entry.ownerWc, socketId)
     try {
       entry.ws.close()
     } catch {
@@ -123,6 +229,7 @@ export class PluginSocketManager {
     for (const [id, entry] of Array.from(this.sockets.entries())) {
       if (entry.pluginId !== pluginId) continue
       this.sockets.delete(id)
+      this.unwatchOwner(entry.ownerWc, id)
       try {
         entry.ws.close()
       } catch {
@@ -132,13 +239,15 @@ export class PluginSocketManager {
   }
 
   dispose(): void {
-    for (const entry of this.sockets.values()) {
+    for (const [id, entry] of Array.from(this.sockets.entries())) {
+      this.sockets.delete(id)
+      this.unwatchOwner(entry.ownerWc, id)
       try {
         entry.ws.close()
       } catch {
         // ignore
       }
     }
-    this.sockets.clear()
+    this.ownerWatchers.clear()
   }
 }

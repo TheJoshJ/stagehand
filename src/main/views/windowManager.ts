@@ -1,5 +1,6 @@
 import { app, BrowserWindow, screen, shell, type WebContents } from 'electron'
-import { join } from 'path'
+import { join, resolve } from 'path'
+import { fileURLToPath } from 'url'
 import { IPC } from '@shared/ipc'
 import type {
   ActionResult,
@@ -20,6 +21,46 @@ const PREVIEW_CARD_W = 248
 const PREVIEW_CARD_H = 148
 const PREVIEW_WIN_W = PREVIEW_CARD_W + PREVIEW_SHADOW_PAD * 2
 const PREVIEW_WIN_H = PREVIEW_CARD_H + PREVIEW_SHADOW_PAD * 2
+
+/**
+ * Returns true iff `targetUrl` points to Stagehand's own renderer shell
+ * (the dev server origin when unpackaged with `ELECTRON_RENDERER_URL`,
+ * or the packaged `renderer/index.html` file URL).
+ */
+export function isAllowedRendererNavigation(
+  targetUrl: string,
+  rendererHtmlPath: string
+): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(targetUrl)
+  } catch {
+    return false
+  }
+
+  const devRendererUrl = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] : undefined
+  if (devRendererUrl) {
+    try {
+      return parsed.origin === new URL(devRendererUrl).origin
+    } catch {
+      return false
+    }
+  }
+
+  if (parsed.protocol !== 'file:') return false
+  try {
+    const clean = new URL(parsed.href)
+    clean.search = ''
+    clean.hash = ''
+    const targetPath = resolve(fileURLToPath(clean))
+    const expectedPath = resolve(rendererHtmlPath)
+    return process.platform === 'win32'
+      ? targetPath.toLowerCase() === expectedPath.toLowerCase()
+      : targetPath === expectedPath
+  } catch {
+    return false
+  }
+}
 
 interface PopoutEntry {
   windowId: string
@@ -696,6 +737,14 @@ export class WindowManager {
       }
     })
 
+    const rendererHtmlPath = join(__dirname, '../renderer/index.html')
+
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!isAllowedRendererNavigation(url, rendererHtmlPath)) {
+        event.preventDefault()
+      }
+    })
+
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) {
         void shell.openExternal(url)
@@ -763,7 +812,7 @@ export class WindowManager {
       }
       void win.loadURL(url.toString())
     } else {
-      void win.loadFile(join(__dirname, '../renderer/index.html'), { query })
+      void win.loadFile(rendererHtmlPath, { query })
     }
 
     return win

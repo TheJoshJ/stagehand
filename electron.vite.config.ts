@@ -28,7 +28,6 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/preload/index.ts'),
-          appBridge: resolve('src/preload/appBridge.ts'),
           pluginSandbox: resolve('src/preload/pluginSandbox.ts'),
           safeLinkToolbar: resolve('src/preload/safeLinkToolbar.ts'),
           tooltipOverlay: resolve('src/preload/tooltipOverlay.ts')

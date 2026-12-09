@@ -24,6 +24,7 @@ import { ActivityFeed, ActivityFeedActions } from '@/components/events/activity-
 import { ControlsStatus, StreamColumn } from '@/components/stream/stream-column'
 import { AppPanelActions, AppPanelView, AppsLauncher } from '@/components/slot/app-slot'
 import { PanelIcon, usePanelLabel } from '@/components/layout/panel-info'
+import { PaneErrorBoundary } from '@/components/layout/pane-error-boundary'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
 /* ------------------------------------------------------------------ */
@@ -438,6 +439,28 @@ function BuiltinContent({ panelId, active }: { panelId: DockPanelId; active: boo
 }
 
 /**
+ * Error boundary around one tab's body, so a render crash stays inside its pane.
+ * Resets when the tab is re-activated. Context-driven label updates re-render
+ * only this wrapper; `children` is a stable element so the body bails out.
+ */
+function PanelBoundary({
+  panelId,
+  active,
+  children
+}: {
+  panelId: DockPanelId
+  active: boolean
+  children: React.ReactNode
+}) {
+  const label = usePanelLabel(panelId)
+  return (
+    <PaneErrorBoundary resetKey={`${panelId}:${active ? 'active' : 'idle'}`} label={label}>
+      {children}
+    </PaneErrorBoundary>
+  )
+}
+
+/**
  * One tab's content. Memoized on stable props so splitter drags (which update
  * the layout tree every frame) never re-render chat, activity, etc.
  * Built-in panels stay mounted while inactive (keeps scroll / filters);
@@ -456,11 +479,17 @@ const PaneBody = React.memo(function PaneBody({
 }) {
   const appId = appIdOf(panelId)
   if (appId) {
-    return active ? <AppPanelView appId={appId} onClose={() => closePanel(paneId, panelId)} /> : null
+    return active ? (
+      <PanelBoundary panelId={panelId} active={active}>
+        <AppPanelView appId={appId} onClose={() => closePanel(paneId, panelId)} />
+      </PanelBoundary>
+    ) : null
   }
   return (
     <div role="tabpanel" hidden={!active} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
-      <BuiltinContent panelId={panelId} active={active} />
+      <PanelBoundary panelId={panelId} active={active}>
+        <BuiltinContent panelId={panelId} active={active} />
+      </PanelBoundary>
     </div>
   )
 })
