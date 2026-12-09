@@ -23,6 +23,7 @@ import type {
 } from '@shared/plugin-types'
 import type { TwitchAuthManager } from './authManager'
 import { AnonTwitchChatClient } from './anonChatClient'
+import { TwitchBadgeManager } from './badgeManager'
 import {
   normalizeChatBadges,
   parseEventSubMessageParts,
@@ -52,6 +53,7 @@ const MAX_EVENTS = 150
 const MAX_CHAT = 300
 const MAX_USER_MESSAGES = 60
 const MAX_TRACKED_USERS = 1000
+const MAX_RAW_BADGES = 600
 
 export class TwitchService {
   private authManager: TwitchAuthManager
@@ -69,8 +71,10 @@ export class TwitchService {
   private events: StreamEvent[] = []
   private chatHistory: ChatMessage[] = []
   private userMessages = new Map<string, ChatMessage[]>()
+  private rawBadgesByMessageId = new Map<string, Record<string, string>>()
   private userStats = new UserStatsStore()
   private emoteManager: EmoteManager
+  private badgeManager = new TwitchBadgeManager()
 
   constructor(authManager: TwitchAuthManager, callbacks: TwitchServiceCallbacks) {
     this.authManager = authManager
@@ -88,6 +92,7 @@ export class TwitchService {
     if (authState.mode === 'demo') {
       this.disconnectLiveClient()
       this.disconnectAnonChat()
+      this.badgeManager.clearActiveChannel()
       this.loadDemoData()
       void this.emoteManager.loadForChannel(null)
       this.authManager.setChatConnection('demo')
@@ -103,9 +108,11 @@ export class TwitchService {
     } else {
       this.disconnectLiveClient()
       this.disconnectAnonChat()
+      this.badgeManager.clearActiveChannel()
       this.chatHistory = []
       this.events = []
       this.userMessages.clear()
+      this.rawBadgesByMessageId.clear()
       void this.emoteManager.loadForChannel(null)
       this.authManager.setChatConnection('disconnected')
     }
@@ -166,6 +173,7 @@ export class TwitchService {
     this.events = createInitialDemoEvents()
     this.chatHistory = createInitialDemoChat()
     this.userMessages.clear()
+    this.rawBadgesByMessageId.clear()
     for (const msg of this.chatHistory) {
       this.recordUserMessage(msg)
     }
@@ -218,16 +226,29 @@ export class TwitchService {
     this.chatHistory = []
     this.events = []
     this.userMessages.clear()
+    this.rawBadgesByMessageId.clear()
+
+    void this.badgeManager.loadAnonymous(normalized).then((updated) => {
+      if (updated && this.anonChannel === normalized) {
+        this.backfillChatBadges()
+      }
+    })
 
     this.anonClient = new AnonTwitchChatClient(normalized, {
+      badgeResolver: this.badgeManager,
       onStatusChange: (status) => {
         this.authManager.setChatConnection(status)
       },
       onRoomId: (roomId) => {
         void this.emoteManager.loadForChannel(roomId)
+        void this.badgeManager.loadAnonymous(normalized, roomId).then((updated) => {
+          if (updated && this.anonChannel === normalized) {
+            this.backfillChatBadges()
+          }
+        })
       },
-      onChatMessage: (msg) => {
-        this.pushChatMessage(msg)
+      onChatMessage: (msg, rawBadges) => {
+        this.pushChatMessage(msg, rawBadges)
       },
       onChatDeleted: (messageId) => {
         this.markMessageDeletedEverywhere(messageId)
@@ -259,9 +280,51 @@ export class TwitchService {
     return (auth.broadcaster?.login || auth.watchChannel || '__default__').toLowerCase()
   }
 
-  private pushChatMessage(msg: ChatMessage): void {
+  private rememberRawBadges(messageId: string, rawBadges?: Record<string, string>): void {
+    if (!rawBadges || Object.keys(rawBadges).length === 0) return
+    if (this.rawBadgesByMessageId.has(messageId)) {
+      this.rawBadgesByMessageId.delete(messageId)
+    }
+    this.rawBadgesByMessageId.set(messageId, { ...rawBadges })
+    if (this.rawBadgesByMessageId.size > MAX_RAW_BADGES) {
+      const oldest = this.rawBadgesByMessageId.keys().next().value
+      if (oldest) this.rawBadgesByMessageId.delete(oldest)
+    }
+  }
+
+  private backfillChatBadges(): void {
+    const upgradeMessage = (msg: ChatMessage): ChatMessage => {
+      const rawBadges = this.rawBadgesByMessageId.get(msg.id)
+      if (!rawBadges) return msg
+      const normalized = normalizeChatBadges(rawBadges, this.badgeManager)
+      return {
+        ...msg,
+        badges: normalized.badges,
+        isBroadcaster: msg.isBroadcaster || normalized.isBroadcaster,
+        isMod: msg.isMod || normalized.isMod,
+        isVip: msg.isVip || normalized.isVip,
+        isSubscriber: msg.isSubscriber || normalized.isSubscriber
+      }
+    }
+
+    let changed = false
+    this.chatHistory = this.chatHistory.map((msg) => {
+      const next = upgradeMessage(msg)
+      if (next !== msg) changed = true
+      return next
+    })
+
+    if (!changed) return
+
+    for (const [key, list] of this.userMessages.entries()) {
+      this.userMessages.set(key, list.map(upgradeMessage))
+    }
+  }
+
+  private pushChatMessage(msg: ChatMessage, rawBadges?: Record<string, string>): void {
     const auth = this.authManager.getAuthState()
     if (auth.mode !== 'demo') {
+      this.rememberRawBadges(msg.id, rawBadges)
       const count = this.userStats.recordMessage(
         this.getActiveChannelKey(),
         msg.userId || msg.userName.toLowerCase(),
@@ -348,11 +411,17 @@ export class TwitchService {
       this.apiClient = apiClient
       this.activeBroadcasterId = creds.broadcaster.id
       void this.emoteManager.loadForChannel(creds.broadcaster.id)
+      void this.badgeManager.loadWithApiClient(apiClient, creds.broadcaster.id).then((updated) => {
+        if (updated && this.activeBroadcasterId === creds.broadcaster.id) {
+          this.backfillChatBadges()
+        }
+      })
 
       // Reset demo entries when transitioning to live
       this.events = []
       this.chatHistory = []
       this.userMessages.clear()
+      this.rawBadgesByMessageId.clear()
 
       await Promise.allSettled([this.refreshLiveStreamInfo(), this.refreshLiveChatSettings()])
 
@@ -366,7 +435,11 @@ export class TwitchService {
 
       // Live Chat via EventSub
       listener.onChannelChatMessage(broadcasterId, broadcasterId, (evt) => {
-        const { badges, isBroadcaster, isMod, isVip, isSubscriber } = normalizeChatBadges(evt.badges)
+        const rawBadges = evt.badges ?? {}
+        const { badges, isBroadcaster, isMod, isVip, isSubscriber } = normalizeChatBadges(
+          rawBadges,
+          this.badgeManager
+        )
         const { text, twitchEmotes } = parseEventSubMessageParts(
           evt.messageText,
           evt.messageParts
@@ -394,7 +467,7 @@ export class TwitchService {
               }
             : undefined
         }
-        this.pushChatMessage(msg)
+        this.pushChatMessage(msg, rawBadges)
       })
 
       listener.onChannelChatMessageDelete(broadcasterId, broadcasterId, (evt) => {

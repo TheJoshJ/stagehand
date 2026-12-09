@@ -67,6 +67,14 @@ export function parseEventSubMessageParts(
   }
 }
 
+export interface ResolvedBadge {
+  title: string
+  imageUrl: string
+}
+
+export type BadgeResolverFn = (setId: string, version: string) => ResolvedBadge | null
+export type BadgeResolver = BadgeResolverFn | { resolve: BadgeResolverFn }
+
 export interface NormalizedChatBadges {
   badges: ChatBadge[]
   isBroadcaster: boolean
@@ -75,17 +83,68 @@ export interface NormalizedChatBadges {
   isSubscriber: boolean
 }
 
+export function parseIrcBadgesTag(rawBadgesTag: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!rawBadgesTag) return out
+
+  for (const entry of rawBadgesTag.split(',')) {
+    const trimmed = entry.trim()
+    if (!trimmed) continue
+    const slash = trimmed.indexOf('/')
+    const id = (slash === -1 ? trimmed : trimmed.slice(0, slash)).trim()
+    const version = (slash === -1 ? '' : trimmed.slice(slash + 1)).trim()
+    if (!id) continue
+    out[id] = version
+  }
+  return out
+}
+
 export function normalizeChatBadges(
-  rawBadges?: Record<string, unknown> | null
+  rawBadges?: Record<string, unknown> | null,
+  badgeResolver?: BadgeResolver | null
 ): NormalizedChatBadges {
-  const badgeIds = Object.keys(rawBadges ?? {})
-  const badges: ChatBadge[] = badgeIds
-    .filter((id) => Boolean(BADGE_META[id]))
-    .map((id) => ({
-      id,
-      label: BADGE_META[id].label,
-      color: BADGE_META[id].color
-    }))
+  const entries = Object.entries(rawBadges ?? {})
+  const resolveFn: BadgeResolverFn | null =
+    typeof badgeResolver === 'function'
+      ? badgeResolver
+      : badgeResolver && typeof badgeResolver.resolve === 'function'
+        ? (setId, version) => badgeResolver.resolve(setId, version)
+        : null
+
+  const badgeIds: string[] = []
+  const badges: ChatBadge[] = []
+
+  for (const [id, rawVersion] of entries) {
+    if (!id) continue
+    badgeIds.push(id)
+    const version = rawVersion == null ? '' : String(rawVersion)
+    const meta = BADGE_META[id]
+
+    if (resolveFn) {
+      const resolved = resolveFn(id, version)
+      if (resolved) {
+        const badge: ChatBadge = {
+          id,
+          version,
+          label: resolved.title || meta?.label || id,
+          imageUrl: resolved.imageUrl
+        }
+        if (meta?.color) {
+          badge.color = meta.color
+        }
+        badges.push(badge)
+        continue
+      }
+    }
+
+    if (meta) {
+      badges.push({
+        id,
+        label: meta.label,
+        color: meta.color
+      })
+    }
+  }
 
   const isBroadcaster = badgeIds.includes('broadcaster')
   return {

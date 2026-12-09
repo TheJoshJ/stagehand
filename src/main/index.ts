@@ -296,7 +296,8 @@ function createWindow(): void {
       getPluginSandboxPreloadPath: () => pluginManager.getPluginSandboxPreloadPath(),
       ensurePartitionLocked: (pluginId) => pluginManager.ensurePartitionLocked(pluginId),
       registerPanelWebContents: (pluginId, wc) =>
-        pluginManager.registerPanelWebContents(pluginId, wc)
+        pluginManager.registerPanelWebContents(pluginId, wc),
+      getPluginSetupUrl: (pluginId) => pluginManager.getPluginSetupUrl(pluginId)
     },
     onStateChanged: (state) => sendToRenderer(IPC.APPS_STATE_CHANGED, state)
   })

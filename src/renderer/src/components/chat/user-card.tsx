@@ -17,7 +17,7 @@ import { EVENT_ICON, eventTintVars } from '@/lib/event-colors'
 import { useDashboard, useShell, type SelectedUser } from '@/state/dashboard'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { RoleGlyphs } from '@/components/chat/chat-message-row'
+import { TwitchBadges } from '@/components/chat/chat-message-row'
 import { ChatMessageContent } from '@/components/chat/chat-message-content'
 import { useLinkHoverPreview } from '@/components/chat/link-preview-card'
 import type { ChatMessage, StreamEvent, UserCardData } from '@shared/types'
@@ -186,6 +186,7 @@ export function UserCard({
     isMod: card?.isMod ?? latest?.isMod ?? false,
     isVip: card?.isVip ?? latest?.isVip ?? false
   }
+  const badges = card?.badges?.length ? card.badges : latest?.badges
   const isSubscriber = card?.isSubscriber ?? latest?.isSubscriber ?? false
   const roleText = isBroadcaster
     ? 'Broadcaster'
@@ -261,7 +262,7 @@ export function UserCard({
           <Avatar url={card?.profileImageUrl} name={displayName} color={color} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center text-[15px] leading-tight font-semibold">
-              <RoleGlyphs user={roles} className="text-[13px]" />
+              <TwitchBadges badges={badges} user={roles} className="shrink-0" />
               <span className="truncate" style={{ color }}>
                 {displayName}
               </span>
@@ -431,6 +432,7 @@ export function UserCard({
                       m.deleted ? 'text-muted-foreground line-through decoration-muted-foreground/60 opacity-60' : 'text-foreground/95'
                     )}
                   >
+                    <TwitchBadges badges={m.badges} user={m} />
                     <ChatMessageContent
                       text={m.text}
                       twitchEmotes={m.twitchEmotes}

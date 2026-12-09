@@ -121,8 +121,8 @@ export function createInitialDemoChat(): ChatMessage[] {
       userDisplayName: 'ModSam',
       color: '#22c55e',
       badges: [
-        { id: 'moderator', label: 'MOD', color: '#22c55e' },
-        { id: 'subscriber', label: 'SUB', color: '#9c87f5' }
+        { id: 'moderator', version: '1', label: 'MOD', color: '#22c55e' },
+        { id: 'subscriber', version: '12', label: 'SUB', color: '#9c87f5' }
       ],
       text: 'Welcome in everyone! Remember to keep chat chill and have fun.',
       isBroadcaster: false,
@@ -138,7 +138,7 @@ export function createInitialDemoChat(): ChatMessage[] {
       userName: 'alex_plays',
       userDisplayName: 'Alex_Plays',
       color: '#9c87f5',
-      badges: [{ id: 'subscriber', label: 'SUB', color: '#9c87f5' }],
+      badges: [{ id: 'subscriber', version: '18', label: 'SUB', color: '#9c87f5' }],
       text: 'That setup looks way cleaner today — audio levels are super crisp too',
       isBroadcaster: false,
       isMod: false,
@@ -153,7 +153,7 @@ export function createInitialDemoChat(): ChatMessage[] {
       userName: 'starlight_gg',
       userDisplayName: 'Starlight_GG',
       color: '#f59e0b',
-      badges: [{ id: 'vip', label: 'VIP', color: '#ec4899' }],
+      badges: [{ id: 'vip', version: '1', label: 'VIP', color: '#ec4899' }],
       text: 'Are we doing viewer games after this set or staying in ranked?',
       isBroadcaster: false,
       isMod: false,
@@ -184,7 +184,7 @@ export function createInitialDemoChat(): ChatMessage[] {
       userName: 'stagehand_demo',
       userDisplayName: 'Broadcaster',
       color: '#c83232',
-      badges: [{ id: 'broadcaster', label: 'LIVE', color: '#c83232' }],
+      badges: [{ id: 'broadcaster', version: '1', label: 'LIVE', color: '#c83232' }],
       text: 'Welcome in @New_Viewer! Glad you could make it tonight!',
       isBroadcaster: true,
       isMod: true,

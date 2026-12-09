@@ -171,7 +171,9 @@ export interface StreamEvent {
 
 export interface ChatBadge {
   id: string
+  version?: string
   label: string
+  imageUrl?: string
   color?: string
 }
 

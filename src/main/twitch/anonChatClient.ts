@@ -1,26 +1,13 @@
-import type { ChatBadge, ChatEmoteOccurrence, ChatMessage, StreamEvent } from '@shared/types'
+import type { ChatEmoteOccurrence, ChatMessage, StreamEvent } from '@shared/types'
+import {
+  normalizeChatBadges,
+  parseIrcBadgesTag,
+  pickFallbackColor,
+  type BadgeResolver
+} from './chatNormalize'
 
 const IRC_WS_URL = 'wss://irc-ws.chat.twitch.tv:443'
 const RECENT_MESSAGES_URL = 'https://recent-messages.robotty.de/api/v2/recent-messages'
-
-const BADGE_META: Record<string, { label: string; color: string }> = {
-  broadcaster: { label: 'LIVE', color: '#c83232' },
-  moderator: { label: 'MOD', color: '#22c55e' },
-  vip: { label: 'VIP', color: '#ec4899' },
-  subscriber: { label: 'SUB', color: '#9c87f5' },
-  founder: { label: 'FND', color: '#f59e0b' },
-  partner: { label: '✓', color: '#9146ff' }
-}
-
-const FALLBACK_COLORS = ['#c83232', '#9c87f5', '#f59e0b', '#38bdf8', '#34d399', '#f472b6']
-
-function pickFallbackColor(seed: string): string {
-  let hash = 0
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
-  }
-  return FALLBACK_COLORS[hash % FALLBACK_COLORS.length]
-}
 
 function unescapeTagValue(raw: string): string {
   return raw
@@ -80,24 +67,6 @@ function parseIrcLine(line: string): ParsedIrcLine | null {
   if (!command) return null
 
   return { tags, prefix, command, params, trailing }
-}
-
-function parseBadges(rawBadges: string): { badges: ChatBadge[]; ids: Set<string> } {
-  const ids = new Set<string>()
-  const badges: ChatBadge[] = []
-  if (!rawBadges) return { badges, ids }
-
-  for (const entry of rawBadges.split(',')) {
-    const slash = entry.indexOf('/')
-    const id = slash === -1 ? entry : entry.slice(0, slash)
-    if (!id) continue
-    ids.add(id)
-    const meta = BADGE_META[id]
-    if (meta) {
-      badges.push({ id, label: meta.label, color: meta.color })
-    }
-  }
-  return { badges, ids }
 }
 
 function extractNick(prefix: string): string {
@@ -178,10 +147,11 @@ function parseIrcEmotesAndCleanText(
 export interface AnonChatCallbacks {
   onStatusChange: (status: 'connecting' | 'live-readonly' | 'disconnected') => void
   onRoomId?: (roomId: string) => void
-  onChatMessage: (message: ChatMessage) => void
+  onChatMessage: (message: ChatMessage, rawBadges: Record<string, string>) => void
   onChatDeleted: (messageId: string) => void
   onUserCleared: (userId: string) => void
   onStreamEvent: (event: StreamEvent) => void
+  badgeResolver?: BadgeResolver
 }
 
 /**
@@ -346,7 +316,11 @@ export class AnonTwitchChatClient {
       const userName = extractNick(prefix) || tags['display-name']?.toLowerCase() || 'unknown'
       const userDisplayName = tags['display-name'] || userName
       const userId = tags['user-id'] || userName
-      const { badges, ids } = parseBadges(tags['badges'] ?? '')
+      const rawBadges = parseIrcBadgesTag(tags['badges'] ?? '')
+      const { badges, isBroadcaster, isMod, isVip, isSubscriber } = normalizeChatBadges(
+        rawBadges,
+        this.callbacks.badgeResolver
+      )
       const ts = Number(tags['tmi-sent-ts']) || Date.now()
       const { text, twitchEmotes } = parseIrcEmotesAndCleanText(
         cleanActionText(trailing),
@@ -363,10 +337,10 @@ export class AnonTwitchChatClient {
         badges,
         text,
         twitchEmotes,
-        isBroadcaster: ids.has('broadcaster'),
-        isMod: ids.has('moderator') || ids.has('broadcaster') || tags['mod'] === '1',
-        isVip: ids.has('vip'),
-        isSubscriber: ids.has('subscriber') || ids.has('founder') || tags['subscriber'] === '1',
+        isBroadcaster,
+        isMod: isMod || tags['mod'] === '1',
+        isVip,
+        isSubscriber: isSubscriber || tags['subscriber'] === '1',
         isFirstMessage: tags['first-msg'] === '1',
         isReturningChatter: tags['returning-chatter'] === '1',
         replyTo: tags['reply-parent-msg-id']
@@ -378,7 +352,7 @@ export class AnonTwitchChatClient {
           : undefined
       }
 
-      this.callbacks.onChatMessage(msg)
+      this.callbacks.onChatMessage(msg, rawBadges)
 
       // Cheer / Bits attached to chat message
       const bits = Number(tags['bits'] || 0)

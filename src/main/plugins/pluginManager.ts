@@ -33,6 +33,7 @@ import {
   extractPluginZipSafe,
   hasPermission,
   inspectPluginZip,
+  isSafeRelativePath,
   sha256Hex,
   validatePluginManifest
 } from './permissions'
@@ -953,12 +954,37 @@ export class PluginManager {
     this.runtimeStatus.set(pluginId, { status: 'stopped' })
   }
 
+  getPluginSetupUrl(pluginId: string): string | null {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec || !rec.enabled || !rec.manifest.setupUi) return null
+    const trimmed = rec.manifest.setupUi.trim()
+    if (!isSafeRelativePath(trimmed)) return null
+    const safeEncodedPath = trimmed
+      .replace(/\\/g, '/')
+      .replace(/^(\.\/)+/, '')
+      .split('/')
+      .map((segment) => encodeURIComponent(segment))
+      .join('/')
+    return `${PLUGIN_SCHEME}://${rec.id}/${safeEncodedPath}`
+  }
+
   private closeSetupWindow(pluginId: string): void {
     const win = this.setupWindows.get(pluginId)
     if (!win) return
     this.setupWindows.delete(pluginId)
     if (!win.isDestroyed()) {
       win.close()
+    }
+  }
+
+  private refreshOpenSetupWindow(pluginId: string): void {
+    const setupWin = this.setupWindows.get(pluginId)
+    if (!setupWin || setupWin.isDestroyed()) return
+    const setupUrl = this.getPluginSetupUrl(pluginId)
+    if (setupUrl) {
+      void setupWin.loadURL(`${setupUrl}?v=${Date.now()}`)
+    } else {
+      this.closeSetupWindow(pluginId)
     }
   }
 
@@ -970,6 +996,11 @@ export class PluginManager {
       return { ok: false, error: 'This plugin does not provide a dedicated Setup window.' }
     }
 
+    const setupUrl = this.getPluginSetupUrl(pluginId)
+    if (!setupUrl) {
+      return { ok: false, error: 'This plugin does not provide a valid Setup window.' }
+    }
+
     const existing = this.setupWindows.get(pluginId)
     if (existing && !existing.isDestroyed()) {
       if (existing.isMinimized()) existing.restore()
@@ -978,7 +1009,6 @@ export class PluginManager {
     }
 
     const partition = this.ensurePartitionLocked(pluginId)
-    const setupPath = rec.manifest.setupUi.replace(/^\/+/, '')
     const win = new BrowserWindow({
       width: 960,
       height: 680,
@@ -1000,6 +1030,20 @@ export class PluginManager {
     this.setupWindows.set(pluginId, win)
     this.registerPanelWebContents(pluginId, win.webContents)
 
+    const expectedPluginId = rec.id.toLowerCase()
+    win.webContents.on('will-navigate', (event, navUrl) => {
+      try {
+        const parsed = new URL(navUrl)
+        if (
+          parsed.protocol !== `${PLUGIN_SCHEME}:` ||
+          parsed.hostname.toLowerCase() !== expectedPluginId
+        ) {
+          event.preventDefault()
+        }
+      } catch {
+        event.preventDefault()
+      }
+    })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('console-message', (details) => {
       const mapped =
@@ -1017,7 +1061,7 @@ export class PluginManager {
       }
     })
 
-    void win.loadURL(`${PLUGIN_SCHEME}://${pluginId}/${setupPath}?v=${Date.now()}`)
+    void win.loadURL(`${setupUrl}?v=${Date.now()}`)
     return { ok: true }
   }
 
@@ -1206,7 +1250,8 @@ export class PluginManager {
 
       this.startPluginWorker(manifest.id)
       this.syncPluginHotkeys(record)
-      this.syncRailItems(manifest.ui ? manifest.id : undefined)
+      this.syncRailItems(manifest.ui || manifest.setupUi ? manifest.id : undefined)
+      this.refreshOpenSetupWindow(manifest.id)
       this.emitState()
       return { ok: true, data: this.getState() }
     } catch (err) {
@@ -1309,16 +1354,8 @@ export class PluginManager {
     if (rec.enabled) {
       void session.fromPartition(this.ensurePartitionLocked(pluginId)).clearCache()
       this.startPluginWorker(pluginId)
-      this.syncRailItems(rec.manifest.ui ? pluginId : undefined)
-      const setupWin = this.setupWindows.get(pluginId)
-      if (setupWin && !setupWin.isDestroyed()) {
-        if (rec.manifest.setupUi) {
-          const setupPath = rec.manifest.setupUi.replace(/^\/+/, '')
-          void setupWin.loadURL(`${PLUGIN_SCHEME}://${pluginId}/${setupPath}?v=${Date.now()}`)
-        } else {
-          this.closeSetupWindow(pluginId)
-        }
-      }
+      this.syncRailItems(rec.manifest.ui || rec.manifest.setupUi ? pluginId : undefined)
+      this.refreshOpenSetupWindow(pluginId)
     }
     this.syncPluginHotkeys(rec)
     this.emitState()
@@ -1638,7 +1675,11 @@ export class PluginManager {
     if (rec.enabled) {
       void session.fromPartition(this.ensurePartitionLocked(rec.id)).clearCache()
       this.startPluginWorker(rec.id)
-      this.syncRailItems(nextManifest.ui ? rec.id : undefined)
+      this.syncRailItems(nextManifest.ui || nextManifest.setupUi ? rec.id : undefined)
+      this.refreshOpenSetupWindow(rec.id)
+    } else {
+      this.closeSetupWindow(rec.id)
+      this.syncRailItems()
     }
     this.syncPluginHotkeys(rec)
     this.emitState()

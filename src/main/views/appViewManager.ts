@@ -9,12 +9,14 @@ import type {
   LeftAppItem,
   RectBounds
 } from '@shared/types'
-import { VIEWER_CARD_VIEW_ID } from '@shared/constants'
+import { PLUGIN_SETUP_SLOT_PREFIX, VIEWER_CARD_VIEW_ID } from '@shared/constants'
+import { PLUGIN_SCHEME } from '../plugins/protocol'
 import { normalizeAppIcon, type AppStore } from '../store'
 
-export { VIEWER_CARD_VIEW_ID }
+export { PLUGIN_SETUP_SLOT_PREFIX, VIEWER_CARD_VIEW_ID }
 
 const APPS_PARTITION = 'persist:stagehand-apps'
+const PLUGIN_PANEL_PREFIX = 'plugin:'
 const MAX_FAVICON_HTML_BYTES = 64 * 1024
 const MAX_FAVICON_REDIRECTS = 5
 
@@ -91,6 +93,7 @@ export interface PluginViewAdapter {
   getPluginSandboxPreloadPath: () => string
   ensurePartitionLocked: (pluginId: string) => string
   registerPanelWebContents: (pluginId: string, wc: WebContents) => void
+  getPluginSetupUrl?: (pluginId: string) => string | null
 }
 
 interface WindowViewState {
@@ -250,6 +253,17 @@ export class AppViewManager {
       }
     }
 
+    // Tear down any plugin-setup:<pluginId> views whose plugin is disabled, uninstalled,
+    // or no longer declares a valid setupUi (including setup-only plugins with no rail panel).
+    for (const viewId of Array.from(this.views.keys())) {
+      if (viewId.startsWith(PLUGIN_SETUP_SLOT_PREFIX)) {
+        const pluginId = viewId.slice(PLUGIN_SETUP_SLOT_PREFIX.length)
+        if (!pluginId || !this.pluginAdapter?.getPluginSetupUrl?.(pluginId)) {
+          this.destroySingleView(viewId)
+        }
+      }
+    }
+
     this.pluginApps = items
 
     // Restore persisted active plugin tab across restarts (plugins register after AppViewManager constructor)
@@ -260,16 +274,22 @@ export class AppViewManager {
       }
     }
 
-    // If a plugin was just updated/reloaded, refresh its open panel view ignoring HTTP cache
+    // If a plugin was just updated/reloaded, refresh its open panel & setup views ignoring HTTP cache
     if (reloadPluginId) {
-      const targetId = `plugin:${reloadPluginId}`
+      const targetId = `${PLUGIN_PANEL_PREFIX}${reloadPluginId}`
       const view = this.views.get(targetId)
       const item = items.find((i) => i.id === targetId)
-      if (view && item) {
+      if (view && !view.webContents.isDestroyed() && item) {
         delete this.appErrors[targetId]
         this.loadingAppId = targetId
-        view.webContents.reloadIgnoringCache()
+        const currentUrl = view.webContents.getURL()
+        if (currentUrl && currentUrl.split('?')[0].split('#')[0] === item.url) {
+          view.webContents.reloadIgnoringCache()
+        } else {
+          void view.webContents.loadURL(item.url)
+        }
       }
+      this.reloadPluginSetupView(reloadPluginId)
     }
 
     this.syncVisibility()
@@ -299,7 +319,9 @@ export class AppViewManager {
       manifestUrl: this.store.getConfig().manifestUrl,
       manifestVersion: this.manifestVersion,
       lastManifestSync: this.lastManifestSync,
-      loadedAppIds: Array.from(this.views.keys()).filter((id) => id !== VIEWER_CARD_VIEW_ID),
+      loadedAppIds: Array.from(this.views.keys()).filter(
+        (id) => id !== VIEWER_CARD_VIEW_ID && !id.startsWith(PLUGIN_SETUP_SLOT_PREFIX)
+      ),
       loadingAppId: this.loadingAppId,
       appErrors: { ...this.appErrors },
       viewerCardSignedIn: this.viewerCardSignedIn
@@ -638,16 +660,72 @@ export class AppViewManager {
     return this.getState()
   }
 
+  private reloadPluginSetupView(pluginId: string): boolean {
+    if (!pluginId) return false
+    const setupId = `${PLUGIN_SETUP_SLOT_PREFIX}${pluginId}`
+    const setupView = this.views.get(setupId)
+    if (!setupView) return false
+    const setupUrl = this.pluginAdapter?.getPluginSetupUrl?.(pluginId)
+    if (!setupUrl || setupView.webContents.isDestroyed()) {
+      this.destroySingleView(setupId)
+      return true
+    }
+    delete this.appErrors[setupId]
+    const currentUrl = setupView.webContents.getURL()
+    if (currentUrl && currentUrl.split('?')[0].split('#')[0] === setupUrl) {
+      setupView.webContents.reloadIgnoringCache()
+    } else {
+      void setupView.webContents.loadURL(setupUrl)
+    }
+    return true
+  }
+
   reloadApp(appId: string): void {
+    if (appId.startsWith(PLUGIN_SETUP_SLOT_PREFIX)) {
+      const pluginId = appId.slice(PLUGIN_SETUP_SLOT_PREFIX.length)
+      if (this.reloadPluginSetupView(pluginId)) {
+        if (this.views.has(appId)) {
+          this.loadingAppId = appId
+        }
+        this.emitState()
+        return
+      }
+      if (this.isAppReferencedInAnyWindow(appId)) {
+        delete this.appErrors[appId]
+        this.syncVisibility()
+        this.emitState()
+      }
+      return
+    }
+
     const view = this.views.get(appId)
-    if (view) {
+    let stateChanged = false
+    if (view && !view.webContents.isDestroyed()) {
       delete this.appErrors[appId]
       this.loadingAppId = appId
-      this.emitState()
+      stateChanged = true
       view.webContents.reloadIgnoringCache()
-    } else if (this.activeAppId === appId) {
+    } else if (this.activeAppId === appId || this.isAppReferencedInAnyWindow(appId)) {
+      delete this.appErrors[appId]
       this.syncVisibility()
+      stateChanged = true
     }
+
+    if (appId.startsWith(PLUGIN_PANEL_PREFIX)) {
+      const pluginId = appId.slice(PLUGIN_PANEL_PREFIX.length)
+      if (this.reloadPluginSetupView(pluginId)) {
+        stateChanged = true
+      }
+    }
+
+    if (stateChanged) {
+      this.emitState()
+    }
+  }
+
+  destroyAppView(appId: string): void {
+    this.destroyView(appId)
+    this.emitState()
   }
 
   unloadApp(appId: string): AppsState {
@@ -868,6 +946,7 @@ export class AppViewManager {
       this.views.delete(appItem.id)
     }
 
+    const isPluginSetupView = appItem.id.startsWith(PLUGIN_SETUP_SLOT_PREFIX)
     const isSandboxedPlugin = appItem.kind === 'plugin' && Boolean(appItem.pluginId)
     let webPreferences: Electron.WebPreferences
 
@@ -895,15 +974,33 @@ export class AppViewManager {
       this.pluginAdapter.registerPanelWebContents(appItem.pluginId, view.webContents)
     }
 
-    view.setBackgroundColor('#0a0a0a')
+    view.setBackgroundColor(isPluginSetupView ? '#0c0c0b' : '#0a0a0a')
 
-    // External links open in system browser rather than spawning popup windows
-    view.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url)) {
-        void shell.openExternal(url)
-      }
-      return { action: 'deny' }
-    })
+    if (isSandboxedPlugin && appItem.pluginId) {
+      const expectedPluginId = appItem.pluginId.toLowerCase()
+      view.webContents.on('will-navigate', (event, navUrl) => {
+        try {
+          const parsed = new URL(navUrl)
+          if (
+            parsed.protocol !== `${PLUGIN_SCHEME}:` ||
+            parsed.hostname.toLowerCase() !== expectedPluginId
+          ) {
+            event.preventDefault()
+          }
+        } catch {
+          event.preventDefault()
+        }
+      })
+      view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    } else {
+      // External links open in system browser rather than spawning popup windows
+      view.webContents.setWindowOpenHandler(({ url }) => {
+        if (/^https?:\/\//i.test(url)) {
+          void shell.openExternal(url)
+        }
+        return { action: 'deny' }
+      })
+    }
 
     view.webContents.on('did-start-loading', () => {
       this.loadingAppId = appItem.id
@@ -964,7 +1061,7 @@ export class AppViewManager {
     this.attachedOwner.delete(appId)
   }
 
-  private destroyView(appId: string): void {
+  private destroySingleView(appId: string): void {
     const view = this.views.get(appId)
     if (!view) return
     this.detachView(appId)
@@ -981,6 +1078,16 @@ export class AppViewManager {
     delete this.appErrors[appId]
     if (this.loadingAppId === appId) {
       this.loadingAppId = null
+    }
+  }
+
+  private destroyView(appId: string): void {
+    this.destroySingleView(appId)
+    if (appId.startsWith(PLUGIN_PANEL_PREFIX)) {
+      const pluginId = appId.slice(PLUGIN_PANEL_PREFIX.length)
+      if (pluginId) {
+        this.destroySingleView(`${PLUGIN_SETUP_SLOT_PREFIX}${pluginId}`)
+      }
     }
   }
 
@@ -1021,6 +1128,23 @@ export class AppViewManager {
           icon: { type: 'favicon' },
           keepAlive: true,
           source: 'custom'
+        }
+      } else if (!appItem && appId.startsWith(PLUGIN_SETUP_SLOT_PREFIX)) {
+        const pluginId = appId.slice(PLUGIN_SETUP_SLOT_PREFIX.length)
+        const setupUrl = pluginId ? this.pluginAdapter?.getPluginSetupUrl?.(pluginId) : null
+        if (!setupUrl || !this.pluginAdapter) {
+          this.destroySingleView(appId)
+          continue
+        }
+        appItem = {
+          id: appId,
+          pluginId,
+          kind: 'plugin',
+          name: `${pluginId} Setup`,
+          url: setupUrl,
+          icon: { type: 'heroicon', name: 'Cog6ToothIcon' },
+          keepAlive: true,
+          source: 'plugin'
         }
       }
       if (!appItem) {

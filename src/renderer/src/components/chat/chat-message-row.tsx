@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { formatClock, readableNameColor } from '@/lib/format'
 import { hexToRgba, type ChatHighlightRule } from '@/lib/chat-highlights'
 import { ChatMessageContent, type ChatLinkHoverHandlers } from '@/components/chat/chat-message-content'
-import type { ChatMessage, EmoteInfo } from '@shared/types'
+import type { ChatBadge, ChatMessage, EmoteInfo } from '@shared/types'
 
 export interface ChatModActions {
   onReply: (msg: ChatMessage) => void
@@ -48,6 +48,83 @@ export function RoleGlyphs({ user, className }: { user: RoleFlags; className?: s
           <title>VIP</title>
         </IconDiamondFilled>
       )}
+    </span>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Twitch badges                                                       */
+/* ------------------------------------------------------------------ */
+
+const TWITCH_BADGE_CDN = /^https:\/\/static-cdn\.jtvnw\.net\//i
+/** Twitch badge image URLs end in /1 (18px), /2 (36px) or /3 (72px). */
+const BADGE_SCALE_SUFFIX = /\/[123]$/
+
+function badgeKey(badge: ChatBadge): string {
+  return `${badge.id}/${badge.version ?? ''}`
+}
+
+/** Pick a larger CDN scale so badges stay sharp when scaled to the chat font and on HiDPI screens. */
+function badgeSources(url: string): { src: string; srcSet?: string } {
+  if (!BADGE_SCALE_SUFFIX.test(url)) return { src: url }
+  const base = url.slice(0, -2)
+  return { src: `${base}/2`, srcSet: `${base}/2 1x, ${base}/3 2x` }
+}
+
+function BadgeImage({ badge, onFail }: { badge: ChatBadge & { imageUrl: string }; onFail: (url: string) => void }) {
+  const { src, srcSet } = badgeSources(badge.imageUrl)
+  return (
+    <img
+      src={src}
+      srcSet={srcSet}
+      alt={badge.label}
+      data-tooltip-title={badge.label}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      referrerPolicy="no-referrer"
+      onError={() => onFail(badge.imageUrl)}
+      className="size-[1.15em] shrink-0 rounded-[2px] object-contain select-none"
+    />
+  )
+}
+
+/**
+ * Real Twitch chat badges (broadcaster, mod, VIP, channel sub tiers, bits,
+ * founder, prime, predictions…) in Twitch's own order. Falls back to the
+ * quiet {@link RoleGlyphs} when no badge images are available (demo mode,
+ * badges still loading, or every image failed).
+ */
+export function TwitchBadges({
+  badges,
+  user,
+  className
+}: {
+  badges?: ChatBadge[]
+  user?: RoleFlags
+  className?: string
+}) {
+  const [failed, setFailed] = React.useState<ReadonlySet<string>>(() => new Set())
+  const onFail = React.useCallback((url: string) => {
+    setFailed((prev) => (prev.has(url) ? prev : new Set(prev).add(url)))
+  }, [])
+
+  const images = React.useMemo(
+    () =>
+      (badges ?? []).filter(
+        (b): b is ChatBadge & { imageUrl: string } => !!b.imageUrl && TWITCH_BADGE_CDN.test(b.imageUrl)
+      ),
+    [badges]
+  )
+  const visible = failed.size ? images.filter((b) => !failed.has(b.imageUrl)) : images
+
+  if (!visible.length) return user ? <RoleGlyphs user={user} className={className} /> : null
+
+  return (
+    <span className={cn('mr-1 inline-flex items-center gap-[3px] align-[-0.18em]', className)}>
+      {visible.map((badge) => (
+        <BadgeImage key={badgeKey(badge)} badge={badge} onFail={onFail} />
+      ))}
     </span>
   )
 }
@@ -326,7 +403,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             {formatClock(msg.timestamp)}
           </span>
         )}
-        <RoleGlyphs user={msg} />
+        <TwitchBadges badges={msg.badges} user={msg} />
         <button
           type="button"
           onClick={(e) => {
