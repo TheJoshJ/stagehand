@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto'
 import {
+  BrowserWindow,
   ipcMain,
   shell,
-  type BrowserWindow,
   type IpcMainEvent,
   type WebContents
 } from 'electron'
@@ -15,6 +15,8 @@ import type {
   PluginHttpResponse,
   PluginManifest,
   PluginPermission,
+  StagehandMediaAsset,
+  StagehandMediaPickOptions,
   TwitchPollInput,
   TwitchPredictionInput,
   TwitchRewardPatch
@@ -23,6 +25,7 @@ import { fetchWithSafeRedirects } from '../net/urlGuard'
 import type { TwitchService } from '../twitch/twitchService'
 import type { PluginCommandRegistry } from './commandRegistry'
 import type { PluginHotkeyManager } from './hotkeyManager'
+import { isValidMediaAssetId } from './mediaManager'
 import type { PluginOverlayServer } from './overlayServer'
 import {
   hasPermission,
@@ -83,6 +86,51 @@ export interface SandboxIpcContext {
   unregisterPaletteCommand: (pluginId: string, commandId: string) => void
   appendLog: (pluginId: string, level: 'info' | 'warn' | 'error', message: string) => void
   openSetupWindow: (pluginId: string) => ActionResult
+  pickPluginMedia: (
+    pluginId: string,
+    options?: StagehandMediaPickOptions,
+    parentWindow?: BrowserWindow
+  ) => Promise<StagehandMediaAsset[]>
+  listPluginMedia: (pluginId: string) => Promise<StagehandMediaAsset[]>
+  deletePluginMedia: (pluginId: string, assetId: string) => boolean
+}
+
+function sanitizeMediaPickOptions(raw: unknown): StagehandMediaPickOptions {
+  if (raw === undefined || raw === null) {
+    return {}
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Media pick options must be an object.')
+  }
+  const obj = raw as Record<string, unknown>
+  const out: StagehandMediaPickOptions = {}
+
+  if (obj.accept !== undefined) {
+    if (
+      obj.accept !== 'image' &&
+      obj.accept !== 'audio' &&
+      obj.accept !== 'video' &&
+      obj.accept !== 'all'
+    ) {
+      throw new Error(
+        'Invalid media accept filter. Expected "image", "audio", "video", or "all".'
+      )
+    }
+    out.accept = obj.accept
+  }
+
+  if (obj.multiple !== undefined) {
+    out.multiple = Boolean(obj.multiple)
+  }
+
+  if (typeof obj.title === 'string') {
+    const trimmed = obj.title.trim().slice(0, 80)
+    if (trimmed) {
+      out.title = trimmed
+    }
+  }
+
+  return out
 }
 
 export interface ExecutePluginHttpFetchOptions {
@@ -822,6 +870,30 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
   handle('stagehand-plugin:open-setup', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
     return ctx.openSetupWindow(rec.id)
+  })
+
+  // Per-plugin Local Media Asset Library (user-confirmed picker, sandboxed per plugin)
+  handle(
+    'stagehand-plugin:media-pick',
+    async (evt, rawOptions?: StagehandMediaPickOptions): Promise<StagehandMediaAsset[]> => {
+      const rec = ctx.requireCaller(evt.sender.id)
+      const options = sanitizeMediaPickOptions(rawOptions)
+      const parentWindow = BrowserWindow.fromWebContents(evt.sender) ?? undefined
+      return ctx.pickPluginMedia(rec.id, options, parentWindow)
+    }
+  )
+
+  handle('stagehand-plugin:media-list', async (evt): Promise<StagehandMediaAsset[]> => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    return ctx.listPluginMedia(rec.id)
+  })
+
+  handle('stagehand-plugin:media-delete', (evt, assetId: unknown): boolean => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!isValidMediaAssetId(assetId)) {
+      throw new Error('Invalid media asset ID.')
+    }
+    return ctx.deletePluginMedia(rec.id, assetId)
   })
 
   return {

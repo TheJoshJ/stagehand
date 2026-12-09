@@ -22,6 +22,7 @@ const api = window.stagehandPlugin
 | [secrets](#secrets) | `has` `get` | `secrets` for `get` |
 | [storage](#storage) | `getAll` `get` `set` `delete` | — |
 | [overlay](#overlay) | `getBaseUrl` `setState` | `overlay` |
+| [media](#media) | `pick` `list` `delete` | — (`overlay` for `overlayUrl`) |
 | [ipc](#ipc) | `handle` `invoke` `emit` `on` | — |
 | [log](#log) | `info` `warn` `error` | — |
 
@@ -802,6 +803,99 @@ overlay.setState(state: unknown): Promise<{ ok: true; url: string }>
 ```
 
 Serializes `state` to JSON (≤ **1 MB**), serves it at `/p/<id>/state.json`, and pushes an `event: state` SSE message to every connected `/p/<id>/events` client. Cleared when the worker stops. Guide: [OBS Overlays](../guide/overlays).
+
+---
+
+## media
+
+A private, per-plugin library of images, audio, and video that the **streamer** picks from their own disk. Plugins can't read arbitrary paths: files only enter the library through a native file picker the streamer confirms. Stagehand copies each file into the plugin's own media folder, so the original can be moved or deleted afterwards.
+
+No permission is needed to pick, list, or delete assets, or to show them in `panel.html` and `setup.html`. Serving them to OBS needs <span class="sh-badge perm">overlay</span>, which is what fills in `overlayUrl`. Every method rejects with `Plugin is disabled or uninstalled.` if the plugin isn't enabled.
+
+```ts
+interface StagehandMediaAsset {
+  id: string                 // e.g. "m_3fa91c0be274.mp4" (m_ + 12 hex chars + extension)
+  name: string               // original file name, ≤ 200 chars
+  kind: 'image' | 'audio' | 'video'
+  mime: string               // e.g. "video/mp4"
+  sizeBytes: number
+  createdAt: number          // ms timestamp of the import
+  panelUrl: string           // stagehand-plugin://<id>/__media__/<assetId>
+  overlayUrl: string | null  // http://127.0.0.1:47291/p/<id>/media/<assetId>, or null without `overlay`
+}
+```
+
+| URL | Use it in | Notes |
+|---|---|---|
+| `panelUrl` | `panel.html`, `setup.html` | Plugin-protocol URL. Only works inside your own plugin's pages. |
+| `overlayUrl` | OBS Browser Source pages (`overlay/*.html`) | Served by the [overlay server](../guide/overlays#user-uploaded-media) with HTTP `Range` support. `null` unless the plugin holds `overlay`. |
+
+`overlayUrl` is computed when you call `pick()` or `list()`. If the streamer grants `overlay` later, call `list()` again to get the URLs. Store the asset `id` (not a URL) in `storage` or overlay state, because the overlay port can change.
+
+### Supported files
+
+| Kind | Extensions |
+|---|---|
+| `image` | `.png` `.jpg` `.jpeg` `.webp` `.gif` `.svg` `.avif` |
+| `audio` | `.mp3` `.wav` `.ogg` `.m4a` |
+| `video` | `.webm` `.mp4` |
+
+Any other extension rejects with `Unsupported media file type ".x" for "<name>".`
+
+### Limits
+
+<div class="sh-specs">
+  <div><span class="v">25 MB</span><span class="k">per file</span></div>
+  <div><span class="v">200 MB</span><span class="k">total per plugin</span></div>
+  <div><span class="v">100</span><span class="k">files per plugin</span></div>
+</div>
+
+The whole library is **deleted when the plugin is uninstalled**. Disabling, reloading, or updating a plugin keeps it.
+
+### `media.pick(options?)`
+
+```ts
+media.pick(options?: {
+  accept?: 'image' | 'audio' | 'video' | 'all'   // picker filter, default 'all'
+  multiple?: boolean                              // default false
+  title?: string                                  // dialog title, truncated to 80 chars
+}): Promise<StagehandMediaAsset[]>
+```
+
+Opens a native file picker and imports the chosen files. Resolves to the newly added assets, or `[]` if the streamer cancels.
+
+An import is **all-or-nothing**: every selected file is checked before anything is copied, and a failed copy is rolled back. It rejects when:
+
+- a file has an unsupported extension
+- a file is over the limit: `Media file "<name>" exceeds the 25 MB per-file limit.`
+- the library would pass 100 files: `Plugin media library cannot exceed 100 files.`
+- the library would pass 200 MB: `Plugin media library exceeds the 200 MB total storage limit.`
+- `accept` is invalid: `Invalid media accept filter. Expected "image", "audio", "video", or "all".`
+
+```js
+// setup.html: let the streamer pick an alert sound
+const [sound] = await api.media.pick({ accept: 'audio', title: 'Choose alert sound' })
+if (sound) {
+  await api.storage.set('alertSoundId', sound.id)
+  document.querySelector('audio').src = sound.panelUrl   // preview in the panel
+}
+```
+
+### `media.list()`
+
+```ts
+media.list(): Promise<StagehandMediaAsset[]>
+```
+
+Lists every asset in the plugin's library, oldest first.
+
+### `media.delete(assetId)`
+
+```ts
+media.delete(assetId: string): Promise<boolean>
+```
+
+Deletes the asset's file and index entry. Resolves `true` if it existed and `false` otherwise. Rejects with `Invalid media asset ID.` if `assetId` isn't a valid ID.
 
 ---
 

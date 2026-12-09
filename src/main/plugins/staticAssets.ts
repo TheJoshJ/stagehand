@@ -14,6 +14,13 @@ export const MIME_TYPES: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
+  '.avif': 'image/avif',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.ico': 'image/x-icon'
@@ -74,4 +81,58 @@ export function resolveSafeFilePath(rootDir: string, relPath: string): SafeFileP
   const ext = extname(realTarget).toLowerCase()
   const mime = MIME_TYPES[ext] ?? 'application/octet-stream'
   return { ok: true, filePath: realTarget, mime }
+}
+
+export type ByteRangeResult =
+  | { ok: true; start: number; end: number }
+  | { ok: false }
+
+/**
+ * Parses a single HTTP `Range` header (`bytes=<start>-<end>`, `bytes=<start>-`, or `bytes=-<suffix>`)
+ * against a resource of `totalSize` bytes.
+ */
+export function parseByteRange(rangeHeader: string, totalSize: number): ByteRangeResult {
+  if (totalSize <= 0 || typeof rangeHeader !== 'string') {
+    return { ok: false }
+  }
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim())
+  if (!match) {
+    return { ok: false }
+  }
+  const [, rawStart, rawEnd] = match
+  if (!rawStart && !rawEnd) {
+    return { ok: false }
+  }
+
+  let start: number
+  let end: number
+  if (!rawStart) {
+    const suffix = Number(rawEnd)
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) {
+      return { ok: false }
+    }
+    start = Math.max(0, totalSize - suffix)
+    end = totalSize - 1
+  } else if (!rawEnd) {
+    start = Number(rawStart)
+    if (!Number.isSafeInteger(start) || start < 0 || start >= totalSize) {
+      return { ok: false }
+    }
+    end = totalSize - 1
+  } else {
+    start = Number(rawStart)
+    end = Number(rawEnd)
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      start >= totalSize ||
+      end < start
+    ) {
+      return { ok: false }
+    }
+    end = Math.min(end, totalSize - 1)
+  }
+
+  return { ok: true, start, end }
 }

@@ -24,7 +24,7 @@ import { buildCatalog, errMsg, type IconComponent, type PreviewFn, type UpdateFn
 import { FlatTab } from './plugin-primitives'
 import { InstallReviewScreen, type ReviewData } from './plugin-install-review'
 import type { ListTab } from './plugin-card'
-import { BrowseView, InstalledView } from './plugin-lists'
+import { BrowseView, InstalledView, UpdatesView } from './plugin-lists'
 import { PluginDetail } from './plugin-detail'
 import { SourcesTab, type SourcesFocus, type SourcesTarget } from './plugin-sources'
 
@@ -145,7 +145,7 @@ function isDirtyField(el: Element | null): el is HTMLInputElement | HTMLTextArea
  * native app views are held detached by an overlay lock for as long as this
  * is mounted, and come back on their own when it unmounts.
  *
- * Renders the Browse / Installed / Sources bar, the card grids, drill-in
+ * Renders the Browse / Installed / Updates / Sources bar, the card grids, drill-in
  * plugin pages and the permission review step. Unmounting (returning to the
  * workspace) discards any pending install preview.
  */
@@ -184,9 +184,19 @@ export function PluginsView() {
   const installedCount = plugins.plugins.length
   const updateCount = plugins.plugins.filter((p) => p.pendingUpdate).length
 
-  /** Show a plugin page, staying on Browse/Installed (Sources falls back to Installed). */
+  /**
+   * Show a plugin page, staying on Browse/Installed/Updates (Sources falls back
+   * to Installed, and so does Updates once the plugin has nothing pending).
+   */
+  // Read through a ref so `showPlugin` stays stable (the focus effect below keys on it).
+  const pluginListRef = React.useRef(plugins.plugins)
+  pluginListRef.current = plugins.plugins
   const showPlugin = React.useCallback((id: string) => {
-    setTab((t) => (t === 'sources' ? 'installed' : t))
+    setTab((t) => {
+      if (t === 'sources') return 'installed'
+      if (t === 'updates' && !pluginListRef.current.some((p) => p.id === id && p.pendingUpdate)) return 'installed'
+      return t
+    })
     setDetailId(id)
   }, [])
 
@@ -351,7 +361,7 @@ export function PluginsView() {
 
   const reviewData: ReviewData | null = review ? (review.kind === 'install' ? review.preview : review.data) : null
   const clearQuery = () => setQuery('')
-  const listLabel = tab === 'installed' ? 'Installed' : 'Browse'
+  const listLabel = tab === 'installed' ? 'Installed' : tab === 'updates' ? 'Updates' : 'Browse'
   const updatesLabel = `${updateCount} update${updateCount === 1 ? '' : 's'} available`
   // Escape only leaves for the workspace from the top level; deeper in, it steps back first.
   const escExits = !reviewData && !showDetail
@@ -399,6 +409,9 @@ export function PluginsView() {
               <FlatTab active={tab === 'installed'} onClick={() => switchTab('installed')}>
                 Installed
                 <span className="font-normal text-muted-foreground tabular-nums">{installedCount}</span>
+              </FlatTab>
+              <FlatTab active={tab === 'updates'} onClick={() => switchTab('updates')}>
+                Updates
                 {updateCount > 0 && (
                   <span
                     aria-label={updatesLabel}
@@ -418,7 +431,13 @@ export function PluginsView() {
                 <div className="relative w-full max-w-[280px] min-w-[96px]">
                   <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
                   <Input
-                    aria-label={tab === 'installed' ? 'Search installed plugins' : 'Search plugins'}
+                    aria-label={
+                      tab === 'installed'
+                        ? 'Search installed plugins'
+                        : tab === 'updates'
+                          ? 'Search plugin updates'
+                          : 'Search plugins'
+                    }
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => {
@@ -427,7 +446,9 @@ export function PluginsView() {
                         setQuery('')
                       }
                     }}
-                    placeholder={tab === 'installed' ? 'Search installed…' : 'Search plugins…'}
+                    placeholder={
+                      tab === 'installed' ? 'Search installed…' : tab === 'updates' ? 'Search updates…' : 'Search plugins…'
+                    }
                     className="h-7 pr-7 pl-7 text-[12px]"
                   />
                   {query && (
@@ -495,6 +516,17 @@ export function PluginsView() {
                   onUpdate={onUpdate}
                 />
               </div>
+            ) : tab === 'updates' ? (
+              <UpdatesView
+                items={catalog}
+                query={query}
+                clearQuery={clearQuery}
+                onOpen={openDetail}
+                onPreview={onPreview}
+                onUpdate={onUpdate}
+                onRefresh={() => void refresh()}
+                refreshing={busyRefreshing}
+              />
             ) : tab === 'installed' ? (
               <InstalledView
                 items={catalog}

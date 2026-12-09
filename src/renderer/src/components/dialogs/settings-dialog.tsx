@@ -1,5 +1,7 @@
 import * as React from 'react'
 import {
+  IconAlertTriangle,
+  IconBrandGithub,
   IconBrandTwitch,
   IconCheck,
   IconCloudDownload,
@@ -14,9 +16,9 @@ import {
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
-import { hostFromUrl } from '@/lib/format'
+import { formatRelativeLong, hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
-import type { TwitchAuthMethod } from '@shared/types'
+import type { TwitchAuthMethod, UpdateState } from '@shared/types'
 import { useDashboard, useShell } from '@/state/dashboard'
 import { Button } from '@/components/ui/button'
 import {
@@ -601,6 +603,51 @@ function RailAppsSection() {
 /* Footer: version / updates                                           */
 /* ------------------------------------------------------------------ */
 
+const LATEST_RELEASE_URL = 'https://github.com/TheJoshJ/stagehand/releases/latest'
+
+/** An update exists but can't be installed automatically on this build. */
+function needsManualUpdate(update: UpdateState): boolean {
+  if (update.status === 'error') return Boolean(update.availableVersion)
+  return update.status === 'available' && (update.canAutoUpdate === false || Boolean(update.error))
+}
+
+function openRelease(update: UpdateState) {
+  void window.stagehand.window
+    .openExternal(update.releaseUrl || LATEST_RELEASE_URL)
+    .catch((err: unknown) => toast.error('Could not open link', errMsg(err)))
+}
+
+/** Amber notice shown above the footer when the update must be installed by hand. */
+function ManualUpdateNotice() {
+  const { update } = useDashboard()
+  if (!needsManualUpdate(update)) return null
+  return (
+    <section className="px-5 py-4">
+      <div
+        role="alert"
+        className="flex items-start gap-2.5 rounded-[5px] border border-amber-500/30 bg-amber-500/[0.07] px-3 py-2.5"
+      >
+        <IconAlertTriangle className="mt-px size-3.5 shrink-0 text-amber-400" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[12px] font-medium text-amber-100/95">
+              Stagehand v{update.availableVersion} is available
+            </span>
+            <span className="text-[11.5px] leading-[1.45] break-words text-amber-100/75">
+              {update.error ||
+                "Automatic update isn't available on this build — download the latest installer from GitHub."}
+            </span>
+          </div>
+          <Button size="xs" variant="outline" className="self-start" onClick={() => openRelease(update)}>
+            <IconBrandGithub />
+            Open GitHub Release
+          </Button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function UpdateButton() {
   const { update, setUpdate } = useDashboard()
   const [checking, setChecking] = React.useState(false)
@@ -619,6 +666,15 @@ function UpdateButton() {
   const download = async () => {
     const r = await window.stagehand.updater.downloadUpdate()
     if (!r.ok) toast.error('Download failed', r.error)
+  }
+
+  if (needsManualUpdate(update)) {
+    return (
+      <Button size="xs" variant="outline" onClick={() => openRelease(update)} className="text-amber-200">
+        <IconBrandGithub />
+        Get v{update.availableVersion}
+      </Button>
+    )
   }
 
   switch (update.status) {
@@ -785,10 +841,16 @@ export function SettingsDialog() {
           </Section>
           <RailAppsSection />
           <GeneralSection />
+          <ManualUpdateNotice />
         </DialogBody>
         <DialogFooter className="justify-between py-2">
-          <span className="font-mono text-[11px] text-muted-foreground">
-            Stagehand v{update.currentVersion || '—'}
+          <span className="flex min-w-0 items-baseline gap-1.5 text-[11px] text-muted-foreground">
+            <span className="font-mono">Stagehand v{update.currentVersion || '—'}</span>
+            {update.lastCheckedAt ? (
+              <span className="truncate text-[10.5px] text-muted-foreground/70" title={new Date(update.lastCheckedAt).toLocaleString()}>
+                · Last checked {formatRelativeLong(update.lastCheckedAt, Date.now())}
+              </span>
+            ) : null}
           </span>
           <UpdateButton />
         </DialogFooter>

@@ -268,6 +268,9 @@ export interface UpdateState {
   status: UpdateStatus
   currentVersion: string
   availableVersion?: string
+  releaseUrl?: string
+  canAutoUpdate?: boolean
+  lastCheckedAt?: number
   progress?: number
   deferredWhileLive: boolean
   error?: string

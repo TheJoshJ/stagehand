@@ -44,7 +44,12 @@ const ipcHarness = vi.hoisted(() => {
   }
 })
 
+const browserWindowMock = vi.hoisted(() => ({
+  fromWebContents: vi.fn(() => null as unknown)
+}))
+
 vi.mock('electron', () => ({
+  BrowserWindow: browserWindowMock,
   ipcMain: ipcHarness.ipcMain,
   shell: { openExternal: vi.fn() },
   globalShortcut: { register: vi.fn(() => true), unregister: vi.fn(), isRegistered: vi.fn(() => false) }
@@ -256,6 +261,9 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
     const setPluginBadge = vi.fn()
     const registerPaletteCommand = vi.fn()
     const unregisterPaletteCommand = vi.fn()
+    const pickPluginMedia = vi.fn(async () => [])
+    const listPluginMedia = vi.fn(async () => [])
+    const deletePluginMedia = vi.fn(() => true)
 
     const twitchService = {
       getChatSettings: vi.fn(() => ({
@@ -316,7 +324,10 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
       registerPaletteCommand,
       unregisterPaletteCommand,
       appendLog: vi.fn(),
-      openSetupWindow: vi.fn(() => ({ ok: true }))
+      openSetupWindow: vi.fn(() => ({ ok: true })),
+      pickPluginMedia,
+      listPluginMedia,
+      deletePluginMedia
     }
 
     const controller = registerSandboxIpc(ctx)
@@ -346,7 +357,10 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
       emitPluginToast,
       setPluginBadge,
       registerPaletteCommand,
-      unregisterPaletteCommand
+      unregisterPaletteCommand,
+      pickPluginMedia,
+      listPluginMedia,
+      deletePluginMedia
     }
   }
 
@@ -569,6 +583,60 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
     expect(twitchService.createClip).toHaveBeenCalled()
     expect(twitchService.createPoll).toHaveBeenCalled()
     expect(twitchService.createPrediction).toHaveBeenCalled()
+    controller.dispose()
+  })
+
+  it('routes media IPC handlers without extra permissions, forwards parent window, and validates options & asset IDs', async () => {
+    const basic = makePluginRecord('slides', [])
+    const fakeWin = { id: 777 }
+    browserWindowMock.fromWebContents.mockReturnValue(fakeWin)
+
+    const { controller, invoke, pickPluginMedia, listPluginMedia, deletePluginMedia } = setupIpc(
+      new Map([[55, basic]])
+    )
+
+    // Pick with valid options passes sanitized options and parent BrowserWindow
+    await invoke('stagehand-plugin:media-pick', 55, {
+      accept: 'image',
+      multiple: true,
+      title: '  Choose Slides  '
+    })
+    expect(pickPluginMedia).toHaveBeenCalledWith(
+      'slides',
+      { accept: 'image', multiple: true, title: 'Choose Slides' },
+      fakeWin
+    )
+
+    // Invalid accept filter rejected
+    await expect(
+      invoke('stagehand-plugin:media-pick', 55, { accept: 'executable' })
+    ).rejects.toThrow(/invalid media accept filter/i)
+
+    // Non-object options rejected
+    await expect(invoke('stagehand-plugin:media-pick', 55, ['bad'])).rejects.toThrow(
+      /must be an object/i
+    )
+
+    // List forwards plugin ID
+    await invoke('stagehand-plugin:media-list', 55)
+    expect(listPluginMedia).toHaveBeenCalledWith('slides')
+
+    // Delete validates strict asset ID format before calling manager
+    expect(() => invoke('stagehand-plugin:media-delete', 55, '../other/m_0123456789ab.png')).toThrow(
+      /invalid media asset id/i
+    )
+    expect(() => invoke('stagehand-plugin:media-delete', 55, '_index.json')).toThrow(
+      /invalid media asset id/i
+    )
+    expect(deletePluginMedia).not.toHaveBeenCalled()
+
+    expect(invoke('stagehand-plugin:media-delete', 55, 'm_0123456789ab.png')).toBe(true)
+    expect(deletePluginMedia).toHaveBeenCalledWith('slides', 'm_0123456789ab.png')
+
+    // Unauthorized sender rejected
+    await expect(invoke('stagehand-plugin:media-list', 999)).rejects.toThrow(/unauthorized/i)
+
+    browserWindowMock.fromWebContents.mockReturnValue(null)
     controller.dispose()
   })
 })

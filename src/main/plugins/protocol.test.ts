@@ -113,6 +113,7 @@ describe('plugin protocol handler & staticAssets containment', () => {
     expect(csp).toContain("frame-src 'none'")
     expect(csp).toContain("object-src 'none'")
     expect(csp).toContain("img-src 'self' data: blob:")
+    expect(csp).toContain("media-src 'self' data: blob:")
     expect(csp).not.toMatch(/img-src[^;]*https:/i)
 
     const jsRes = handler({ url: 'stagehand-plugin://demo-plugin/worker.js' })
@@ -141,5 +142,75 @@ describe('plugin protocol handler & staticAssets containment', () => {
     expect(ok.headers.get('X-Content-Type-Options')).toBe('nosniff')
     const html = await ok.text()
     expect(html).toContain('src="stagehand-plugin://demo-plugin/dist/my%20worker.js"')
+  })
+
+  it('serves __media__ assets with HTTP Range support and blocks _index.json & traversal', async () => {
+    const { base, pluginDir } = setupFixture()
+    const mediaDir = join(base, 'media')
+    mkdirSync(mediaDir, { recursive: true })
+    const payload = Buffer.from('0123456789abcdefghij')
+    writeFileSync(join(mediaDir, 'm_0123456789ab.mp4'), payload)
+    writeFileSync(join(mediaDir, '_index.json'), '{"secret":"metadata"}')
+
+    const handler = createPluginProtocolHandler({
+      getPluginDir: (id) => (id === 'demo-plugin' ? pluginDir : null),
+      getPluginEntry: () => 'worker.js',
+      getPluginMediaDir: (id) => (id === 'demo-plugin' ? mediaDir : null)
+    })
+
+    // Full 200 response includes Accept-Ranges: bytes and video/mp4 MIME
+    const fullRes = handler({ url: 'stagehand-plugin://demo-plugin/__media__/m_0123456789ab.mp4' })
+    expect(fullRes.status).toBe(200)
+    expect(fullRes.headers.get('Content-Type')).toBe('video/mp4')
+    expect(fullRes.headers.get('Accept-Ranges')).toBe('bytes')
+    expect(fullRes.headers.get('Content-Length')).toBe(String(payload.length))
+    expect(fullRes.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(await fullRes.text()).toBe('0123456789abcdefghij')
+
+    // 206 Partial Content with byte range
+    const rangeRes = handler({
+      url: 'stagehand-plugin://demo-plugin/__media__/m_0123456789ab.mp4',
+      headers: new Headers({ Range: 'bytes=5-9' })
+    })
+    expect(rangeRes.status).toBe(206)
+    expect(rangeRes.headers.get('Content-Range')).toBe(`bytes 5-9/${payload.length}`)
+    expect(rangeRes.headers.get('Content-Length')).toBe('5')
+    expect(rangeRes.headers.get('Accept-Ranges')).toBe('bytes')
+    expect(await rangeRes.text()).toBe('56789')
+
+    // Invalid range -> 416
+    const badRange = handler({
+      url: 'stagehand-plugin://demo-plugin/__media__/m_0123456789ab.mp4',
+      headers: new Headers({ Range: 'bytes=999-1000' })
+    })
+    expect(badRange.status).toBe(416)
+    expect(badRange.headers.get('Content-Range')).toBe(`bytes */${payload.length}`)
+
+    // HEAD returns headers without body
+    const headRes = handler({
+      url: 'stagehand-plugin://demo-plugin/__media__/m_0123456789ab.mp4',
+      method: 'HEAD'
+    })
+    expect(headRes.status).toBe(200)
+    expect(headRes.headers.get('Content-Length')).toBe(String(payload.length))
+    expect(await headRes.text()).toBe('')
+
+    // Blocks _index.json and traversal with 403
+    const indexRes = handler({ url: 'stagehand-plugin://demo-plugin/__media__/_index.json' })
+    expect(indexRes.status).toBe(403)
+    const traversalRes = handler({
+      url: 'stagehand-plugin://demo-plugin/__media__/%2e%2e%2fsecret.txt'
+    })
+    expect(traversalRes.status).toBe(403)
+    const backslashTraversalRes = handler({
+      url: 'stagehand-plugin://demo-plugin/__media__/..%5csecret.txt'
+    })
+    expect(backslashTraversalRes.status).toBe(403)
+
+    // Missing valid media ID returns 404
+    const missingRes = handler({
+      url: 'stagehand-plugin://demo-plugin/__media__/m_ffffffffffff.png'
+    })
+    expect(missingRes.status).toBe(404)
   })
 })

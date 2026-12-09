@@ -37,13 +37,14 @@ A plugin's overlay routes only respond while the plugin is **enabled** and holds
 | `/p/<id>/state.json` | Latest state from `setState()`, or `null` if none yet. Never cached. |
 | `/p/<id>/events` | SSE stream. Sends an `event: state` message on every `setState()`. |
 | `/p/<id>/assets/*` | Files from `assets/` (`Cache-Control: public, max-age=3600`) |
+| `/p/<id>/media/<assetId>` | Streamer-picked files from the plugin's [media library](#user-uploaded-media), with HTTP `Range` support |
 
 Overlay HTML is served with this CSP:
 
 ```text
 default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
-img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self';
-frame-ancestors 'none'; object-src 'none'
+img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:;
+connect-src 'self'; frame-ancestors 'none'; object-src 'none'
 ```
 
 ::: warning Always use the trailing slash
@@ -174,9 +175,51 @@ if (params.get('static') === '1') {
 - **Static sources** (`state.json` once) are for scenes that render a snapshot, such as BRB or end screens. They also avoid holding open connections in hidden scenes.
 - **Show a copy-URL helper** in `setup.html` built from `overlay.getBaseUrl()`, with a live preview. Plugin pages can't fetch from localhost themselves, so render the preview from your own state rather than embedding the overlay page.
 
+## User-uploaded media
+
+Files in `assets/` ship with your plugin. For images, sounds, and clips the **streamer** chooses, such as a custom alert sound or a follower GIF, use the [`media` API](../reference/sdk#media). The streamer picks files in your panel or setup window, and the overlay server serves them at:
+
+```text
+http://127.0.0.1:47291/p/<id>/media/<assetId>
+```
+
+- **Seeking and streaming:** media routes honour single-range HTTP `Range` requests (`206 Partial Content`, `Accept-Ranges: bytes`, `416` for a bad range), so `<video>` and `<audio>` can seek and start playing before the whole file loads.
+- **CSP:** overlay pages allow `media-src 'self' data: blob:`, so same-origin `<audio>` and `<video>` sources work. Media from other origins is still blocked.
+- **Access:** the route returns `403` for a malformed asset ID and `404` unless the plugin is enabled and holds `overlay`.
+
+Each asset has two URLs. Use the right one for the surface:
+
+| Surface | Use | Why |
+|---|---|---|
+| `panel.html` / `setup.html` | `asset.panelUrl` | Plugin pages can't reach localhost. `panelUrl` loads through the plugin's own protocol. |
+| OBS overlay page | `asset.overlayUrl`, or the relative path `media/<assetId>` | OBS can only load `http://127.0.0.1` URLs. `overlayUrl` is `null` without `overlay`. |
+
+Publish the asset **ID** in your state rather than a full URL. The overlay page can then build a relative URL, which keeps working if the server has to use a fallback port:
+
+```js [plugin.js]
+api.twitch.onEvent(async (e) => {
+  if (e.type !== 'follow') return
+  const soundId = await api.storage.get('alertSoundId')   // saved from media.pick() in setup.html
+  await api.overlay.setState({ alert: { user: e.userDisplayName, soundId, at: Date.now() } })
+})
+```
+
+```html [overlay/index.html]
+<audio id="sfx" preload="auto"></audio>
+<script>
+  const sfx = document.getElementById('sfx')
+  new EventSource('events').addEventListener('state', (e) => {
+    const { alert } = JSON.parse(e.data) ?? {}
+    if (!alert?.soundId) return
+    sfx.src = `media/${encodeURIComponent(alert.soundId)}`   // → /p/<id>/media/<assetId>
+    sfx.play()
+  })
+</script>
+```
+
 ## Same-origin security model
 
 - The server binds to **127.0.0.1 only**, so other machines on the network can't reach it.
-- Each plugin's files are served only under its own `/p/<id>/` prefix, from `overlay/` and `assets/`. Traversal and symlink escapes return `403`.
+- Each plugin's files are served only under its own `/p/<id>/` prefix, from `overlay/`, `assets/`, and its own media library. Traversal and symlink escapes return `403`, and media paths must be a valid asset ID.
 - Overlay pages are same-origin with **all** plugins' overlays (`127.0.0.1:47291`). Don't put secrets in overlay state, because any local page that knows your plugin ID can read `state.json`.
 - `frame-ancestors 'none'` stops other pages from embedding your overlay.

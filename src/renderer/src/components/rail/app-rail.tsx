@@ -1,8 +1,13 @@
 import * as React from 'react'
 import {
+  IconAlertTriangle,
+  IconArrowUpCircle,
+  IconBrandGithub,
+  IconExternalLink,
   IconPlus,
   IconPuzzle,
   IconRefresh,
+  IconRocket,
   IconSettings
 } from '@tabler/icons-react'
 
@@ -13,8 +18,12 @@ import { toast } from '@/lib/toast'
 import { appPanelId } from '@/lib/layout-tree'
 import { useDashboard, useShell } from '@/state/dashboard'
 import { dragJustEnded, useLayout } from '@/state/layout'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
-import type { LeftAppItem } from '@shared/types'
+import { Spinner } from '@/components/ui/spinner'
+import type { LeftAppItem, UpdateState } from '@shared/types'
 
 function RailButton({
   label,
@@ -56,6 +65,237 @@ function RailButton({
     >
       {children}
     </button>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* App update button (below Settings)                                  */
+/* ------------------------------------------------------------------ */
+
+const LATEST_RELEASE_URL = 'https://github.com/TheJoshJ/stagehand/releases/latest'
+
+const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+/** True when an app update needs the user's attention (drives the rail button). */
+function updateNeedsAttention(update: UpdateState): boolean {
+  switch (update.status) {
+    case 'available':
+    case 'downloading':
+    case 'downloaded':
+      return true
+    case 'error':
+      return Boolean(update.availableVersion)
+    default:
+      return false
+  }
+}
+
+/** Auto-install can't proceed: the user must grab the installer by hand. */
+function needsManualDownload(update: UpdateState): boolean {
+  return (
+    update.status === 'error' ||
+    (update.status === 'available' && (update.canAutoUpdate === false || Boolean(update.error)))
+  )
+}
+
+function UpdateWarning({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-[5px] border border-amber-500/30 bg-amber-500/[0.07] px-2.5 py-2 text-[11.5px] leading-[1.45] text-amber-100/90"
+    >
+      <IconAlertTriangle className="mt-px size-3.5 shrink-0 text-amber-400" />
+      <div className="min-w-0 break-words">{children}</div>
+    </div>
+  )
+}
+
+function UpdateRailButton() {
+  const { update, setUpdate, isBroadcastLive } = useDashboard()
+  const [open, setOpen] = React.useState(false)
+  const [busy, setBusy] = React.useState<null | 'download' | 'retry' | 'install'>(null)
+
+  if (!updateNeedsAttention(update)) return null
+
+  const version = update.availableVersion
+  const live = isBroadcastLive || update.deferredWhileLive
+  const manual = needsManualDownload(update)
+  const progress = Math.max(0, Math.min(100, Math.round(update.progress ?? 0)))
+  const releaseUrl = update.releaseUrl || LATEST_RELEASE_URL
+
+  const run = async (key: NonNullable<typeof busy>, fn: () => Promise<void>) => {
+    if (busy) return
+    setBusy(key)
+    try {
+      await fn()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const download = () =>
+    run('download', async () => {
+      try {
+        const r = await window.stagehand.updater.downloadUpdate()
+        if (!r.ok) toast.error('Download failed', r.error)
+      } catch (err) {
+        toast.error('Download failed', errMsg(err))
+      }
+    })
+
+  const retry = () =>
+    run('retry', async () => {
+      try {
+        setUpdate(await window.stagehand.updater.checkForUpdates())
+      } catch (err) {
+        toast.error('Update check failed', errMsg(err))
+      }
+    })
+
+  const install = () =>
+    run('install', async () => {
+      try {
+        await window.stagehand.updater.quitAndInstall()
+      } catch (err) {
+        toast.error('Could not restart to update', errMsg(err))
+      }
+    })
+
+  const openRelease = (url: string) => {
+    void window.stagehand.window.openExternal(url).catch((err: unknown) => {
+      toast.error('Could not open link', errMsg(err))
+    })
+  }
+
+  let tooltip: string
+  let indicator: string | null = null
+  if (update.status === 'downloaded') {
+    tooltip = live ? 'Ready to install · deferred while live' : 'Ready to install · restart to update'
+    indicator = 'bg-primary'
+  } else if (update.status === 'downloading') {
+    tooltip = `Downloading… ${progress}%`
+  } else if (manual) {
+    tooltip = 'Auto-update unavailable · download from GitHub'
+    indicator = 'bg-amber-500'
+  } else {
+    tooltip = 'New version ready to download'
+    indicator = 'bg-primary'
+  }
+
+  let body: React.ReactNode
+  if (update.status === 'downloaded') {
+    body = live ? (
+      <>
+        <UpdateWarning>
+          You're currently live — restarting now will close Stagehand briefly. You can restart now or wait until
+          you go offline.
+        </UpdateWarning>
+        <div className="flex gap-2">
+          <Button size="sm" className="min-w-0 flex-1" disabled={busy !== null} onClick={() => void install()}>
+            {busy === 'install' ? <Spinner className="text-current" /> : <IconRocket />}
+            Restart &amp; Update Now
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Later
+          </Button>
+        </div>
+      </>
+    ) : (
+      <>
+        <p className="text-[12px] leading-[1.45] text-muted-foreground">Update downloaded and ready to install.</p>
+        <Button size="sm" className="w-full" disabled={busy !== null} onClick={() => void install()}>
+          {busy === 'install' ? <Spinner className="text-current" /> : <IconRocket />}
+          Restart &amp; Install
+        </Button>
+      </>
+    )
+  } else if (update.status === 'downloading') {
+    body = (
+      <div className="flex flex-col gap-2">
+        <Progress value={progress} aria-label="Update download progress" />
+        <span className="text-[11.5px] text-muted-foreground tabular-nums">Downloading update… {progress}%</span>
+      </div>
+    )
+  } else if (manual) {
+    body = (
+      <>
+        <UpdateWarning>
+          {update.error
+            ? update.error
+            : "Automatic update isn't available on this build — download the latest installer from GitHub."}
+        </UpdateWarning>
+        <div className="flex gap-2">
+          <Button size="sm" className="min-w-0 flex-1" onClick={() => openRelease(releaseUrl)}>
+            <IconBrandGithub />
+            Download from GitHub
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void retry()}>
+            {busy === 'retry' ? <Spinner /> : <IconRefresh />}
+            Retry
+          </Button>
+        </div>
+      </>
+    )
+  } else {
+    body = (
+      <>
+        <p className="text-[12px] leading-[1.45] text-muted-foreground">A new version of Stagehand is ready to download.</p>
+        <Button size="sm" className="w-full" disabled={busy !== null} onClick={() => void download()}>
+          {busy === 'download' ? <Spinner className="text-current" /> : <IconArrowUpCircle />}
+          Download Update
+        </Button>
+        {update.releaseUrl && (
+          <button
+            type="button"
+            onClick={() => openRelease(update.releaseUrl!)}
+            className="flex items-center justify-center gap-1 self-center rounded-[4px] px-1 text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            Release notes
+            <IconExternalLink className="size-3" />
+          </button>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={version ? `Update Stagehand to v${version}` : 'Update Stagehand'}
+        data-tooltip-title={version ? `Update to v${version}` : 'App update'}
+        data-tooltip-desc={tooltip}
+        data-tooltip-side="right"
+        className={cn(
+          'relative flex size-9 items-center justify-center overflow-hidden rounded-md text-foreground transition-colors outline-none',
+          'hover:bg-[#2a2927] focus-visible:ring-2 focus-visible:ring-ring/60 data-popup-open:bg-[#2c2b29]',
+          '[&_svg]:size-[18px]'
+        )}
+      >
+        <IconArrowUpCircle />
+        {indicator && (
+          <span
+            aria-hidden
+            className={cn('absolute top-1 right-1 size-2 rounded-[3px] ring-2 ring-sidebar', indicator)}
+          />
+        )}
+        {update.status === 'downloading' && (
+          <span aria-hidden className="absolute inset-x-1.5 bottom-1 h-[2px] overflow-hidden rounded-[1px] bg-[#3a3a38]">
+            <span className="block h-full bg-primary transition-[width] duration-300" style={{ width: `${progress}%` }} />
+          </span>
+        )}
+      </PopoverTrigger>
+      <PopoverContent side="right" align="end" sideOffset={8} className="flex w-[300px] flex-col gap-3 p-3.5 select-none">
+        <div className="flex flex-col gap-0.5">
+          <span className="font-display text-[13.5px] font-semibold text-[#faf9f5]">
+            Stagehand {version ? `v${version}` : 'update'}
+          </span>
+          <span className="font-mono text-[10.5px] text-muted-foreground">
+            Current: v{update.currentVersion || '—'}
+          </span>
+        </div>
+        {body}
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -247,6 +487,7 @@ export function AppRail() {
         <RailButton label="Settings" description="Account, apps & updates" onClick={() => openSettings()}>
           <IconSettings />
         </RailButton>
+        <UpdateRailButton />
       </div>
     </nav>
   )

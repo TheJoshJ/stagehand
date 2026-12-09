@@ -1,26 +1,45 @@
 import { protocol, type Session } from 'electron'
-import { readFileSync } from 'fs'
+import { closeSync, openSync, readFileSync, readSync, statSync } from 'fs'
 import { extname } from 'path'
+import { isValidMediaAssetId } from './mediaManager'
 import { isSafeRelativePath } from './permissions'
-import { resolveSafeFilePath } from './staticAssets'
+import { parseByteRange, resolveSafeFilePath } from './staticAssets'
 
 export const PLUGIN_SCHEME = 'stagehand-plugin'
 
 const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/
 
 const PLUGIN_HTML_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none';"
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none';"
 
 const WORKER_HTML_CSP = "default-src 'none'; script-src 'self'; connect-src 'none';"
 
-function textResponse(body: string, status: number): Response {
+function textResponse(body: string, status: number, extraHeaders?: Record<string, string>): Response {
   return new Response(body, {
     status,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
-      'X-Content-Type-Options': 'nosniff'
+      'X-Content-Type-Options': 'nosniff',
+      ...(extraHeaders ?? {})
     }
   })
+}
+
+function readFileRangeSync(filePath: string, start: number, end: number): Buffer {
+  const length = end - start + 1
+  const buf = Buffer.alloc(length)
+  const fd = openSync(filePath, 'r')
+  try {
+    let offset = 0
+    while (offset < length) {
+      const bytesRead = readSync(fd, buf, offset, length - offset, start + offset)
+      if (bytesRead === 0) break
+      offset += bytesRead
+    }
+    return offset === length ? buf : buf.subarray(0, offset)
+  } finally {
+    closeSync(fd)
+  }
 }
 
 /**
@@ -44,11 +63,65 @@ export function registerPluginSchemePrivileges(): void {
 export interface PluginProtocolResolver {
   getPluginDir: (pluginId: string) => string | null
   getPluginEntry: (pluginId: string) => string | null
+  getPluginMediaDir?: (pluginId: string) => string | null
+}
+
+export type PluginProtocolRequest = Pick<GlobalRequest, 'url'> & {
+  method?: string
+  headers?: Pick<Headers, 'get'>
+}
+
+function servePluginMediaResponse(
+  filePath: string,
+  mime: string,
+  request: PluginProtocolRequest
+): Response {
+  const totalSize = statSync(filePath).size
+  const isHead = request.method?.toUpperCase() === 'HEAD'
+  const rangeHeader = request.headers?.get?.('range') ?? null
+
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': mime,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff'
+  }
+
+  if (rangeHeader) {
+    const parsedRange = parseByteRange(rangeHeader, totalSize)
+    if (!parsedRange.ok) {
+      return textResponse('Range Not Satisfiable', 416, {
+        'Content-Range': `bytes */${totalSize}`,
+        'Accept-Ranges': 'bytes'
+      })
+    }
+    const chunkLength = parsedRange.end - parsedRange.start + 1
+    const headers: Record<string, string> = {
+      ...baseHeaders,
+      'Content-Range': `bytes ${parsedRange.start}-${parsedRange.end}/${totalSize}`,
+      'Content-Length': String(chunkLength)
+    }
+    if (isHead) {
+      return new Response(null, { status: 206, headers })
+    }
+    const slice = readFileRangeSync(filePath, parsedRange.start, parsedRange.end)
+    return new Response(slice, { status: 206, headers })
+  }
+
+  const headers: Record<string, string> = {
+    ...baseHeaders,
+    'Content-Length': String(totalSize)
+  }
+  if (isHead) {
+    return new Response(null, { status: 200, headers })
+  }
+  const body = readFileSync(filePath)
+  return new Response(body, { status: 200, headers })
 }
 
 export function createPluginProtocolHandler(
   resolver: PluginProtocolResolver
-): (request: Pick<GlobalRequest, 'url'>) => Response {
+): (request: PluginProtocolRequest) => Response {
   return (request) => {
     try {
       const parsed = new URL(request.url)
@@ -66,6 +139,26 @@ export function createPluginProtocolHandler(
         rawPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, '')
       } catch {
         return textResponse('Bad Request', 400)
+      }
+
+      // Per-plugin sandboxed media asset library (/ __media__ / <assetId>)
+      if (rawPath === '__media__' || rawPath.startsWith('__media__/')) {
+        const mediaRel = rawPath.startsWith('__media__/') ? rawPath.slice('__media__/'.length) : ''
+        if (!isValidMediaAssetId(mediaRel)) {
+          return textResponse('Forbidden media path', 403)
+        }
+        const mediaDir = resolver.getPluginMediaDir?.(pluginId) ?? null
+        if (!mediaDir) {
+          return textResponse('Not found', 404)
+        }
+        const resolvedMedia = resolveSafeFilePath(mediaDir, mediaRel)
+        if (!resolvedMedia.ok) {
+          return textResponse(
+            resolvedMedia.status === 403 ? 'Forbidden path' : 'Not found',
+            resolvedMedia.status
+          )
+        }
+        return servePluginMediaResponse(resolvedMedia.filePath, resolvedMedia.mime, request)
       }
 
       // Synthetic minimal HTML host for hidden background plugin workers

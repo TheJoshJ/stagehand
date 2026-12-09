@@ -281,6 +281,46 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
   const isBroadcastLive = auth.mode === 'live' && auth.status === 'connected' && streamInfo.isLive
 
+  // App update notices: main window only, and at most once per version per
+  // state, so the background re-checks (every 30 min) never repeat a toast.
+  const updateToastsRef = React.useRef(new Set<string>())
+  React.useEffect(() => {
+    if (!isMainWindow) return
+    const v = update.availableVersion
+    if (!v) return
+    const shown = updateToastsRef.current
+    const once = (kind: string, fire: () => void) => {
+      const key = `${v}:${kind}`
+      if (shown.has(key)) return
+      shown.add(key)
+      fire()
+    }
+    if (update.status === 'available') {
+      if (update.canAutoUpdate === false) {
+        once('manual', () =>
+          toast.error(
+            `Stagehand v${v} available`,
+            'Auto-update unavailable on this build — click the Update button below Settings to download.'
+          )
+        )
+      } else {
+        once('available', () =>
+          toast.info(`Stagehand v${v} available`, 'Click the Update button below Settings to download.')
+        )
+      }
+    } else if (update.status === 'downloaded') {
+      const live = isBroadcastLive || update.deferredWhileLive
+      once('downloaded', () =>
+        toast.success(
+          `Stagehand v${v} ready to install`,
+          live
+            ? 'Deferred while live — click Update below Settings when ready.'
+            : 'Click the Update button below Settings to restart and install.'
+        )
+      )
+    }
+  }, [update.status, update.availableVersion, update.canAutoUpdate, update.deferredWhileLive, isBroadcastLive])
+
   const markChatDeleted = React.useCallback((messageId: string) => {
     setChat((prev) => prev.map((m) => (m.id === messageId ? { ...m, deleted: true } : m)))
   }, [])

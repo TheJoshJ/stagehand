@@ -1,17 +1,19 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
-import { readFileSync } from 'fs'
+import { createReadStream, readFileSync, statSync } from 'fs'
 import { extname, resolve } from 'path'
-import { resolveSafeFilePath } from './staticAssets'
+import { isValidMediaAssetId } from './mediaManager'
+import { parseByteRange, resolveSafeFilePath } from './staticAssets'
 
 const DEFAULT_PORT = 47291
 const MAX_PORT_ATTEMPTS = 9
 export const MAX_OVERLAY_STATE_BYTES = 1 * 1024 * 1024
 
 const OVERLAY_HTML_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'"
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'"
 
 export interface OverlayPluginResolver {
   getOverlayPluginDir: (pluginId: string) => string | null
+  getOverlayPluginMediaDir?: (pluginId: string) => string | null
 }
 
 /**
@@ -239,7 +241,25 @@ export class PluginOverlayServer {
       return
     }
 
-    // 4. Overlay pages (/p/<id>/ -> overlay/index.html, /p/<id>/log -> overlay/log.html)
+    // 4. Per-plugin sandboxed media assets (/p/<id>/media/<assetId>) with HTTP Range support
+    if (subPath === 'media' || subPath.startsWith('media/')) {
+      const relMedia = subPath.startsWith('media/') ? subPath.slice('media/'.length) : ''
+      if (!isValidMediaAssetId(relMedia)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+        res.end('Forbidden')
+        return
+      }
+      const mediaDir = this.resolver.getOverlayPluginMediaDir?.(pluginId) ?? null
+      if (!mediaDir) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+        res.end('Not Found')
+        return
+      }
+      this.serveMediaFile(mediaDir, relMedia, req, res)
+      return
+    }
+
+    // 5. Overlay pages (/p/<id>/ -> overlay/index.html, /p/<id>/log -> overlay/log.html)
     const overlayRoot = resolve(pluginDir, 'overlay')
     let targetRel = subPath || 'index.html'
     if (!extname(targetRel)) {
@@ -280,5 +300,95 @@ export class PluginOverlayServer {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
       res.end('Read error')
     }
+  }
+
+  private serveMediaFile(
+    rootDir: string,
+    relPath: string,
+    req: IncomingMessage,
+    res: ServerResponse
+  ): void {
+    const resolved = resolveSafeFilePath(rootDir, relPath)
+    if (!resolved.ok) {
+      res.writeHead(resolved.status, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end(resolved.status === 403 ? 'Forbidden' : 'Not Found')
+      return
+    }
+
+    let totalSize: number
+    try {
+      totalSize = statSync(resolved.filePath).size
+    } catch {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end('Read error')
+      return
+    }
+
+    const isHead = req.method === 'HEAD'
+    const rawRange = req.headers.range
+    const rangeHeader = Array.isArray(rawRange) ? rawRange[0] : rawRange
+
+    if (rangeHeader) {
+      const parsed = parseByteRange(rangeHeader, totalSize)
+      if (!parsed.ok) {
+        res.writeHead(416, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Range': `bytes */${totalSize}`,
+          'Accept-Ranges': 'bytes'
+        })
+        res.end(isHead ? undefined : 'Range Not Satisfiable')
+        return
+      }
+
+      const chunkLength = parsed.end - parsed.start + 1
+      res.writeHead(206, {
+        'Content-Type': resolved.mime,
+        'Content-Length': String(chunkLength),
+        'Content-Range': `bytes ${parsed.start}-${parsed.end}/${totalSize}`,
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'public, max-age=3600'
+      })
+      if (isHead) {
+        res.end()
+        return
+      }
+      const stream = createReadStream(resolved.filePath, {
+        start: parsed.start,
+        end: parsed.end
+      })
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+        }
+        res.end()
+      })
+      res.on('close', () => {
+        stream.destroy()
+      })
+      stream.pipe(res)
+      return
+    }
+
+    res.writeHead(200, {
+      'Content-Type': resolved.mime,
+      'Content-Length': String(totalSize),
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'public, max-age=3600'
+    })
+    if (isHead || totalSize === 0) {
+      res.end()
+      return
+    }
+    const stream = createReadStream(resolved.filePath)
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+      }
+      res.end()
+    })
+    res.on('close', () => {
+      stream.destroy()
+    })
+    stream.pipe(res)
   }
 }

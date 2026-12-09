@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import { app, BrowserWindow, dialog, session, type WebContents } from 'electron'
+import { app, BrowserWindow, dialog, session, type FileFilter, type WebContents } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { ActionResult, ChatMessage, LeftAppItem, StreamEvent, StreamInfo } from '@shared/types'
@@ -18,12 +18,15 @@ import type {
   PluginSource,
   PluginsState,
   PluginToastPayload,
-  RegisteredChatCommand
+  RegisteredChatCommand,
+  StagehandMediaAsset,
+  StagehandMediaPickOptions
 } from '@shared/plugin-types'
 import type { AppStore } from '../store'
 import type { TwitchService } from '../twitch/twitchService'
 import { PluginCommandRegistry } from './commandRegistry'
 import { PluginHotkeyManager, validateAccelerator } from './hotkeyManager'
+import { MEDIA_EXTENSIONS_BY_KIND, PluginMediaManager } from './mediaManager'
 import { PluginOverlayServer } from './overlayServer'
 import {
   diffPermissions,
@@ -128,6 +131,7 @@ export class PluginManager {
   private lockedPartitions = new Set<string>()
   private socketManager = new PluginSocketManager()
   private overlayServer: PluginOverlayServer
+  private mediaManager: PluginMediaManager
   private commandRegistry: PluginCommandRegistry
   private hotkeyManager: PluginHotkeyManager
   private pluginBus = new PluginBus()
@@ -170,6 +174,7 @@ export class PluginManager {
     if (!existsSync(this.pluginDataDir)) mkdirSync(this.pluginDataDir, { recursive: true })
 
     this.meta = this.loadMeta()
+    this.mediaManager = new PluginMediaManager(join(userData, 'plugins-media'))
     this.overlayServer = new PluginOverlayServer({
       getOverlayPluginDir: (pluginId) => {
         const rec = this.meta.plugins.find((p) => p.id === pluginId)
@@ -177,6 +182,13 @@ export class PluginManager {
           return null
         }
         return this.getPluginDirectory(rec.id)
+      },
+      getOverlayPluginMediaDir: (pluginId) => {
+        const rec = this.meta.plugins.find((p) => p.id === pluginId)
+        if (!rec || !rec.enabled || !hasPermission(rec.grantedPermissions, 'overlay')) {
+          return null
+        }
+        return this.mediaManager.getMediaDir(rec.id)
       }
     })
     this.commandRegistry = new PluginCommandRegistry((commands) => {
@@ -201,6 +213,11 @@ export class PluginManager {
       getPluginEntry: (pluginId) => {
         const rec = this.meta.plugins.find((p) => p.id === pluginId)
         return rec?.manifest.entry ?? null
+      },
+      getPluginMediaDir: (pluginId) => {
+        const rec = this.meta.plugins.find((p) => p.id === pluginId)
+        if (!rec) return null
+        return this.mediaManager.getMediaDir(rec.id)
       }
     }
   }
@@ -235,7 +252,11 @@ export class PluginManager {
         unregisterPaletteCommand: (pluginId, commandId) =>
           this.unregisterPaletteCommand(pluginId, commandId),
         appendLog: (pluginId, level, message) => this.appendLog(pluginId, level, message),
-        openSetupWindow: (pluginId) => this.openSetupWindow(pluginId)
+        openSetupWindow: (pluginId) => this.openSetupWindow(pluginId),
+        pickPluginMedia: (pluginId, options, parentWindow) =>
+          this.pickPluginMedia(pluginId, options, parentWindow),
+        listPluginMedia: (pluginId) => this.listPluginMedia(pluginId),
+        deletePluginMedia: (pluginId, assetId) => this.deletePluginMedia(pluginId, assetId)
       })
     }
 
@@ -712,6 +733,97 @@ export class PluginManager {
     }
   }
 
+  // --- Per-Plugin Media Asset Library ---
+
+  private buildMediaDialogFilters(accept: StagehandMediaPickOptions['accept']): FileFilter[] {
+    const stripDot = (exts: readonly string[]) => exts.map((ext) => ext.replace(/^\./, ''))
+    const imageExts = stripDot(MEDIA_EXTENSIONS_BY_KIND.image)
+    const audioExts = stripDot(MEDIA_EXTENSIONS_BY_KIND.audio)
+    const videoExts = stripDot(MEDIA_EXTENSIONS_BY_KIND.video)
+
+    if (accept === 'image') {
+      return [{ name: 'Images', extensions: imageExts }]
+    }
+    if (accept === 'audio') {
+      return [{ name: 'Audio', extensions: audioExts }]
+    }
+    if (accept === 'video') {
+      return [{ name: 'Video', extensions: videoExts }]
+    }
+    return [
+      { name: 'Supported Media', extensions: [...imageExts, ...audioExts, ...videoExts] },
+      { name: 'Images', extensions: imageExts },
+      { name: 'Audio', extensions: audioExts },
+      { name: 'Video', extensions: videoExts }
+    ]
+  }
+
+  private async resolveOverlayBaseUrl(rec: PersistedPluginRecord): Promise<string | null> {
+    if (!hasPermission(rec.grantedPermissions, 'overlay')) {
+      return null
+    }
+    return this.overlayServer.getBaseUrl(rec.id)
+  }
+
+  async pickPluginMedia(
+    pluginId: string,
+    options?: StagehandMediaPickOptions,
+    parentWindow?: BrowserWindow
+  ): Promise<StagehandMediaAsset[]> {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec || !rec.enabled) {
+      throw new Error('Plugin is disabled or uninstalled.')
+    }
+
+    const accept = options?.accept ?? 'all'
+    const defaultTitle =
+      accept === 'image'
+        ? 'Select Image'
+        : accept === 'audio'
+          ? 'Select Audio'
+          : accept === 'video'
+            ? 'Select Video'
+            : 'Select Media'
+    const title = options?.title?.trim().slice(0, 80) || defaultTitle
+    const filters = this.buildMediaDialogFilters(accept)
+    const properties: Array<'openFile' | 'multiSelections'> = options?.multiple
+      ? ['openFile', 'multiSelections']
+      : ['openFile']
+
+    const resolvedParent =
+      parentWindow && !parentWindow.isDestroyed() && parentWindow.isVisible()
+        ? parentWindow
+        : (this.getMainWindow() ?? undefined)
+
+    const picker = resolvedParent
+      ? await dialog.showOpenDialog(resolvedParent, { title, filters, properties })
+      : await dialog.showOpenDialog({ title, filters, properties })
+
+    if (picker.canceled || picker.filePaths.length === 0) {
+      return []
+    }
+
+    const overlayBaseUrl = await this.resolveOverlayBaseUrl(rec)
+    return this.mediaManager.importFiles(rec.id, picker.filePaths, overlayBaseUrl)
+  }
+
+  async listPluginMedia(pluginId: string): Promise<StagehandMediaAsset[]> {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec || !rec.enabled) {
+      throw new Error('Plugin is disabled or uninstalled.')
+    }
+    const overlayBaseUrl = await this.resolveOverlayBaseUrl(rec)
+    return this.mediaManager.list(rec.id, overlayBaseUrl)
+  }
+
+  deletePluginMedia(pluginId: string, assetId: string): boolean {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec || !rec.enabled) {
+      throw new Error('Plugin is disabled or uninstalled.')
+    }
+    return this.mediaManager.delete(rec.id, assetId)
+  }
+
   // --- Worker Lifecycle ---
 
   private startPluginWorker(pluginId: string): void {
@@ -1135,6 +1247,8 @@ export class PluginManager {
     if (existsSync(dataFile)) {
       rmSync(dataFile, { force: true })
     }
+
+    this.mediaManager.clearPlugin(pluginId)
 
     this.syncRailItems()
     this.emitState()

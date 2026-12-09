@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconDownload, IconExternalLink, IconSettings } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowRight, IconDownload, IconExternalLink, IconSettings } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { appPanelId } from '@/lib/layout-tree'
@@ -108,7 +108,7 @@ export function BannerBadge({ tone, children }: { tone: 'update' | 'quiet'; chil
 /* Marketplace card                                                    */
 /* ------------------------------------------------------------------ */
 
-export type ListTab = 'browse' | 'installed'
+export type ListTab = 'browse' | 'installed' | 'updates'
 
 export function PluginCard({
   item,
@@ -130,6 +130,10 @@ export function PluginCard({
   const update = installed?.pendingUpdate
   const canOpen = Boolean(installed?.manifest.ui && installed.enabled)
   const tags = itemTags(item)
+  const isUpdates = mode === 'updates' && Boolean(installed && update)
+  // Release notes only when they describe the pending version.
+  const updateNotes = update && item.changelog && item.changelogVersion === update.version ? item.changelog : undefined
+  const newPermCount = update?.newPermissions.length ?? 0
 
   const act = async (e: React.MouseEvent, key: NonNullable<typeof busy>, fn: () => Promise<void>) => {
     e.stopPropagation()
@@ -195,7 +199,9 @@ export function PluginCard({
   )
 
   let cta: React.ReactNode
-  if (mode === 'browse') {
+  if (mode === 'updates') {
+    cta = update ? updateButton(`Update to v${update.version}`, 'w-full') : configureButton('w-full')
+  } else if (mode === 'browse') {
     if (!installed) {
       cta = (
         <Button size="sm" variant="subtle" className="w-full" disabled={busy !== null || !entry} onClick={install}>
@@ -269,19 +275,56 @@ export function PluginCard({
               mode === 'browse' && <span className="truncate text-muted-foreground/60">Unknown author</span>
             )}
           </div>
-          <span className="shrink-0 font-mono text-[11px] text-muted-foreground/80">v{item.version}</span>
+          {isUpdates && installed && update ? (
+            <span
+              className="flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground/80"
+              aria-label={`Version ${installed.manifest.version} to ${update.version}`}
+            >
+              v{installed.manifest.version}
+              <IconArrowRight aria-hidden className="size-3 text-muted-foreground/50" />
+              <span className="text-[#faf9f5]">v{update.version}</span>
+            </span>
+          ) : (
+            <span className="shrink-0 font-mono text-[11px] text-muted-foreground/80">v{item.version}</span>
+          )}
         </div>
 
-        <p
-          className={cn(
-            'line-clamp-3 min-h-[4.35em] text-[12px] leading-[1.45]',
-            item.description ? 'text-muted-foreground' : 'text-muted-foreground/50 italic'
-          )}
-        >
-          {item.description || 'No description provided.'}
-        </p>
+        {isUpdates ? (
+          <p
+            className={cn(
+              'line-clamp-3 min-h-[4.35em] text-[12px] leading-[1.45] whitespace-pre-line',
+              updateNotes ? 'text-muted-foreground' : 'text-muted-foreground/50 italic'
+            )}
+          >
+            {updateNotes || 'No release notes provided.'}
+          </p>
+        ) : (
+          <p
+            className={cn(
+              'line-clamp-3 min-h-[4.35em] text-[12px] leading-[1.45]',
+              item.description ? 'text-muted-foreground' : 'text-muted-foreground/50 italic'
+            )}
+          >
+            {item.description || 'No description provided.'}
+          </p>
+        )}
 
-        <TagRow tags={tags} className="min-h-[21px]" />
+        {isUpdates ? (
+          <div className="flex min-h-[21px] items-center gap-1.5 text-[11px]">
+            {newPermCount > 0 ? (
+              <>
+                <IconAlertTriangle className="size-3.5 shrink-0 text-amber-400" />
+                <span className="text-amber-200/90">
+                  Requests {newPermCount} new permission{newPermCount === 1 ? '' : 's'} · review required
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground/70">No new permissions</span>
+            )}
+          </div>
+        ) : (
+          <TagRow tags={tags} className="min-h-[21px]" />
+        )}
 
         <div className="relative z-[2] mt-auto pt-1">{cta}</div>
       </div>

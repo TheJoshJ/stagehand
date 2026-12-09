@@ -283,3 +283,22 @@ export interface PluginHttpResponse {
   headers: Record<string, string>
   bodyText: string
 }
+
+export type StagehandMediaKind = 'image' | 'audio' | 'video'
+
+export interface StagehandMediaAsset {
+  id: string
+  name: string
+  kind: StagehandMediaKind
+  mime: string
+  sizeBytes: number
+  createdAt: number
+  panelUrl: string
+  overlayUrl: string | null
+}
+
+export interface StagehandMediaPickOptions {
+  accept?: StagehandMediaKind | 'all'
+  multiple?: boolean
+  title?: string
+}

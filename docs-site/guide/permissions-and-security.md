@@ -13,12 +13,14 @@ Stagehand plugins are untrusted code running inside a streamer's live production
 | <span class="sh-badge perm">twitch:stream:write</span> | `twitch.updateStreamInfo()`, `twitch.createMarker()`, `twitch.updateChatSettings()`, `twitch.runCommercial()`, `twitch.shoutout()`, `twitch.updateRedemptionStatus()`, `twitch.updateReward()`, `twitch.createClip()`, `twitch.createPoll()`, `twitch.createPrediction()` |
 | <span class="sh-badge perm">twitch:mod</span> | `twitch.banUser()`, `twitch.unbanUser()`, `twitch.deleteMessage()` |
 | <span class="sh-badge perm">secrets</span> | `secrets.get(key)` to read the plugin's own raw secret values |
-| <span class="sh-badge perm">overlay</span> | `overlay.getBaseUrl()` / `overlay.setState()` and serving `overlay/` + `assets/` on `127.0.0.1` |
+| <span class="sh-badge perm">overlay</span> | `overlay.getBaseUrl()` / `overlay.setState()`, serving `overlay/` + `assets/` on `127.0.0.1`, and serving the plugin's media library at `/p/<id>/media/<assetId>` (populates `StagehandMediaAsset.overlayUrl`) |
 | <span class="sh-badge perm">hotkeys</span> | Activates the [global hotkeys](./hotkeys-and-ui#global-hotkeys) declared in `manifest.hotkeys`, plus `hotkeys.list()`, `hotkeys.onTrigger()`, `hotkeys.onChange()` |
 | <span class="sh-badge perm">plugins:bus</span> | The [cross-plugin bus](./plugin-bus): `bus.expose()`, `bus.invoke()`, `bus.listActions()`, `bus.emit()`, `bus.on()`. Both sides of a bus interaction need it. |
 | <span class="sh-badge perm">network:&lt;pattern&gt;</span> | `http.fetch()` (`http(s)://` patterns) or `ws.connect()` (`ws(s)://` patterns) to matching URLs |
 
-These APIs work with **no permission**: `getInfo`, `settings.*`, `secrets.has`, `storage.*`, `ipc.*`, `log.*`, `ui.*` (rate-limited and capped; see [Host UI hooks](./hotkeys-and-ui#host-ui-hooks)), `openExternal`, `openSetup`, and `{{secret:key}}` header injection in `http.fetch`. That last one still needs a `network:` grant for the target URL.
+These APIs work with **no permission**: `getInfo`, `settings.*`, `secrets.has`, `storage.*`, `ipc.*`, `log.*`, `ui.*` (rate-limited and capped; see [Host UI hooks](./hotkeys-and-ui#host-ui-hooks)), `media.*` (see below), `openExternal`, `openSetup`, and `{{secret:key}}` header injection in `http.fetch`. That last one still needs a `network:` grant for the target URL.
+
+[`media.*`](../reference/sdk#media) needs no permission because a file only enters the plugin's library when the **streamer selects it** in a native file picker. The plugin never sees file-system paths and can't read anything the streamer didn't choose. Assets are copied into a per-plugin folder, previewed in panels through `panelUrl`, and only served to OBS (`overlayUrl`) when the plugin also holds `overlay`.
 
 A missing permission makes the call reject with `Missing permission: <name>`. Event subscriptions (`onEvent`, `onChat`, `onChatDelete`, `onStreamInfoChange`, `bus.on`, `hotkeys.onTrigger`) don't throw. Stagehand just never sends those events to a plugin that lacks the permission.
 
@@ -66,9 +68,10 @@ Every plugin surface (worker, panel, setup window) runs with these protections:
 - **Strict CSP on plugin HTML:**
   ```text
   default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none';
-  frame-src 'none'; object-src 'none';
+  img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:;
+  connect-src 'none'; frame-src 'none'; object-src 'none';
   ```
+  `media-src 'self' data: blob:` lets `<audio>` and `<video>` play the plugin's own files and [media library](../reference/sdk#media) assets. Overlay pages use the same `media-src` rule; see [OBS Overlays](./overlays#user-uploaded-media).
   The worker host page is stricter still: `default-src 'none'; script-src 'self'; connect-src 'none'`.
 - **No popups:** `window.open` is denied. `openExternal()` only accepts `http:` and `https:` URLs.
 - **Contained file serving:** files are served only from the plugin's own folder. Paths are checked lexically and with `realpathSync`, so `../` traversal and symlinks that point outside the folder return `403`.
@@ -91,6 +94,9 @@ Plugin pages can't open connections themselves. `http.fetch` and `ws.connect` ru
   <div><span class="v">2 MB</span><span class="k">incoming WebSocket frame</span></div>
   <div><span class="v">2 MB</span><span class="k">storage file per plugin</span></div>
   <div><span class="v">1 MB</span><span class="k">overlay state payload</span></div>
+  <div><span class="v">25 MB</span><span class="k">media file</span></div>
+  <div><span class="v">200 MB</span><span class="k">media library per plugin</span></div>
+  <div><span class="v">100</span><span class="k">media assets per plugin</span></div>
   <div><span class="v">25 MB</span><span class="k">plugin archive download</span></div>
   <div><span class="v">50 MB</span><span class="k">uncompressed archive</span></div>
   <div><span class="v">1,000</span><span class="k">files per archive</span></div>

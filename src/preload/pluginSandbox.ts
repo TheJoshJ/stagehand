@@ -452,6 +452,19 @@ const pluginApi = {
     setState: (state: unknown) => ipcRenderer.invoke('stagehand-plugin:overlay-set-state', state)
   },
 
+  media: {
+    /** Opens a native file picker to import local images, audio, or video into this plugin's private media library. */
+    pick: (options?: {
+      accept?: 'image' | 'audio' | 'video' | 'all'
+      multiple?: boolean
+      title?: string
+    }) => ipcRenderer.invoke('stagehand-plugin:media-pick', options),
+    /** Lists all media assets currently stored in this plugin's private media library. */
+    list: () => ipcRenderer.invoke('stagehand-plugin:media-list'),
+    /** Deletes a previously imported media asset by ID from this plugin's private media library. */
+    delete: (assetId: string) => ipcRenderer.invoke('stagehand-plugin:media-delete', assetId)
+  },
+
   ipc: {
     /** Register a handler inside the background worker callable from this plugin's panel UI. */
     handle: (channel: string, handler: RpcHandler): Unsub => {
