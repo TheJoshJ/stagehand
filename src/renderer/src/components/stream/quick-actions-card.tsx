@@ -11,7 +11,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { Card, CardHeader } from '@/components/panel'
+import { Card, CardHeader } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { ActionResult, AnnouncementColor } from '@shared/types'

@@ -18,13 +18,13 @@ import type { PluginsState } from '@shared/plugin-types'
 import { errMsg, feedLabel, matchesQuery, type CatalogItem, type PreviewFn, type UpdateFn } from './plugin-helpers'
 import { PluginCard } from './plugin-card'
 
-export function CardGrid({ children }: { children: React.ReactNode }) {
+function CardGrid({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid [grid-template-columns:repeat(auto-fill,minmax(min(235px,100%),1fr))] gap-3.5">{children}</div>
   )
 }
 
-export function EmptyState({
+function EmptyState({
   title,
   hint,
   action
@@ -45,7 +45,7 @@ export function EmptyState({
   )
 }
 
-export function NoMatches({ query, onClear }: { query: string; onClear: () => void }) {
+function NoMatches({ query, onClear }: { query: string; onClear: () => void }) {
   return (
     <div className="flex flex-col items-center gap-2 py-14 text-center">
       <span className="text-xs text-muted-foreground">No plugins match “{query}”.</span>

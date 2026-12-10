@@ -2,7 +2,7 @@ import { ApiClient } from '@twurple/api'
 import { RefreshingAuthProvider } from '@twurple/auth'
 import { EventSubWsListener } from '@twurple/eventsub-ws'
 import { EMPTY_STREAM_INFO } from '@shared/constants'
-import { sanitizeTwitchClipThumbnailUrl } from '@shared/twitchClip'
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type {
   ActionResult,
   AnnouncementColor,
@@ -36,27 +36,28 @@ import {
   parseEventSubMessageParts,
   pickFallbackColor
 } from './chatNormalize'
-import { EmoteManager } from './emoteManager'
-import { fetchLinkPreview } from '../linkPreview'
-import {
-  createDemoFollowedDirectory,
-  FollowedChannelsManager,
-  sanitizeTwitchAvatarUrl
-} from './followedChannels'
-import {
-  formatHelixError,
-  parseChatSlashCommand,
-  type HelixErrorContext
-} from './twitchHelpers'
-import { UserStatsStore } from './userStatsStore'
 import {
   createInitialDemoChat,
   createInitialDemoChatSettings,
   createInitialDemoEvents,
   createInitialDemoStreamInfo,
-  createSimulatedDemoEvent,
-  DEMO_CATEGORIES
+  createSimulatedDemoEvent
 } from './demoProvider'
+import { EmoteManager } from './emoteManager'
+import {
+  createDemoFollowedDirectory,
+  FollowedChannelsManager,
+  sanitizeTwitchAvatarUrl
+} from './followedChannels'
+import { TwitchClipService } from './twitchClipService'
+import { TwitchHelixActions } from './twitchHelixActions'
+import {
+  formatHelixError,
+  parseChatSlashCommand,
+  type HelixErrorContext
+} from './twitchHelpers'
+import { executeSlashCommand } from './twitchSlashExecutor'
+import { UserStatsStore } from './userStatsStore'
 
 interface TwitchServiceCallbacks {
   onStreamInfoChanged: (info: StreamInfo) => void
@@ -103,14 +104,47 @@ export class TwitchService {
   private emoteManager: EmoteManager
   private badgeManager = new TwitchBadgeManager()
   private followedChannels = new FollowedChannelsManager()
-  private clipCache = new Map<string, { data: TwitchClipPreview | null; expiresAt: number }>()
-  private clipInFlight = new Map<string, Promise<TwitchClipPreview | null>>()
+  private clipService: TwitchClipService
+  private helixActions: TwitchHelixActions
   private channelChats: ChannelChatManager
 
   constructor(authManager: TwitchAuthManager, callbacks: TwitchServiceCallbacks) {
     this.authManager = authManager
     this.callbacks = callbacks
     this.emoteManager = new EmoteManager((catalog) => this.callbacks.onEmotesChanged(catalog))
+    this.clipService = new TwitchClipService({
+      isDemoMode: () => this.authManager.getAuthState().mode === 'demo',
+      getApiClient: () => this.apiClient
+    })
+    this.helixActions = new TwitchHelixActions({
+      isDemoMode: () => this.authManager.getAuthState().mode === 'demo',
+      getApiClient: () => this.apiClient,
+      getActiveBroadcasterId: () => this.activeBroadcasterId,
+      getActiveChannelKey: () => this.getActiveChannelKey(),
+      getStreamInfo: () => this.streamInfo,
+      setStreamInfo: (info) => {
+        this.streamInfo = info
+        this.callbacks.onStreamInfoChanged(this.streamInfo)
+      },
+      refreshLiveStreamInfo: () => this.refreshLiveStreamInfo(),
+      getChatSettings: () => this.chatSettings,
+      setChatSettings: (settings) => {
+        this.chatSettings = settings
+        this.callbacks.onChatSettingsChanged(this.chatSettings)
+      },
+      refreshLiveChatSettings: () => this.refreshLiveChatSettings(),
+      getChatHistory: () => this.chatHistory,
+      clearDemoChatHistory: () => {
+        this.chatHistory = []
+        this.callbacks.onChatHistoryUpdated?.([])
+      },
+      getUserMessages: (key) => this.userMessages.get(key),
+      getEvents: () => this.events,
+      getUserStats: (channelKey, userKey) => this.userStats.getStats(channelKey, userKey),
+      pushChatMessage: (msg, rawBadges) => this.pushChatMessage(msg, rawBadges),
+      markMessageDeletedEverywhere: (messageId) => this.markMessageDeletedEverywhere(messageId),
+      onChatDeleted: (messageId) => this.callbacks.onChatDeleted(messageId)
+    })
     this.channelChats = new ChannelChatManager({
       getApiClient: () => this.apiClient,
       getSenderId: () => this.activeBroadcasterId,
@@ -245,94 +279,8 @@ export class TwitchService {
     }
   }
 
-  async getClip(rawSlug: string): Promise<TwitchClipPreview | null> {
-    const slug = typeof rawSlug === 'string' ? rawSlug.trim() : ''
-    if (!/^[A-Za-z0-9_-]{4,128}$/.test(slug)) return null
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      return {
-        id: slug,
-        url: `https://clips.twitch.tv/${slug}`,
-        title: 'Demo Twitch Clip Highlight!',
-        creatorName: 'stagehand_viewer',
-        broadcasterName: 'Stagehand Demo',
-        durationSeconds: 30
-      }
-    }
-
-    const now = Date.now()
-    const cached = this.clipCache.get(slug)
-    if (cached && cached.expiresAt > now) {
-      return cached.data
-    }
-
-    const existing = this.clipInFlight.get(slug)
-    if (existing) return existing
-
-    const lookup = this.fetchClipMetadata(slug)
-      .then((data) => {
-        const ttl = data ? 30 * 60_000 : 2 * 60_000
-        this.clipCache.set(slug, { data, expiresAt: Date.now() + ttl })
-        if (this.clipCache.size > 200) {
-          const oldest = this.clipCache.keys().next().value
-          if (oldest) this.clipCache.delete(oldest)
-        }
-        return data
-      })
-      .finally(() => {
-        this.clipInFlight.delete(slug)
-      })
-
-    this.clipInFlight.set(slug, lookup)
-    return lookup
-  }
-
-  private async fetchClipMetadata(slug: string): Promise<TwitchClipPreview | null> {
-    // 1. Primary path: Twitch Helix Get Clips (batched, no extra scope required).
-    if (this.apiClient) {
-      try {
-        const clip = await this.apiClient.clips.getClipByIdBatched(slug)
-        if (clip) {
-          return {
-            id: clip.id,
-            url: clip.url || `https://clips.twitch.tv/${slug}`,
-            title: clip.title || 'Twitch Clip',
-            creatorName: clip.creatorDisplayName || 'Twitch viewer',
-            broadcasterName: clip.broadcasterDisplayName || undefined,
-            thumbnailUrl: sanitizeTwitchClipThumbnailUrl(clip.thumbnailUrl),
-            durationSeconds: Number.isFinite(clip.duration) ? Math.round(clip.duration) : undefined,
-            viewCount: Number.isFinite(clip.views) ? clip.views : undefined
-          }
-        }
-      } catch {
-        // Fall through to OG metadata fallback
-      }
-    }
-
-    // 2. Fallback for Watch-Channel (unauthenticated) mode via safe OG link preview.
-    try {
-      const clipUrl = `https://clips.twitch.tv/${encodeURIComponent(slug)}`
-      const preview = await fetchLinkPreview(clipUrl)
-      if (!preview.ok || !preview.title) return null
-      const cleanTitle = preview.title.replace(/\s*[-–|]\s*Twitch\s*$/i, '').trim()
-      if (!cleanTitle || /^twitch$/i.test(cleanTitle)) return null
-
-      const clippedByMatch = preview.description
-        ? /clipped by\s+([^\s·.,!?]+)/i.exec(preview.description)
-        : null
-      const creatorName = clippedByMatch?.[1] || 'Twitch'
-
-      return {
-        id: slug,
-        url: clipUrl,
-        title: cleanTitle,
-        creatorName,
-        thumbnailUrl: sanitizeTwitchClipThumbnailUrl(preview.imageUrl)
-      }
-    } catch {
-      return null
-    }
+  getClip(rawSlug: string): Promise<TwitchClipPreview | null> {
+    return this.clipService.getClip(rawSlug)
   }
 
   isStreamLive(): boolean {
@@ -443,7 +391,7 @@ export class TwitchService {
   }
 
   private connectAnonChat(channel: string): void {
-    const normalized = channel.trim().toLowerCase().replace(/^[@#]/, '')
+    const normalized = normalizeTwitchLogin(channel)
     if (!normalized) {
       this.disconnectAnonChat()
       this.authManager.setChatConnection('disconnected')
@@ -600,9 +548,7 @@ export class TwitchService {
     if (this.listener) {
       try {
         this.listener.stop()
-      } catch {
-        // ignore stop errors
-      }
+      } catch {}
       this.listener = null
     }
     this.followedChannels.clear()
@@ -762,7 +708,7 @@ export class TwitchService {
       })
 
       listener.onChannelSubscriptionGift(broadcasterId, (evt) => {
-        const gifter = evt.isAnonymous ? 'Anonymous' : evt.gifterDisplayName ?? 'Someone'
+        const gifter = evt.isAnonymous ? 'Anonymous' : (evt.gifterDisplayName ?? 'Someone')
         this.pushEvent({
           id: `gift-${Date.now()}-${evt.gifterId ?? 'anon'}`,
           type: 'gift_sub',
@@ -803,7 +749,7 @@ export class TwitchService {
           timestamp: Date.now(),
           userId: evt.userId ?? 'anonymous',
           userName: evt.userName ?? 'anonymous',
-          userDisplayName: evt.isAnonymous ? 'Anonymous' : evt.userDisplayName ?? 'Someone',
+          userDisplayName: evt.isAnonymous ? 'Anonymous' : (evt.userDisplayName ?? 'Someone'),
           headline: `Cheered ${evt.bits.toLocaleString()} Bits`,
           message: evt.message || undefined,
           meta: { bits: evt.bits, isAnonymous: evt.isAnonymous }
@@ -935,82 +881,16 @@ export class TwitchService {
     return formatHelixError(err, context)
   }
 
-  async updateStreamInfo(input: UpdateStreamInfoInput): Promise<ActionResult<StreamInfo>> {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      this.streamInfo = {
-        ...this.streamInfo,
-        title: input.title ?? this.streamInfo.title,
-        categoryId: input.categoryId ?? this.streamInfo.categoryId,
-        categoryName: input.categoryName ?? this.streamInfo.categoryName,
-        tags: input.tags ?? this.streamInfo.tags
-      }
-      this.callbacks.onStreamInfoChanged(this.streamInfo)
-      return { ok: true, data: this.streamInfo }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      await this.apiClient.channels.updateChannelInfo(this.activeBroadcasterId, {
-        title: input.title,
-        gameId: input.categoryId,
-        tags: input.tags
-      })
-      await this.refreshLiveStreamInfo()
-      return { ok: true, data: this.streamInfo }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  updateStreamInfo(input: UpdateStreamInfoInput): Promise<ActionResult<StreamInfo>> {
+    return this.helixActions.updateStreamInfo(input)
   }
 
-  async searchCategories(query: string): Promise<TwitchCategory[]> {
-    const trimmed = query.trim()
-    if (!trimmed) return DEMO_CATEGORIES
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo' || !this.apiClient) {
-      const lower = trimmed.toLowerCase()
-      return DEMO_CATEGORIES.filter((c) => c.name.toLowerCase().includes(lower))
-    }
-
-    try {
-      const res = await this.apiClient.search.searchCategories(trimmed, { limit: 12 })
-      return res.data.map((cat) => ({
-        id: cat.id,
-        name: cat.name,
-        boxArtUrl: cat.boxArtUrl
-      }))
-    } catch {
-      return []
-    }
+  searchCategories(query: string): Promise<TwitchCategory[]> {
+    return this.helixActions.searchCategories(query)
   }
 
-  async updateChatSettings(patch: Partial<ChatSettings>): Promise<ActionResult<ChatSettings>> {
-    const next: ChatSettings = { ...this.chatSettings, ...patch }
-    const authState = this.authManager.getAuthState()
-
-    if (authState.mode === 'demo') {
-      this.chatSettings = next
-      this.callbacks.onChatSettingsChanged(this.chatSettings)
-      return { ok: true, data: this.chatSettings }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      await this.apiClient.chat.updateSettings(this.activeBroadcasterId, {
-        slowModeEnabled: next.slowMode,
-        slowModeDelay: next.slowMode ? next.slowModeWaitTime : undefined,
-        followerOnlyModeEnabled: next.followerMode,
-        followerOnlyModeDelay: next.followerMode ? next.followerModeDuration : undefined,
-        subscriberOnlyModeEnabled: next.subscriberMode,
-        emoteOnlyModeEnabled: next.emoteMode,
-        uniqueChatModeEnabled: next.uniqueChatMode
-      })
-      await this.refreshLiveChatSettings()
-      return { ok: true, data: this.chatSettings }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  updateChatSettings(patch: Partial<ChatSettings>): Promise<ActionResult<ChatSettings>> {
+    return this.helixActions.updateChatSettings(patch)
   }
 
   async sendChatMessage(message: string, replyParentMessageId?: string): Promise<ActionResult> {
@@ -1021,7 +901,20 @@ export class TwitchService {
     // does not execute natively to their dedicated Helix endpoints.
     const slash = parseChatSlashCommand(trimmed)
     if (slash) {
-      return this.executeSlashCommand(slash)
+      return executeSlashCommand(slash, {
+        isDemoMode: () => this.authManager.getAuthState().mode === 'demo',
+        findDemoChatUserId: (loginLower) =>
+          this.chatHistory.find((m) => m.userName.toLowerCase() === loginLower)?.userId,
+        shoutout: (targetLogin) => this.shoutout(targetLogin),
+        sendAnnouncement: (msg, color) => this.sendAnnouncement(msg, color),
+        createStreamMarker: (description) => this.createStreamMarker(description),
+        runCommercial: (length) => this.runCommercial(length),
+        updateChatSettings: (patch) => this.updateChatSettings(patch),
+        banUser: (input) => this.banUser(input),
+        unbanUser: (userId) => this.unbanUser(userId),
+        clearChat: () => this.helixActions.clearChat(),
+        resolveLiveUserByLogin: (login) => this.helixActions.resolveLiveUserByLogin(login)
+      })
     }
 
     const authState = this.authManager.getAuthState()
@@ -1064,249 +957,36 @@ export class TwitchService {
     }
   }
 
-  private async executeSlashCommand(
-    slash: NonNullable<ReturnType<typeof parseChatSlashCommand>>
-  ): Promise<ActionResult> {
-    switch (slash.type) {
-      case 'shoutout':
-        return this.shoutout(slash.targetLogin)
-      case 'announcement':
-        return this.sendAnnouncement(slash.message, slash.color)
-      case 'marker':
-        return this.createStreamMarker(slash.description)
-      case 'commercial':
-        return this.runCommercial(slash.length)
-      case 'slow': {
-        const res = await this.updateChatSettings({
-          slowMode: slash.enabled,
-          ...(slash.waitTimeSeconds !== undefined ? { slowModeWaitTime: slash.waitTimeSeconds } : {})
-        })
-        return res.ok ? { ok: true } : { ok: false, error: res.error }
-      }
-      case 'followers': {
-        const res = await this.updateChatSettings({
-          followerMode: slash.enabled,
-          ...(slash.durationMinutes !== undefined
-            ? { followerModeDuration: slash.durationMinutes }
-            : {})
-        })
-        return res.ok ? { ok: true } : { ok: false, error: res.error }
-      }
-      case 'emoteonly': {
-        const res = await this.updateChatSettings({ emoteMode: slash.enabled })
-        return res.ok ? { ok: true } : { ok: false, error: res.error }
-      }
-      case 'subscribers': {
-        const res = await this.updateChatSettings({ subscriberMode: slash.enabled })
-        return res.ok ? { ok: true } : { ok: false, error: res.error }
-      }
-      case 'uniquechat': {
-        const res = await this.updateChatSettings({ uniqueChatMode: slash.enabled })
-        return res.ok ? { ok: true } : { ok: false, error: res.error }
-      }
-      case 'clear': {
-        const authState = this.authManager.getAuthState()
-        if (authState.mode === 'demo') {
-          this.chatHistory = []
-          this.callbacks.onChatHistoryUpdated?.([])
-          return { ok: true }
-        }
-        if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-        try {
-          await this.apiClient.moderation.deleteChatMessages(this.activeBroadcasterId)
-          return { ok: true }
-        } catch (err) {
-          return { ok: false, error: this.formatHelixError(err) }
-        }
-      }
-      case 'timeout':
-      case 'ban':
-      case 'unban': {
-        if (!slash.targetLogin) {
-          return { ok: false, error: `Enter a username for /${slash.type}.` }
-        }
-        const authState = this.authManager.getAuthState()
-        if (authState.mode === 'demo') {
-          const matching = this.chatHistory.find(
-            (m) => m.userName.toLowerCase() === slash.targetLogin
-          )
-          if (slash.type === 'unban') return { ok: true }
-          return this.banUser({
-            userId: matching?.userId ?? `demo-${slash.targetLogin}`,
-            userName: slash.targetLogin,
-            durationSeconds: slash.type === 'timeout' ? slash.durationSeconds : undefined,
-            reason: slash.reason
-          })
-        }
-        if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-        try {
-          const targetUser = await this.apiClient.users.getUserByName(slash.targetLogin)
-          if (!targetUser) {
-            return { ok: false, error: `User "${slash.targetLogin}" not found on Twitch.` }
-          }
-          if (slash.type === 'unban') {
-            return this.unbanUser(targetUser.id)
-          }
-          return this.banUser({
-            userId: targetUser.id,
-            userName: targetUser.name,
-            durationSeconds: slash.type === 'timeout' ? slash.durationSeconds : undefined,
-            reason: slash.reason
-          })
-        } catch (err) {
-          return { ok: false, error: this.formatHelixError(err) }
-        }
-      }
-    }
+  createStreamMarker(description?: string): Promise<ActionResult> {
+    return this.helixActions.createStreamMarker(description)
   }
 
-  async createStreamMarker(description?: string): Promise<ActionResult> {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') return { ok: true }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-    try {
-      await this.apiClient.streams.createStreamMarker(this.activeBroadcasterId, description)
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err, 'marker') }
-    }
+  sendAnnouncement(message: string, color: AnnouncementColor = 'primary'): Promise<ActionResult> {
+    return this.helixActions.sendAnnouncement(message, color)
   }
 
-  async sendAnnouncement(message: string, color: AnnouncementColor = 'primary'): Promise<ActionResult> {
-    const trimmed = message.trim()
-    if (!trimmed) return { ok: false, error: 'Announcement cannot be empty.' }
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      this.pushChatMessage({
-        id: `demo-ann-${Date.now().toString(36)}`,
-        timestamp: Date.now(),
-        userId: 'broadcaster-demo',
-        userName: 'stagehand_demo',
-        userDisplayName: 'Broadcaster',
-        color: '#c83232',
-        badges: [
-          { id: 'broadcaster', label: 'ANNOUNCEMENT', color: '#c83232' }
-        ],
-        text: trimmed,
-        isBroadcaster: true,
-        isMod: true,
-        isVip: false,
-        isSubscriber: true
-      })
-      return { ok: true }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      await this.apiClient.chat.sendAnnouncement(this.activeBroadcasterId, {
-        message: trimmed,
-        color
-      })
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err, 'announcement') }
-    }
+  runCommercial(length: 30 | 60 | 90 | 120 | 150 | 180): Promise<ActionResult> {
+    return this.helixActions.runCommercial(length)
   }
 
-  async runCommercial(length: 30 | 60 | 90 | 120 | 150 | 180): Promise<ActionResult> {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') return { ok: true }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-    try {
-      await this.apiClient.channels.startChannelCommercial(this.activeBroadcasterId, length)
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  shoutout(targetLogin: string): Promise<ActionResult> {
+    return this.helixActions.shoutout(targetLogin)
   }
 
-  async shoutout(targetLogin: string): Promise<ActionResult> {
-    const clean = targetLogin.trim().replace(/^@/, '').toLowerCase()
-    if (!clean) return { ok: false, error: 'Enter a Twitch username to shout out.' }
-    if (!/^\S+$/.test(clean)) {
-      return { ok: false, error: 'Enter a valid Twitch username to shout out.' }
-    }
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      this.pushChatMessage({
-        id: `demo-so-${Date.now().toString(36)}`,
-        timestamp: Date.now(),
-        userId: 'broadcaster-demo',
-        userName: 'stagehand_demo',
-        userDisplayName: 'Broadcaster',
-        color: '#c83232',
-        badges: [{ id: 'shoutout', label: 'SHOUTOUT', color: '#c83232' }],
-        text: `Gave a shoutout to @${clean} (twitch.tv/${clean})`,
-        isBroadcaster: true,
-        isMod: true,
-        isVip: false,
-        isSubscriber: true
-      })
-      return { ok: true }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-    try {
-      const targetUser = await this.apiClient.users.getUserByName(clean)
-      if (!targetUser) return { ok: false, error: `User "${clean}" not found on Twitch.` }
-      if (targetUser.id === this.activeBroadcasterId) {
-        return { ok: false, error: "You can't send a Twitch shoutout to your own channel." }
-      }
-      await this.apiClient.chat.shoutoutUser(this.activeBroadcasterId, targetUser.id)
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err, 'shoutout') }
-    }
-  }
-
-  async banUser(input: {
+  banUser(input: {
     userId: string
     userName?: string
     durationSeconds?: number
     reason?: string
   }): Promise<ActionResult> {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      // Mark messages from user as deleted in demo
-      for (const msg of this.chatHistory) {
-        if (msg.userId === input.userId) {
-          msg.deleted = true
-          this.callbacks.onChatDeleted(msg.id)
-        }
-      }
-      return { ok: true }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-    try {
-      await this.apiClient.moderation.banUser(this.activeBroadcasterId, {
-        user: input.userId,
-        duration: input.durationSeconds,
-        reason: input.reason ?? 'Moderated from Stagehand'
-      })
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+    return this.helixActions.banUser(input)
   }
 
-  async deleteMessage(messageId: string): Promise<ActionResult> {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      this.markMessageDeletedEverywhere(messageId)
-      this.callbacks.onChatDeleted(messageId)
-      return { ok: true }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-    try {
-      await this.apiClient.moderation.deleteChatMessages(this.activeBroadcasterId, messageId)
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  deleteMessage(messageId: string): Promise<ActionResult> {
+    return this.helixActions.deleteMessage(messageId)
   }
 
-  async getChannelPointRewards(): Promise<
+  getChannelPointRewards(): Promise<
     Array<{
       id: string
       title: string
@@ -1317,320 +997,40 @@ export class TwitchService {
       userInputRequired: boolean
     }>
   > {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      return [
-        {
-          id: 'demo-red',
-          title: 'Red Room',
-          cost: 500,
-          prompt: 'Switch room lights to crimson red',
-          backgroundColor: '#c83232',
-          isEnabled: true,
-          userInputRequired: false
-        },
-        {
-          id: 'demo-blue',
-          title: 'Chill Blue',
-          cost: 500,
-          prompt: 'Switch room lights to blue',
-          backgroundColor: '#3b82f6',
-          isEnabled: true,
-          userInputRequired: false
-        },
-        {
-          id: 'demo-custom',
-          title: 'Change Lights',
-          cost: 1000,
-          prompt: 'Type any color name or hex code',
-          backgroundColor: '#a855f7',
-          isEnabled: true,
-          userInputRequired: true
-        },
-        {
-          id: 'demo-blackout',
-          title: 'Blackout (15s)',
-          cost: 2500,
-          prompt: 'Turn off stream lights for 15 seconds',
-          backgroundColor: '#1f1f1d',
-          isEnabled: true,
-          userInputRequired: false
-        }
-      ]
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return []
-    try {
-      const rewards = await this.apiClient.channelPoints.getCustomRewards(this.activeBroadcasterId)
-      return rewards.map((r) => ({
-        id: r.id,
-        title: r.title,
-        cost: r.cost,
-        prompt: r.prompt,
-        backgroundColor: r.backgroundColor,
-        isEnabled: r.isEnabled,
-        userInputRequired: r.userInputRequired
-      }))
-    } catch {
-      // Non-Affiliate/Partner channels return 403; degrade gracefully to empty list
-      return []
-    }
+    return this.helixActions.getChannelPointRewards()
   }
 
-  async updateRedemptionStatus(
+  updateRedemptionStatus(
     rewardId: string,
     redemptionId: string,
     status: 'FULFILLED' | 'CANCELED'
   ): Promise<ActionResult> {
-    const cleanRewardId = rewardId.trim()
-    const cleanRedemptionId = redemptionId.trim()
-    if (!cleanRewardId || !cleanRedemptionId) {
-      return { ok: false, error: 'Reward ID and redemption ID are required.' }
-    }
-    if (status !== 'FULFILLED' && status !== 'CANCELED') {
-      return { ok: false, error: 'Redemption status must be FULFILLED or CANCELED.' }
-    }
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') return { ok: true }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      await this.apiClient.channelPoints.updateRedemptionStatusByIds(
-        this.activeBroadcasterId,
-        cleanRewardId,
-        [cleanRedemptionId],
-        status
-      )
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+    return this.helixActions.updateRedemptionStatus(rewardId, redemptionId, status)
   }
 
-  async updateReward(rewardId: string, patch: TwitchRewardPatch): Promise<ActionResult> {
-    const cleanRewardId = rewardId.trim()
-    if (!cleanRewardId) {
-      return { ok: false, error: 'Reward ID is required.' }
-    }
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') return { ok: true }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      await this.apiClient.channelPoints.updateCustomReward(
-        this.activeBroadcasterId,
-        cleanRewardId,
-        {
-          title: patch.title,
-          prompt: patch.prompt,
-          cost: patch.cost,
-          isEnabled: patch.isEnabled,
-          isPaused: patch.isPaused
-        }
-      )
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  updateReward(rewardId: string, patch: TwitchRewardPatch): Promise<ActionResult> {
+    return this.helixActions.updateReward(rewardId, patch)
   }
 
-  async createClip(): Promise<ActionResult<TwitchClipResult>> {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      const id = `demo-clip-${Date.now().toString(36)}`
-      return {
-        ok: true,
-        data: {
-          id,
-          url: `https://clips.twitch.tv/${id}`,
-          editUrl: `https://clips.twitch.tv/${id}/edit`
-        }
-      }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      const clipId = await this.apiClient.clips.createClip({ channel: this.activeBroadcasterId })
-      return {
-        ok: true,
-        data: {
-          id: clipId,
-          url: `https://clips.twitch.tv/${clipId}`,
-          editUrl: `https://clips.twitch.tv/${clipId}/edit`
-        }
-      }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  createClip(): Promise<ActionResult<TwitchClipResult>> {
+    return this.helixActions.createClip()
   }
 
-  async createPoll(
-    input: TwitchPollInput
-  ): Promise<ActionResult<{ id: string; title: string }>> {
-    const title = input.title.trim()
-    if (!title) return { ok: false, error: 'Poll title cannot be empty.' }
-
-    const choices = input.choices.map((c) => c.trim()).filter(Boolean)
-    if (choices.length < 2 || choices.length > 5) {
-      return { ok: false, error: 'Polls require between 2 and 5 choices.' }
-    }
-
-    if (!Number.isFinite(input.durationSeconds)) {
-      return { ok: false, error: 'Poll duration must be a valid number of seconds.' }
-    }
-    const duration = Math.max(15, Math.min(1800, Math.round(input.durationSeconds)))
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      return {
-        ok: true,
-        data: { id: `demo-poll-${Date.now().toString(36)}`, title }
-      }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      const poll = await this.apiClient.polls.createPoll(this.activeBroadcasterId, {
-        title,
-        choices,
-        duration,
-        ...(input.channelPointsPerVote && input.channelPointsPerVote > 0
-          ? { channelPointsPerVote: Math.round(input.channelPointsPerVote) }
-          : {})
-      })
-      return { ok: true, data: { id: poll.id, title: poll.title } }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  createPoll(input: TwitchPollInput): Promise<ActionResult<{ id: string; title: string }>> {
+    return this.helixActions.createPoll(input)
   }
 
-  async createPrediction(
+  createPrediction(
     input: TwitchPredictionInput
   ): Promise<ActionResult<{ id: string; title: string }>> {
-    const title = input.title.trim()
-    if (!title) return { ok: false, error: 'Prediction title cannot be empty.' }
-
-    const outcomes = input.outcomes.map((o) => o.trim()).filter(Boolean)
-    if (outcomes.length < 2 || outcomes.length > 10) {
-      return { ok: false, error: 'Predictions require between 2 and 10 outcomes.' }
-    }
-
-    if (!Number.isFinite(input.durationSeconds)) {
-      return { ok: false, error: 'Prediction duration must be a valid number of seconds.' }
-    }
-    const autoLockAfter = Math.max(30, Math.min(1800, Math.round(input.durationSeconds)))
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      return {
-        ok: true,
-        data: { id: `demo-prediction-${Date.now().toString(36)}`, title }
-      }
-    }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-
-    try {
-      const prediction = await this.apiClient.predictions.createPrediction(
-        this.activeBroadcasterId,
-        {
-          title,
-          outcomes,
-          autoLockAfter
-        }
-      )
-      return { ok: true, data: { id: prediction.id, title: prediction.title } }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+    return this.helixActions.createPrediction(input)
   }
 
-  async unbanUser(userId: string): Promise<ActionResult> {
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') return { ok: true }
-    if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
-    try {
-      await this.apiClient.moderation.unbanUser(this.activeBroadcasterId, userId)
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: this.formatHelixError(err) }
-    }
+  unbanUser(userId: string): Promise<ActionResult> {
+    return this.helixActions.unbanUser(userId)
   }
 
-  async getUserCard(userId: string, userName?: string): Promise<UserCardData> {
-    const normalizedName = userName?.trim().toLowerCase()
-    const cachedById = this.userMessages.get(userId) ?? []
-    const cachedByName = normalizedName ? this.userMessages.get(normalizedName) ?? [] : []
-    const combined = cachedById.length >= cachedByName.length ? cachedById : cachedByName
-    const fallbackMatches =
-      combined.length > 0
-        ? combined
-        : this.chatHistory.filter(
-            (m) =>
-              m.userId === userId ||
-              (normalizedName ? m.userName.toLowerCase() === normalizedName : false)
-          )
-
-    const latestMsg = fallbackMatches[fallbackMatches.length - 1]
-    const userEvents = this.events.filter(
-      (e) =>
-        e.userId === userId ||
-        (normalizedName ? e.userName.toLowerCase() === normalizedName : false)
-    )
-    const persistedStat = this.userStats.getStats(
-      this.getActiveChannelKey(),
-      latestMsg?.userId ?? userId
-    )
-
-    const base: UserCardData = {
-      userId: latestMsg?.userId ?? userId,
-      userName: latestMsg?.userName ?? normalizedName ?? userId,
-      userDisplayName: latestMsg?.userDisplayName ?? userName ?? userId,
-      color: latestMsg?.color ?? pickFallbackColor(userId),
-      totalMessagesSeen:
-        persistedStat?.messageCount ?? latestMsg?.userMessageCount ?? fallbackMatches.length,
-      firstSeenAt: persistedStat?.firstSeenAt ?? fallbackMatches[0]?.timestamp,
-      badges: latestMsg?.badges ?? [],
-      isBroadcaster: latestMsg?.isBroadcaster ?? false,
-      isMod: latestMsg?.isMod ?? false,
-      isVip: latestMsg?.isVip ?? false,
-      isSubscriber: latestMsg?.isSubscriber ?? false,
-      messages: fallbackMatches,
-      events: userEvents
-    }
-
-    const authState = this.authManager.getAuthState()
-    if (authState.mode === 'demo') {
-      return {
-        ...base,
-        createdAt: new Date(Date.now() - 4 * 365 * 24 * 60 * 60 * 1000).toISOString(),
-        followedAt: base.isBroadcaster
-          ? null
-          : new Date(Date.now() - 412 * 24 * 60 * 60 * 1000).toISOString()
-      }
-    }
-
-    if (this.apiClient && this.activeBroadcasterId && /^\d+$/.test(base.userId)) {
-      try {
-        const [userRes, followRes] = await Promise.allSettled([
-          this.apiClient.users.getUserById(base.userId),
-          this.apiClient.channels.getChannelFollowers(this.activeBroadcasterId, base.userId)
-        ])
-        if (userRes.status === 'fulfilled' && userRes.value) {
-          base.profileImageUrl = userRes.value.profilePictureUrl
-          base.createdAt = userRes.value.creationDate.toISOString()
-          base.userDisplayName = userRes.value.displayName
-          base.userName = userRes.value.name
-        }
-        if (followRes.status === 'fulfilled') {
-          const follow = followRes.value.data?.[0]
-          base.followedAt = follow?.followDate ? follow.followDate.toISOString() : null
-        }
-      } catch {
-        // Fall back gracefully to cached session data
-      }
-    }
-
-    return base
+  getUserCard(userId: string, userName?: string): Promise<UserCardData> {
+    return this.helixActions.getUserCard(userId, userName)
   }
 }

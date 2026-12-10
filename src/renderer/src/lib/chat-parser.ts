@@ -1,9 +1,5 @@
 import type { ChatEmoteOccurrence, EmoteInfo } from '@shared/types'
 
-/* ------------------------------------------------------------------ */
-/* Link preview settings helpers                                       */
-/* ------------------------------------------------------------------ */
-
 export type LinkPreviewMode = 'off' | 'trusted' | 'all'
 
 export const LINK_PREVIEW_MODES: readonly LinkPreviewMode[] = ['off', 'trusted', 'all']
@@ -97,10 +93,6 @@ export function displayHost(url: string): string {
     return url
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Message tokenizer                                                   */
-/* ------------------------------------------------------------------ */
 
 export type ChatToken =
   | { type: 'text'; text: string }

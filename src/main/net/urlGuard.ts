@@ -34,16 +34,36 @@ function parseIpv4Octets(addr: string): [number, number, number, number] | null 
   return [a, b, c, d]
 }
 
-function isPrivateIpv4Octets(a: number, b: number, _c: number, _d: number): boolean {
+function isPrivateIpv4Octets(a: number, b: number, c: number, _d: number): boolean {
   if (a === 0) return true // 0.0.0.0/8
   if (a === 10) return true // 10.0.0.0/8
   if (a === 100 && b >= 64 && b <= 127) return true // 100.64.0.0/10 (CGNAT)
   if (a === 127) return true // 127.0.0.0/8 (loopback)
   if (a === 169 && b === 254) return true // 169.254.0.0/16 (link-local)
   if (a === 172 && b >= 16 && b <= 31) return true // 172.16.0.0/12
+  if (a === 192 && b === 0 && c === 0) return true // 192.0.0.0/24 (IETF protocol assignments)
+  if (a === 192 && b === 0 && c === 2) return true // 192.0.2.0/24 (TEST-NET-1)
   if (a === 192 && b === 168) return true // 192.168.0.0/16
+  if (a === 198 && (b === 18 || b === 19)) return true // 198.18.0.0/15 (benchmarking)
+  if (a === 198 && b === 51 && c === 100) return true // 198.51.100.0/24 (TEST-NET-2)
+  if (a === 203 && b === 0 && c === 113) return true // 203.0.113.0/24 (TEST-NET-3)
   if (a >= 224 && a <= 239) return true // 224.0.0.0/4 (multicast)
   if (a >= 240) return true // 240.0.0.0/4 (reserved / broadcast)
+  return false
+}
+
+function isNonCanonicalNumericHost(host: string): boolean {
+  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) {
+    return true
+  }
+  const parts = host.split('.')
+  if (
+    parts.length >= 2 &&
+    parts.length <= 4 &&
+    parts.every((part) => /^(?:\d+|0x[0-9a-f]+)$/i.test(part))
+  ) {
+    return !parseIpv4Octets(host)
+  }
   return false
 }
 
@@ -118,8 +138,35 @@ export function isPrivateIpAddress(ip: string): boolean {
   // Link-local fe80::/10 (fe80..febf)
   if ((g[0] & 0xffc0) === 0xfe80) return true
 
+  // Deprecated site-local fec0::/10 (fec0..feff)
+  if ((g[0] & 0xffc0) === 0xfec0) return true
+
   // Multicast ff00::/8
   if ((g[0] & 0xff00) === 0xff00) return true
+
+  // Discard-only prefix 100::/64 (RFC 6666)
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true
+
+  // Documentation prefix 2001:db8::/32 (RFC 3849)
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true
+
+  // 6to4 prefix 2002::/16 (RFC 3056)
+  if (g[0] === 0x2002) return true
+
+  // Local-use NAT64 prefix 64:ff9b:1::/48 (RFC 8215)
+  if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0x0001) return true
+
+  // IPv4-translated prefix ::ffff:0:0:0/96 (RFC 2765)
+  if (
+    g[0] === 0 &&
+    g[1] === 0 &&
+    g[2] === 0 &&
+    g[3] === 0 &&
+    g[4] === 0xffff &&
+    g[5] === 0
+  ) {
+    return true
+  }
 
   // IPv4-mapped IPv6 ::ffff:0:0/96 (both dotted and hex-normalized forms)
   if (
@@ -179,7 +226,8 @@ export function isPrivateOrLocalHost(hostname: string): boolean {
     stripped === 'localhost' ||
     stripped.endsWith('.localhost') ||
     stripped.endsWith('.local') ||
-    stripped.endsWith('.internal')
+    stripped.endsWith('.internal') ||
+    isNonCanonicalNumericHost(stripped)
   ) {
     return true
   }

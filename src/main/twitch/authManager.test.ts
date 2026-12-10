@@ -1,12 +1,21 @@
+import { createHash } from 'crypto'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
   BrowserWindow: class {},
   session: {},
-  shell: {}
+  shell: { openExternal: vi.fn() }
 }))
 
-import { escapeHtml, renderCallbackHtml } from './authManager'
+import {
+  escapeHtml,
+  generatePkcePair,
+  isAllowedAuthNavigation,
+  isValidCallbackHost,
+  renderCallbackHtml,
+  timingSafeStateEqual,
+  TWITCH_REDIRECT_URI
+} from './authManager'
 
 describe('authManager callback HTML escaping', () => {
   it('escapes HTML special characters in escapeHtml', () => {
@@ -32,5 +41,41 @@ describe('authManager callback HTML escaping', () => {
       '&lt;img src=x onerror=&quot;alert(&#39;pwn&#39;)&quot;&gt; &amp; friends.'
     )
     expect(html).toContain('CONNECTED')
+  })
+})
+
+describe('authManager OAuth hardening helpers', () => {
+  it('generates RFC 7636 S256 PKCE verifier and challenge pairs', () => {
+    const { codeVerifier, codeChallenge } = generatePkcePair()
+    expect(codeVerifier).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    const expectedChallenge = createHash('sha256').update(codeVerifier).digest('base64url')
+    expect(codeChallenge).toBe(expectedChallenge)
+  })
+
+  it('compares OAuth state strings safely across equal, mismatched, and differing lengths', () => {
+    expect(timingSafeStateEqual('abcdef123456', 'abcdef123456')).toBe(true)
+    expect(timingSafeStateEqual('abcdef123456', 'abcdef123457')).toBe(false)
+    expect(timingSafeStateEqual('abcdef123456', 'short')).toBe(false)
+    expect(timingSafeStateEqual('abcdef123456', null)).toBe(false)
+    expect(timingSafeStateEqual('abcdef123456', '')).toBe(false)
+  })
+
+  it('validates loopback callback Host headers strictly', () => {
+    expect(isValidCallbackHost('localhost:38472')).toBe(true)
+    expect(isValidCallbackHost('127.0.0.1:38472')).toBe(true)
+    expect(isValidCallbackHost('LOCALHOST:38472')).toBe(true)
+    expect(isValidCallbackHost('evil.example:38472')).toBe(false)
+    expect(isValidCallbackHost('localhost:9999')).toBe(false)
+    expect(isValidCallbackHost(undefined)).toBe(false)
+  })
+
+  it('restricts auth window navigation to https or the exact loopback callback URL', () => {
+    expect(isAllowedAuthNavigation('https://id.twitch.tv/oauth2/authorize')).toBe(true)
+    expect(isAllowedAuthNavigation(`${TWITCH_REDIRECT_URI}?code=abc&state=xyz`)).toBe(true)
+    expect(isAllowedAuthNavigation('http://localhost:38472/other')).toBe(false)
+    expect(isAllowedAuthNavigation('http://example.com/login')).toBe(false)
+    expect(isAllowedAuthNavigation('file:///C:/Windows/System32')).toBe(false)
+    expect(isAllowedAuthNavigation('javascript:alert(1)')).toBe(false)
+    expect(isAllowedAuthNavigation('https://user:pass@id.twitch.tv/')).toBe(false)
   })
 })

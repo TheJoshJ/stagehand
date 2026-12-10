@@ -15,8 +15,7 @@ const LOG_LEVEL_CLASS: Record<PluginLogEntry['level'], string> = {
   error: 'text-[#ff8a80]'
 }
 
-/** Scrollable, auto-tailing list of a plugin's most recent log lines. */
-export function PluginLogLines({ plugin, className }: { plugin: InstalledPluginView; className?: string }) {
+function PluginLogLines({ plugin, className }: { plugin: InstalledPluginView; className?: string }) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const logs = plugin.logs.slice(-200)
   const last = logs[logs.length - 1]?.timestamp ?? 0

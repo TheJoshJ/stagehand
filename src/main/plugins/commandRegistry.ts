@@ -128,7 +128,6 @@ export class PluginCommandRegistry {
       throw new Error(`Invalid minRole "${String(def.minRole)}" for command "${trigger}".`)
     }
 
-    // Check primary trigger collisions
     const existingPrimaryOwner = this.aliasToTrigger.get(trigger)
     if (existingPrimaryOwner) {
       const ownerEntry = this.commands.get(existingPrimaryOwner)!
@@ -142,7 +141,6 @@ export class PluginCommandRegistry {
       }
     }
 
-    // Check alias collisions
     for (const alias of aliases) {
       const aliasOwnerTrigger = this.aliasToTrigger.get(alias)
       if (!aliasOwnerTrigger) continue
@@ -169,7 +167,6 @@ export class PluginCommandRegistry {
         )
       }
     } else {
-      // Remove stale aliases before updating
       for (const oldAlias of existingSame.aliases) {
         this.aliasToTrigger.delete(oldAlias)
       }

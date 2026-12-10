@@ -9,7 +9,7 @@ import { useNow } from '@/hooks/use-now'
 import { connectionView } from '@/lib/connection'
 import { useDashboard } from '@/state/dashboard'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
-import { Column, ColumnHeader } from '@/components/panel'
+import { Column, ColumnHeader } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import type { StreamEvent, StreamEventType } from '@shared/types'
 

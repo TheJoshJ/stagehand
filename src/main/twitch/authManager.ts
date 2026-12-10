@@ -1,6 +1,8 @@
 import { createServer, type Server } from 'http'
-import { randomBytes } from 'crypto'
-import { BrowserWindow, session, shell } from 'electron'
+import { createHash, randomBytes, timingSafeEqual } from 'crypto'
+import { BrowserWindow, session } from 'electron'
+import { TWITCH_REDIRECT_PORT, TWITCH_REDIRECT_URI } from '@shared/constants'
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type {
   ActionResult,
   ChatConnectionStatus,
@@ -11,12 +13,55 @@ import type {
   TwitchDeviceAuthState
 } from '@shared/types'
 import { resolveAppIconPath } from '../appIcon'
+import { openSafeExternal } from '../net/safeExternal'
 import type { AppStore, PersistedTokenData } from '../store'
+
+export { TWITCH_REDIRECT_URI }
 
 export const STAGEHAND_PUBLIC_CLIENT_ID = 'iwcpbd6dig8j0m6ujbxkgtt27q0jkg'
 const SHARED_APPS_PARTITION = 'persist:stagehand-apps'
-export const TWITCH_REDIRECT_PORT = 38472
-export const TWITCH_REDIRECT_URI = `http://localhost:${TWITCH_REDIRECT_PORT}/auth/twitch/callback`
+const ALLOWED_CALLBACK_HOSTS = new Set([
+  `localhost:${TWITCH_REDIRECT_PORT}`,
+  `127.0.0.1:${TWITCH_REDIRECT_PORT}`
+])
+
+export function isValidCallbackHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false
+  return ALLOWED_CALLBACK_HOSTS.has(hostHeader.trim().toLowerCase())
+}
+
+export function timingSafeStateEqual(expected: string, actual: string | null): boolean {
+  if (!actual) return false
+  const a = Buffer.from(expected, 'utf-8')
+  const b = Buffer.from(actual, 'utf-8')
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
+
+export function generatePkcePair(): { codeVerifier: string; codeChallenge: string } {
+  const codeVerifier = randomBytes(32).toString('base64url')
+  const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url')
+  return { codeVerifier, codeChallenge }
+}
+
+export function isAllowedAuthNavigation(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.username || parsed.password) return false
+    if (parsed.protocol === 'https:') return true
+    if (
+      parsed.protocol === 'http:' &&
+      parsed.hostname.toLowerCase() === 'localhost' &&
+      parsed.port === String(TWITCH_REDIRECT_PORT) &&
+      parsed.pathname === '/auth/twitch/callback'
+    ) {
+      return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
 
 export const REQUIRED_TWITCH_SCOPES = [
   'user:read:chat',
@@ -201,7 +246,7 @@ export class TwitchAuthManager {
   }
 
   setWatchChannel(channel: string): TwitchAuthState {
-    const clean = channel.trim().toLowerCase().replace(/^[@#]/, '')
+    const clean = normalizeTwitchLogin(channel)
     this.store.updateConfig({ watchChannel: clean, dashboardMode: 'live' })
     this.emit()
     return this.getAuthState()
@@ -322,6 +367,9 @@ export class TwitchAuthManager {
     url: string,
     hooks?: { onActivity?: () => void; onClosed?: () => void }
   ): void {
+    if (!isAllowedAuthNavigation(url)) {
+      return
+    }
     this.closeActiveAuthWindow()
     this.activeAuthUrl = url
 
@@ -354,10 +402,14 @@ export class TwitchAuthManager {
     this.activeAuthWindow = win
 
     win.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
-      if (/^https?:\/\//i.test(nextUrl)) {
-        void shell.openExternal(nextUrl)
-      }
+      openSafeExternal(nextUrl)
       return { action: 'deny' }
+    })
+
+    win.webContents.on('will-navigate', (event, navUrl) => {
+      if (!isAllowedAuthNavigation(navUrl)) {
+        event.preventDefault()
+      }
     })
 
     if (hooks?.onActivity) {
@@ -380,9 +432,7 @@ export class TwitchAuthManager {
     if (this.activeAuthWindow && !this.activeAuthWindow.isDestroyed()) {
       try {
         this.activeAuthWindow.close()
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
     this.activeAuthWindow = null
   }
@@ -639,9 +689,11 @@ export class TwitchAuthManager {
     this.emit()
 
     const stateParam = randomBytes(20).toString('hex')
+    const { codeVerifier, codeChallenge } = generatePkcePair()
 
     return new Promise((resolve) => {
       let settled = false
+      let handlingValidCallback = false
       const finish = (result: ActionResult<TwitchAuthState>) => {
         if (settled) return
         settled = true
@@ -665,6 +717,25 @@ export class TwitchAuthManager {
 
       const server = createServer(async (req, res) => {
         try {
+          if (req.method !== 'GET') {
+            res.writeHead(405, {
+              Allow: 'GET',
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Content-Type-Options': 'nosniff'
+            })
+            res.end('Method not allowed')
+            return
+          }
+
+          if (!isValidCallbackHost(req.headers.host)) {
+            res.writeHead(400, {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'X-Content-Type-Options': 'nosniff'
+            })
+            res.end('Invalid Host header')
+            return
+          }
+
           const reqUrl = new URL(req.url ?? '/', `http://localhost:${TWITCH_REDIRECT_PORT}`)
           if (reqUrl.pathname !== '/auth/twitch/callback') {
             res.writeHead(404, {
@@ -675,11 +746,19 @@ export class TwitchAuthManager {
             return
           }
 
-          clearTimeout(timeout)
+          const returnedState = reqUrl.searchParams.get('state')
+          if (!timingSafeStateEqual(stateParam, returnedState)) {
+            const msg = 'OAuth state mismatch.'
+            res.writeHead(400, CALLBACK_HTML_HEADERS)
+            res.end(renderCallbackHtml(false, msg))
+            // Keep listening so a bogus/mismatched callback cannot abort the pending login
+            return
+          }
 
           const errParam = reqUrl.searchParams.get('error')
           const errDesc = reqUrl.searchParams.get('error_description')
           if (errParam) {
+            clearTimeout(timeout)
             const msg = errDesc || errParam
             res.writeHead(400, CALLBACK_HTML_HEADERS)
             res.end(renderCallbackHtml(false, msg))
@@ -691,19 +770,28 @@ export class TwitchAuthManager {
           }
 
           const code = reqUrl.searchParams.get('code')
-          const returnedState = reqUrl.searchParams.get('state')
-          if (!code || returnedState !== stateParam) {
-            const msg = 'OAuth state mismatch or missing authorization code.'
+          if (!code) {
+            const msg = 'Missing authorization code.'
             res.writeHead(400, CALLBACK_HTML_HEADERS)
             res.end(renderCallbackHtml(false, msg))
-            this.status = 'error'
-            this.error = msg
-            this.emit()
-            finish({ ok: false, error: msg, data: this.getAuthState() })
+            // Keep listening until a valid callback arrives or timeout expires
             return
           }
 
-          const tokenData = await this.exchangeCodeForToken(clientId, clientSecret, code)
+          if (handlingValidCallback || settled) {
+            res.writeHead(409, CALLBACK_HTML_HEADERS)
+            res.end(renderCallbackHtml(false, 'Authorization already in progress.'))
+            return
+          }
+          handlingValidCallback = true
+          clearTimeout(timeout)
+
+          const tokenData = await this.exchangeCodeForToken(
+            clientId,
+            clientSecret,
+            code,
+            codeVerifier
+          )
           const broadcaster = await this.fetchBroadcasterProfile(clientId, tokenData.accessToken)
 
           this.store.updateSecrets({
@@ -753,6 +841,8 @@ export class TwitchAuthManager {
         authUrl.searchParams.set('redirect_uri', TWITCH_REDIRECT_URI)
         authUrl.searchParams.set('scope', REQUIRED_TWITCH_SCOPES.join(' '))
         authUrl.searchParams.set('state', stateParam)
+        authUrl.searchParams.set('code_challenge', codeChallenge)
+        authUrl.searchParams.set('code_challenge_method', 'S256')
         authUrl.searchParams.set('force_verify', 'false')
 
         this.openAuthWindow(authUrl.toString())
@@ -831,9 +921,7 @@ export class TwitchAuthManager {
     if (this.activeServer) {
       try {
         this.activeServer.close()
-      } catch {
-        // ignore
-      }
+      } catch {}
       this.activeServer = null
     }
   }
@@ -841,12 +929,14 @@ export class TwitchAuthManager {
   private async exchangeCodeForToken(
     clientId: string,
     clientSecret: string,
-    code: string
+    code: string,
+    codeVerifier: string
   ): Promise<PersistedTokenData> {
     const params = new URLSearchParams({
       client_id: clientId,
       client_secret: clientSecret,
       code,
+      code_verifier: codeVerifier,
       grant_type: 'authorization_code',
       redirect_uri: TWITCH_REDIRECT_URI
     })

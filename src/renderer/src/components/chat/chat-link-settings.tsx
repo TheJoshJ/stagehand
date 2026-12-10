@@ -8,7 +8,7 @@ import {
   normalizeHostInput,
   type LinkPreviewMode
 } from '@/lib/chat-parser'
-import { useShell } from '@/state/dashboard'
+import { useShell } from '@/state/shell'
 import { Switch } from '@/components/ui/switch'
 
 const MODE_LABEL: Record<LinkPreviewMode, string> = { off: 'Off', trusted: 'Trusted', all: 'All' }
@@ -117,7 +117,6 @@ function TrustedSites() {
   )
 }
 
-/** Chat settings → Links tab: Safe Link Viewer, hover previews, trusted sites. */
 export function ChatLinkSettings() {
   const { safeLinkViewer, setSafeLinkViewer, linkPreviewMode, setLinkPreviewMode } = useShell()
 

@@ -312,9 +312,7 @@ const pluginApi = {
       return () => {
         if (commandHandlers.get(trigger) === handler) {
           commandHandlers.delete(trigger)
-          void ipcRenderer.invoke('stagehand-plugin:commands-unregister', trigger).catch(() => {
-            // ignore cleanup failure on shutdown
-          })
+          void ipcRenderer.invoke('stagehand-plugin:commands-unregister', trigger).catch(() => {})
         }
       }
     },
@@ -368,9 +366,7 @@ const pluginApi = {
       return () => {
         if (busActionHandlers.get(key) === handler) {
           busActionHandlers.delete(key)
-          void ipcRenderer.invoke('stagehand-plugin:bus-unexpose', key).catch(() => {
-            // ignore cleanup failure on shutdown
-          })
+          void ipcRenderer.invoke('stagehand-plugin:bus-unexpose', key).catch(() => {})
         }
       }
     },
@@ -445,9 +441,7 @@ const pluginApi = {
           paletteCommandHandlers.delete(commandId)
           void ipcRenderer
             .invoke('stagehand-plugin:ui-unregister-palette-command', commandId)
-            .catch(() => {
-              // ignore cleanup failure on shutdown
-            })
+            .catch(() => {})
         }
       }
     }

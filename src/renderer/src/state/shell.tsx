@@ -21,14 +21,11 @@ import {
   type LinkPreviewMode
 } from '@/lib/chat-parser'
 import { appPanelId } from '@/lib/layout-tree'
+import { readStorage, removeStorage, writeStorage } from '@/lib/storage'
 import { viewerCardUrlFor } from '@/lib/viewer-card'
 import { isMainWindow } from '@/lib/window-context'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
-
-/* ------------------------------------------------------------------ */
-/* UI-level state shared across the shell (dialogs, slot layout)       */
-/* ------------------------------------------------------------------ */
 
 export interface ShellUi {
   settingsOpen: boolean
@@ -199,24 +196,16 @@ function parseSelectedUser(raw: string | null): SelectedUser | null {
  */
 function useSharedSelectedUser() {
   const [selectedUser, setState] = React.useState<SelectedUser | null>(() => {
-    try {
-      if (isMainWindow) {
-        localStorage.removeItem(SELECTED_USER_KEY)
-        return null
-      }
-      return parseSelectedUser(localStorage.getItem(SELECTED_USER_KEY))
-    } catch {
+    if (isMainWindow) {
+      removeStorage(SELECTED_USER_KEY)
       return null
     }
+    return parseSelectedUser(readStorage(SELECTED_USER_KEY))
   })
   const setSelectedUser = React.useCallback((user: SelectedUser | null) => {
     setState(user)
-    try {
-      if (user) localStorage.setItem(SELECTED_USER_KEY, JSON.stringify(user))
-      else localStorage.removeItem(SELECTED_USER_KEY)
-    } catch {
-      // ignore storage failures
-    }
+    if (user) writeStorage(SELECTED_USER_KEY, JSON.stringify(user))
+    else removeStorage(SELECTED_USER_KEY)
   }, [])
   useStorageSync(SELECTED_USER_KEY, (raw) => setState(parseSelectedUser(raw)))
   return [selectedUser, setSelectedUser] as const
@@ -224,19 +213,11 @@ function useSharedSelectedUser() {
 
 function usePersistentBoolean(key: string, initial: boolean) {
   const [value, setValue] = React.useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem(key)
-      return raw === null ? initial : raw === '1'
-    } catch {
-      return initial
-    }
+    const raw = readStorage(key)
+    return raw === null ? initial : raw === '1'
   })
   React.useEffect(() => {
-    try {
-      localStorage.setItem(key, value ? '1' : '0')
-    } catch {
-      // ignore storage failures
-    }
+    writeStorage(key, value ? '1' : '0')
   }, [key, value])
   useStorageSync(key, (raw) => setValue(raw === null ? initial : raw === '1'))
   return [value, setValue] as const
@@ -244,19 +225,11 @@ function usePersistentBoolean(key: string, initial: boolean) {
 
 function usePersistentValue<T>(key: string, initial: T, parse: (raw: string) => T | null) {
   const [value, setValue] = React.useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(key)
-      return raw === null ? initial : (parse(raw) ?? initial)
-    } catch {
-      return initial
-    }
+    const raw = readStorage(key)
+    return raw === null ? initial : (parse(raw) ?? initial)
   })
   React.useEffect(() => {
-    try {
-      localStorage.setItem(key, String(value))
-    } catch {
-      // ignore storage failures
-    }
+    writeStorage(key, String(value))
   }, [key, value])
   useStorageSync(key, (raw) => setValue(raw === null ? initial : (parse(raw) ?? initial)))
   return [value, setValue] as const
@@ -264,19 +237,11 @@ function usePersistentValue<T>(key: string, initial: T, parse: (raw: string) => 
 
 function usePersistentJson<T>(key: string, initial: () => T, parse: (raw: string) => T | null) {
   const [value, setValue] = React.useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(key)
-      return raw === null ? initial() : (parse(raw) ?? initial())
-    } catch {
-      return initial()
-    }
+    const raw = readStorage(key)
+    return raw === null ? initial() : (parse(raw) ?? initial())
   })
   React.useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(value))
-    } catch {
-      // ignore storage failures
-    }
+    writeStorage(key, JSON.stringify(value))
   }, [key, value])
   // Skip echoes of what this window already holds so the array identity stays stable.
   const valueRef = React.useRef(value)

@@ -1,3 +1,4 @@
+import { normalizeTwitchLogin, parseTwitchLogin } from '@shared/twitch'
 import type {
   ActionResult,
   ChannelChatSnapshot,
@@ -15,13 +16,11 @@ export const MAX_CONCURRENT_CHANNELS = 8
 export const MAX_CHANNEL_MESSAGES = 300
 export const MAX_CHANNEL_RAW_BADGES = 600
 
-const VALID_CHANNEL_LOGIN_RE = /^[a-z0-9_]{1,25}$/
-
 export function normalizeChannelLogin(raw: string): string | null {
   if (typeof raw !== 'string') return null
-  const normalized = raw.trim().toLowerCase().replace(/^[@#]/, '')
-  if (!VALID_CHANNEL_LOGIN_RE.test(normalized)) return null
-  return normalized
+  const trimmed = raw.trim()
+  if (/^[@#]{2}/.test(trimmed)) return null
+  return parseTwitchLogin(trimmed)
 }
 
 export interface ChannelChatApiClientLike extends BadgeApiClientLike {
@@ -221,9 +220,7 @@ export class ChannelChatManager {
       this.sessions.delete(channel)
       try {
         session.client.stop()
-      } catch {
-        // ignore stop errors
-      }
+      } catch {}
     }
 
     return { ok: true }
@@ -232,7 +229,7 @@ export class ChannelChatManager {
   getSnapshot(rawChannel: string): ChannelChatSnapshot {
     const normalized =
       normalizeChannelLogin(rawChannel) ??
-      (typeof rawChannel === 'string' ? rawChannel.trim().toLowerCase().replace(/^[@#]/, '') : '')
+      (typeof rawChannel === 'string' ? normalizeTwitchLogin(rawChannel) : '')
 
     const session = normalized ? this.sessions.get(normalized) : undefined
     if (!session) {
@@ -331,9 +328,7 @@ export class ChannelChatManager {
       session.disposed = true
       try {
         session.client.stop()
-      } catch {
-        // ignore stop errors
-      }
+      } catch {}
     }
     this.sessions.clear()
   }

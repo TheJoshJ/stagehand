@@ -13,18 +13,6 @@ export function formatNumber(value: number): string {
   return Number.isFinite(value) ? fullFormatter.format(value) : '—'
 }
 
-/** "2:18:04" style uptime from an ISO start timestamp. */
-export function formatUptime(startedAt: string | null, now: number): string {
-  if (!startedAt) return '0:00:00'
-  const start = Date.parse(startedAt)
-  if (Number.isNaN(start)) return '0:00:00'
-  const total = Math.max(0, Math.floor((now - start) / 1000))
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
 /** Short relative time: "now", "42s", "5m", "3h", "2d". */
 export function formatRelativeShort(timestamp: number, now: number): string {
   const diff = Math.max(0, Math.floor((now - timestamp) / 1000))

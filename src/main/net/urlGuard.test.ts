@@ -37,6 +37,61 @@ describe('urlGuard IP and host checks', () => {
     expect(isPrivateIpAddress('172.32.0.1')).toBe(false)
   })
 
+  it('detects IETF protocol, benchmarking, and TEST-NET IPv4 ranges', () => {
+    expect(isPrivateIpAddress('192.0.0.1')).toBe(true)
+    expect(isPrivateIpAddress('192.0.0.254')).toBe(true)
+    expect(isPrivateIpAddress('192.0.1.1')).toBe(false)
+
+    expect(isPrivateIpAddress('192.0.2.1')).toBe(true)
+    expect(isPrivateIpAddress('192.0.2.254')).toBe(true)
+    expect(isPrivateIpAddress('192.0.3.1')).toBe(false)
+
+    expect(isPrivateIpAddress('198.18.0.1')).toBe(true)
+    expect(isPrivateIpAddress('198.19.255.254')).toBe(true)
+    expect(isPrivateIpAddress('198.17.255.255')).toBe(false)
+    expect(isPrivateIpAddress('198.20.0.1')).toBe(false)
+
+    expect(isPrivateIpAddress('198.51.100.1')).toBe(true)
+    expect(isPrivateIpAddress('198.51.101.1')).toBe(false)
+
+    expect(isPrivateIpAddress('203.0.113.42')).toBe(true)
+    expect(isPrivateIpAddress('203.0.114.1')).toBe(false)
+  })
+
+  it('detects IPv6 special-use ranges (6to4, local NAT64, site-local, discard, documentation, IPv4-translated)', () => {
+    expect(isPrivateIpAddress('2002:7f00:0001::1')).toBe(true)
+    expect(isPrivateIpAddress('2002::1')).toBe(true)
+    expect(isPrivateIpAddress('64:ff9b:1::1')).toBe(true)
+    expect(isPrivateIpAddress('64:ff9b:1:abcd::7f00:1')).toBe(true)
+    expect(isPrivateIpAddress('fec0::1')).toBe(true)
+    expect(isPrivateIpAddress('feff::1')).toBe(true)
+    expect(isPrivateIpAddress('100::1')).toBe(true)
+    expect(isPrivateIpAddress('100::ffff:ffff:ffff:ffff')).toBe(true)
+    expect(isPrivateIpAddress('100:0:0:1::1')).toBe(false)
+    expect(isPrivateIpAddress('2001:db8::1')).toBe(true)
+    expect(isPrivateIpAddress('2001:db8:abcd::1')).toBe(true)
+    expect(isPrivateIpAddress('2001:db9::1')).toBe(false)
+    expect(isPrivateIpAddress('::ffff:0:127.0.0.1')).toBe(true)
+    expect(isPrivateIpAddress('::ffff:0:0:1')).toBe(true)
+    expect(isPrivateIpAddress('::ffff:0:8.8.8.8')).toBe(true)
+  })
+
+  it('rejects raw non-canonical numeric hostnames when isPrivateOrLocalHost is called directly', () => {
+    expect(isPrivateOrLocalHost('2130706433')).toBe(true)
+    expect(isPrivateOrLocalHost('0x7f000001')).toBe(true)
+    expect(isPrivateOrLocalHost('0177.0.0.1')).toBe(true)
+    expect(isPrivateOrLocalHost('127.0.0.01')).toBe(true)
+    expect(isPrivateOrLocalHost('0x7f.0.0.1')).toBe(true)
+    expect(isPrivateOrLocalHost('127.1')).toBe(true)
+    expect(isPrivateOrLocalHost('127.0.1')).toBe(true)
+    expect(isPrivateOrLocalHost('0177.1')).toBe(true)
+    expect(isPrivateOrLocalHost('256.1.1.1')).toBe(true)
+
+    // Canonical public IPs and normal hostnames with numeric subdomains stay allowed
+    expect(isPrivateOrLocalHost('8.8.8.8')).toBe(false)
+    expect(isPrivateOrLocalHost('123.example.com')).toBe(false)
+  })
+
   it('detects private, loopback, link-local, unique-local, multicast, and unspecified IPv6 addresses', () => {
     expect(isPrivateIpAddress('::')).toBe(true)
     expect(isPrivateIpAddress('::1')).toBe(true)

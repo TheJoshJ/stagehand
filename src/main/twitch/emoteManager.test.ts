@@ -105,4 +105,66 @@ describe('EmoteManager (7TV + BTTV + FFZ)', () => {
     expect(catalog.byProvider?.['7tv'].SharedCode?.id).toBe('7g1')
     expect(catalog.byProvider?.bttv.SharedCode?.id).toBe('bg1')
   })
+
+  it('strictly validates 7TV, FFZ, and BTTV emote URLs to their official HTTPS CDNs', () => {
+    const stv = parseSevenTvEmoteSet({
+      emotes: [
+        {
+          id: 'good7',
+          name: 'Valid7TV',
+          data: { host: { url: '//cdn.7tv.app/emote/good7', files: [{ name: '2x.webp' }] } }
+        },
+        {
+          id: 'evil1',
+          name: 'EvilHost',
+          data: { host: { url: 'https://evil.example/emote/evil1', files: [{ name: '2x.webp' }] } }
+        },
+        {
+          id: 'evil2',
+          name: 'LookalikeHost',
+          data: {
+            host: { url: 'https://cdn.7tv.app.evil.example/emote/evil2', files: [{ name: '2x.webp' }] }
+          }
+        },
+        {
+          id: 'evil3',
+          name: 'InsecureHttp',
+          data: { host: { url: 'http://cdn.7tv.app/emote/evil3', files: [{ name: '2x.webp' }] } }
+        },
+        {
+          id: '../traversal',
+          name: 'TraversalId'
+        }
+      ]
+    })
+    expect(stv.Valid7TV?.url).toBe('https://cdn.7tv.app/emote/good7/2x.webp')
+    expect(stv.EvilHost).toBeUndefined()
+    expect(stv.LookalikeHost).toBeUndefined()
+    expect(stv.InsecureHttp).toBeUndefined()
+    expect(stv.TraversalId).toBeUndefined()
+
+    const ffz = parseFfzSets({
+      '1': {
+        emoticons: [
+          { id: 1, name: 'ValidFFZ', urls: { '2': '//cdn.frankerfacez.com/emote/1/2' } },
+          { id: 2, name: 'EvilFFZ', urls: { '2': 'https://evil.example/emote/2/2' } },
+          { id: 3, name: 'LookalikeFFZ', urls: { '2': 'https://cdn.frankerfacez.com.evil.example/emote/3/2' } },
+          { id: 4, name: 'HttpFFZ', urls: { '2': 'http://cdn.frankerfacez.com/emote/4/2' } },
+          { id: 5, name: 'JsFFZ', urls: { '2': 'javascript:alert(1)' } }
+        ]
+      }
+    })
+    expect(ffz.ValidFFZ?.url).toBe('https://cdn.frankerfacez.com/emote/1/2')
+    expect(ffz.EvilFFZ).toBeUndefined()
+    expect(ffz.LookalikeFFZ).toBeUndefined()
+    expect(ffz.HttpFFZ).toBeUndefined()
+    expect(ffz.JsFFZ).toBeUndefined()
+
+    const bttv = parseBttvEmotes([
+      { id: 'valid_123', code: 'GoodBttv' },
+      { id: '../../evil', code: 'BadBttv' }
+    ])
+    expect(bttv.GoodBttv?.url).toBe('https://cdn.betterttv.net/emote/valid_123/2x')
+    expect(bttv.BadBttv).toBeUndefined()
+  })
 })

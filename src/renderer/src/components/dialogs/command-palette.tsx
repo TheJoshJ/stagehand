@@ -29,8 +29,9 @@ import {
   type DockPanelId
 } from '@/lib/layout-tree'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
-import { useDashboard, useShell } from '@/state/dashboard'
+import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
+import { useShell } from '@/state/shell'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 

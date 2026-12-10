@@ -1,3 +1,4 @@
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type { ChatMessage } from '@shared/types'
 
 export type HighlightConditionType =
@@ -148,7 +149,7 @@ function escapeRe(s: string): string {
 const mentionCache = new Map<string, RegExp>()
 
 function mentionRegex(channelLogin: string): RegExp {
-  const login = channelLogin.toLowerCase().replace(/^[@#]/, '')
+  const login = normalizeTwitchLogin(channelLogin)
   let re = mentionCache.get(login)
   if (!re) {
     const names = [escapeRe(login)]
@@ -171,7 +172,7 @@ function matches(rule: ChatHighlightRule, msg: ChatMessage, channelLogin: string
     case 'returning_chatter':
       return Boolean(msg.isReturningChatter)
     case 'mentions_broadcaster':
-      return channelLogin.replace(/^[@#]/, '').trim().length > 0 && mentionRegex(channelLogin).test(msg.text)
+      return normalizeTwitchLogin(channelLogin).length > 0 && mentionRegex(channelLogin).test(msg.text)
     case 'keyword': {
       const words = splitKeywords(rule.keywords ?? '')
       if (!words.length) return false

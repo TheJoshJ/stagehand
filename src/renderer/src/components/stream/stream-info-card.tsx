@@ -4,7 +4,7 @@ import { IconArrowBackUp, IconCheck, IconDeviceFloppy } from '@tabler/icons-reac
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
-import { Card, CardBody, CardHeader } from '@/components/panel'
+import { Card, CardBody, CardHeader } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'

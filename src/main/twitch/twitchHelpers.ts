@@ -1,3 +1,4 @@
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type { AnnouncementColor } from '@shared/types'
 
 export type HelixErrorContext = 'shoutout' | 'chat' | 'marker' | 'announcement' | 'general'
@@ -65,7 +66,7 @@ export function parseFollowerDurationMinutes(raw: string): number | null {
 }
 
 function cleanTargetLogin(raw: string | undefined): string {
-  return (raw ?? '').trim().replace(/^@/, '').toLowerCase()
+  return normalizeTwitchLogin(raw ?? '')
 }
 
 /**

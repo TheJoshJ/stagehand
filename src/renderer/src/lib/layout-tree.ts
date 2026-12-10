@@ -1,3 +1,6 @@
+import { normalizeTwitchLogin, parseTwitchLogin } from '@shared/twitch'
+import { readStorage, writeStorage } from '@/lib/storage'
+
 /**
  * Immutable split-tree layout engine for the docking workspace.
  *
@@ -54,6 +57,14 @@ export type LayoutNode = SplitNode | PaneNode
 
 export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'player', 'stats']
 
+export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
+  activity: 'Activity',
+  controls: 'Controls',
+  chat: 'Chat',
+  player: 'Player',
+  stats: 'Stats'
+}
+
 /**
  * Tab ids older builds persisted that are no longer dockable. Plugins is a
  * full-workspace view now, so `parseLayout` migrates its saved tab away.
@@ -65,10 +76,6 @@ export const LAYOUT_LOCKED_KEY = 'stagehand.layoutLocked'
 
 /** Smallest share (in %) a split child may be resized down to. */
 export const MIN_SPLIT_PCT = 12
-
-/* ------------------------------------------------------------------ */
-/* Ids                                                                 */
-/* ------------------------------------------------------------------ */
 
 let idCounter = 0
 export function newNodeId(prefix: 'pane' | 'split'): string {
@@ -88,16 +95,15 @@ export function appIdOf(id: DockPanelId): string | null {
   return isAppPanel(id) ? id.slice(4) : null
 }
 
-const CHANNEL_CHAT_RE = /^chat:[a-z0-9_]{1,25}$/
-
 export function isChannelChatPanel(id: string): id is ChannelChatPanelId {
-  return CHANNEL_CHAT_RE.test(id)
+  if (!id.startsWith('chat:')) return false
+  const raw = id.slice(5)
+  return parseTwitchLogin(raw) === raw
 }
 
 /** `chat:<login>` for a Twitch channel (`#TheRsGuy` / `@thersguy` → `chat:thersguy`). */
 export function channelChatPanelId(channel: string): ChannelChatPanelId {
-  const clean = channel.trim().toLowerCase().replace(/^[@#]/, '')
-  return `chat:${clean}`
+  return `chat:${normalizeTwitchLogin(channel)}`
 }
 
 /** Channel login of a creator chat panel, else `null`. */
@@ -115,10 +121,6 @@ export function isDockPanelId(value: unknown): value is DockPanelId {
     isChannelChatPanel(value)
   )
 }
-
-/* ------------------------------------------------------------------ */
-/* Construction                                                        */
-/* ------------------------------------------------------------------ */
 
 export function createPane(tabs: DockPanelId[], activeTab?: DockPanelId | null): PaneNode {
   return {
@@ -151,10 +153,6 @@ export function createDefaultLayout(initialAppId?: string | null): LayoutNode {
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Queries                                                             */
-/* ------------------------------------------------------------------ */
-
 export function listPanes(node: LayoutNode): PaneNode[] {
   if (node.type === 'pane') return [node]
   return node.children.flatMap(listPanes)
@@ -186,10 +184,6 @@ function findSplit(node: LayoutNode, splitId: string): SplitNode | null {
   }
   return null
 }
-
-/* ------------------------------------------------------------------ */
-/* Structural helpers (no normalization)                               */
-/* ------------------------------------------------------------------ */
 
 function mapNode(node: LayoutNode, fn: (n: LayoutNode) => LayoutNode): LayoutNode {
   const mapped = fn(node)
@@ -253,7 +247,6 @@ function splitPane(tree: LayoutNode, paneId: string, newPane: PaneNode, zone: Ex
   )
 }
 
-/** Adds a whole column at the start / end of the workspace. */
 function addColumn(tree: LayoutNode, newPane: PaneNode, side: 'start' | 'end', pct: number): LayoutNode {
   if (tree.type === 'split' && tree.direction === 'row') {
     const scale = (100 - pct) / 100
@@ -267,7 +260,6 @@ function addColumn(tree: LayoutNode, newPane: PaneNode, side: 'start' | 'end', p
     : createSplit('row', [tree, newPane], [100 - pct, pct])
 }
 
-/** Adds a whole row at the top / bottom of the workspace. */
 function addRow(tree: LayoutNode, newPane: PaneNode, side: 'start' | 'end', pct: number): LayoutNode {
   if (tree.type === 'split' && tree.direction === 'col') {
     const scale = (100 - pct) / 100
@@ -280,10 +272,6 @@ function addRow(tree: LayoutNode, newPane: PaneNode, side: 'start' | 'end', pct:
     ? createSplit('col', [newPane, tree], [pct, 100 - pct])
     : createSplit('col', [tree, newPane], [100 - pct, pct])
 }
-
-/* ------------------------------------------------------------------ */
-/* Normalization                                                       */
-/* ------------------------------------------------------------------ */
 
 function normalizeSizes(sizes: number[], count: number): number[] {
   if (count <= 0) return []
@@ -332,10 +320,6 @@ export function normalizeLayout(node: LayoutNode): LayoutNode | null {
   if (children.length === 1) return children[0]
   return { ...node, children, sizes: normalizeSizes(nextSizes, children.length) }
 }
-
-/* ------------------------------------------------------------------ */
-/* Operations                                                          */
-/* ------------------------------------------------------------------ */
 
 function minPctFor(count: number): number {
   return Math.min(MIN_SPLIT_PCT, 50 / Math.max(1, count))
@@ -395,7 +379,6 @@ export function reorderTab(tree: LayoutNode, paneId: string, fromIndex: number, 
   })
 }
 
-/** Activates a tab inside a pane. */
 export function activateTab(tree: LayoutNode, paneId: string, panelId: DockPanelId): LayoutNode {
   const pane = findPane(tree, paneId)
   if (!pane || !pane.tabs.includes(panelId) || pane.activeTab === panelId) return tree
@@ -536,7 +519,6 @@ export function closePane(tree: LayoutNode, paneId: string): LayoutNode {
   return (next && normalizeLayout(next)) ?? tree
 }
 
-/** Closes `panelId` wherever it is docked. */
 export function closePanelEverywhere(tree: LayoutNode, panelId: DockPanelId): LayoutNode {
   const pane = findPaneWithPanel(tree, panelId)
   return pane ? closePanel(tree, pane.id, panelId) : tree
@@ -640,7 +622,6 @@ export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): Layout
       findPaneWithPanel(tree, 'chat') ?? firstPaneWhere(tree, (p) => p.tabs.some((t) => isChannelChatPanel(t)))
     next = host ? addTabTo(tree, host.id, panelId) : addColumn(tree, createPane([panelId]), 'end', 28)
   } else {
-    // chat
     next = addColumn(tree, createPane([panelId]), 'end', 28)
   }
   return normalizeLayout(next) ?? tree
@@ -689,10 +670,6 @@ export function pruneMissingApps(tree: LayoutNode, validAppIds: Set<string>): La
   })
   return normalizeLayout(next) ?? createDefaultLayout(null)
 }
-
-/* ------------------------------------------------------------------ */
-/* Persistence                                                         */
-/* ------------------------------------------------------------------ */
 
 const MAX_DEPTH = 12
 
@@ -786,7 +763,7 @@ export function parseLayout(raw: unknown): LayoutNode | null {
 
 export function loadLayout(): LayoutNode | null {
   try {
-    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY)
+    const raw = readStorage(LAYOUT_STORAGE_KEY)
     const tree = raw ? parseLayout(JSON.parse(raw)) : null
     // No chatter is ever selected at startup, so never restore an empty viewer tab.
     return tree ? stripViewerPanel(tree) : null
@@ -796,32 +773,16 @@ export function loadLayout(): LayoutNode | null {
 }
 
 export function saveLayout(tree: LayoutNode): void {
-  try {
-    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(tree))
-  } catch {
-    // ignore storage failures
-  }
+  writeStorage(LAYOUT_STORAGE_KEY, JSON.stringify(tree))
 }
 
 export function loadLayoutLocked(): boolean {
-  try {
-    return localStorage.getItem(LAYOUT_LOCKED_KEY) === '1'
-  } catch {
-    return false
-  }
+  return readStorage(LAYOUT_LOCKED_KEY) === '1'
 }
 
 export function saveLayoutLocked(locked: boolean): void {
-  try {
-    localStorage.setItem(LAYOUT_LOCKED_KEY, locked ? '1' : '0')
-  } catch {
-    // ignore storage failures
-  }
+  writeStorage(LAYOUT_LOCKED_KEY, locked ? '1' : '0')
 }
-
-/* ------------------------------------------------------------------ */
-/* Named layout presets                                                */
-/* ------------------------------------------------------------------ */
 
 export interface LayoutPreset {
   id: string
@@ -835,7 +796,7 @@ export const MAX_PRESET_NAME = 28
 
 export function loadLayoutPresets(): LayoutPreset[] {
   try {
-    const raw = localStorage.getItem(LAYOUT_PRESETS_STORAGE_KEY)
+    const raw = readStorage(LAYOUT_PRESETS_STORAGE_KEY)
     const list: unknown = raw ? JSON.parse(raw) : []
     if (!Array.isArray(list)) return []
     const out: LayoutPreset[] = []
@@ -858,9 +819,5 @@ export function loadLayoutPresets(): LayoutPreset[] {
 }
 
 export function saveLayoutPresets(presets: LayoutPreset[]): void {
-  try {
-    localStorage.setItem(LAYOUT_PRESETS_STORAGE_KEY, JSON.stringify(presets))
-  } catch {
-    // ignore storage failures
-  }
+  writeStorage(LAYOUT_PRESETS_STORAGE_KEY, JSON.stringify(presets))
 }

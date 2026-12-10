@@ -148,7 +148,6 @@ function hideVisible(): void {
   bridge()?.hide()
 }
 
-/** Show now for the active element (if still valid). */
 function showActive(): void {
   state.timer = null
   const el = state.active
@@ -185,7 +184,6 @@ function activate(el: HTMLElement, source: Source): void {
   state.timer = setTimeout(showActive, warm ? WARM_DELAY_MS : SHOW_DELAY_MS)
 }
 
-/** Hide and forget the active target. */
 function deactivate(): void {
   clearTimer()
   state.active = null
@@ -198,11 +196,6 @@ function suppress(): void {
   clearTimer()
   if (state.active) state.suppressed = true
   hideVisible()
-}
-
-/** Imperatively hide the overlay tooltip (e.g. from drag or menu handlers). */
-export function hideStagehandTooltip(): void {
-  suppress()
 }
 
 let installs = 0

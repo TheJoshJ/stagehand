@@ -12,22 +12,11 @@ import type {
   UpdateState,
   WindowState
 } from '@shared/types'
-import { EMPTY_STREAM_INFO } from '@shared/constants'
+import { EMPTY_STREAM_INFO, TWITCH_REDIRECT_URI } from '@shared/constants'
 import type { PluginsState } from '@shared/plugin-types'
 import { playActivityChime } from '@/lib/activity-sound'
 import { isMainWindow } from '@/lib/window-context'
 import { toast } from '@/lib/toast'
-
-// Shell UI state lives in `./shell`; re-exported so existing imports keep working.
-export {
-  CHAT_FONT_SIZES,
-  DEFAULT_CHAT_FONT_SIZE,
-  DEFAULT_SHOW_CHAT_TIMESTAMPS,
-  ShellProvider,
-  useShell,
-  type SelectedUser,
-  type ShellUi
-} from '@/state/shell'
 
 const MAX_CHAT = 500
 const MAX_EVENTS = 200
@@ -36,7 +25,7 @@ const CHIME_MAX_AGE_MS = 20_000
 /** Quiet window after mount / channel switches while backlogs hydrate. */
 const CHIME_WARMUP_MS = 3_000
 
-export const EMPTY_APPS_STATE: AppsState = {
+const EMPTY_APPS_STATE: AppsState = {
   apps: [],
   activeAppId: null,
   manifestUrl: '',
@@ -57,7 +46,7 @@ const EMPTY_AUTH: TwitchAuthState = {
   hasClientConfig: false,
   clientId: '',
   hasClientSecret: false,
-  redirectUri: 'http://localhost:38472/auth/twitch/callback',
+  redirectUri: TWITCH_REDIRECT_URI,
   broadcaster: null,
   tokenExpiresAt: null,
   hasRefreshToken: false,
@@ -75,7 +64,7 @@ const EMPTY_CHAT_SETTINGS: ChatSettings = {
   uniqueChatMode: false
 }
 
-export const EMPTY_PLUGINS_STATE: PluginsState = {
+const EMPTY_PLUGINS_STATE: PluginsState = {
   plugins: [],
   feeds: [],
   autoUpdateEnabled: true,
@@ -91,7 +80,7 @@ const EMPTY_UPDATE: UpdateState = {
   deferredWhileLive: false
 }
 
-export interface DashboardData {
+interface DashboardData {
   ready: boolean
   windowState: WindowState
   apps: AppsState

@@ -61,23 +61,63 @@ function emptyBucket(): ProviderBucket {
   return { '7tv': {}, bttv: {}, ffz: {} }
 }
 
-function buildSevenTvUrl(entry: SevenTvEmoteEntry): string {
+const SEVENTV_CDN_ORIGIN = 'https://cdn.7tv.app'
+const BTTV_CDN_ORIGIN = 'https://cdn.betterttv.net'
+const FFZ_CDN_ORIGIN = 'https://cdn.frankerfacez.com'
+const SAFE_EMOTE_ID_RE = /^[a-zA-Z0-9_-]+$/
+
+function validateCdnEmoteUrl(rawUrl: string, allowedOrigin: string): string | null {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return null
+  const candidate = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed
+  let parsed: URL
+  try {
+    parsed = new URL(candidate)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'https:' || parsed.origin !== allowedOrigin) {
+    return null
+  }
+  if (parsed.username || parsed.password || parsed.port) {
+    return null
+  }
+  if (!parsed.pathname || parsed.pathname === '/' || parsed.pathname.includes('..')) {
+    return null
+  }
+  return parsed.toString()
+}
+
+function buildSevenTvUrl(entry: SevenTvEmoteEntry): string | null {
   const hostUrl = entry.data?.host?.url
   const files = entry.data?.host?.files ?? []
   if (hostUrl) {
-    const normalizedHost = hostUrl.startsWith('//') ? `https:${hostUrl}` : hostUrl
+    const normalizedHost = hostUrl.trim().replace(/\/+$/, '')
     const preferred =
       files.find((f) => f.name === '2x.webp') ??
       files.find((f) => f.name === '2x.avif') ??
       files.find((f) => f.name === '1x.webp') ??
       files.find((f) => f.name === '2x.png') ??
       files[0]
-    if (preferred?.name) {
-      return `${normalizedHost}/${preferred.name}`
+    if (
+      preferred?.name &&
+      !preferred.name.includes('/') &&
+      !preferred.name.includes('\\') &&
+      !preferred.name.includes('..')
+    ) {
+      return validateCdnEmoteUrl(
+        `${normalizedHost}/${encodeURIComponent(preferred.name)}`,
+        SEVENTV_CDN_ORIGIN
+      )
     }
+    return null
   }
-  const id = entry.data?.id || entry.id
-  return `https://cdn.7tv.app/emote/${id}/2x.webp`
+  const id = (entry.data?.id || entry.id || '').trim()
+  if (!SAFE_EMOTE_ID_RE.test(id)) return null
+  return validateCdnEmoteUrl(
+    `${SEVENTV_CDN_ORIGIN}/emote/${encodeURIComponent(id)}/2x.webp`,
+    SEVENTV_CDN_ORIGIN
+  )
 }
 
 export function parseSevenTvEmoteSet(
@@ -88,14 +128,16 @@ export function parseSevenTvEmoteSet(
 
   for (const entry of set.emotes) {
     const name = (entry.name || entry.data?.name || '').trim()
-    const id = entry.data?.id || entry.id
+    const id = (entry.data?.id || entry.id || '').trim()
     if (!name || !id) continue
+    const url = buildSevenTvUrl(entry)
+    if (!url) continue
     // 7TV v3 active emote flag 1 or emote data flag 256 (1 << 8) denotes zero-width overlay
     const zeroWidth = Boolean(((entry.flags ?? 0) & 1) || ((entry.data?.flags ?? 0) & 256))
     out[name] = {
       id,
       name,
-      url: buildSevenTvUrl(entry),
+      url,
       zeroWidth,
       provider: '7tv'
     }
@@ -110,11 +152,16 @@ export function parseBttvEmotes(list: BttvEmoteEntry[] | null | undefined): Reco
   for (const entry of list) {
     const id = typeof entry.id === 'string' ? entry.id.trim() : ''
     const name = typeof entry.code === 'string' ? entry.code.trim() : ''
-    if (!id || !name) continue
+    if (!id || !name || !SAFE_EMOTE_ID_RE.test(id)) continue
+    const url = validateCdnEmoteUrl(
+      `${BTTV_CDN_ORIGIN}/emote/${encodeURIComponent(id)}/2x`,
+      BTTV_CDN_ORIGIN
+    )
+    if (!url) continue
     out[name] = {
       id,
       name,
-      url: `https://cdn.betterttv.net/emote/${encodeURIComponent(id)}/2x`,
+      url,
       provider: 'bttv'
     }
   }
@@ -142,8 +189,8 @@ export function parseFfzSets(
       const urls = entry.urls ?? {}
       const rawUrl = urls['2'] || urls['4'] || urls['1'] || Object.values(urls)[0]
       if (!id || !name || !rawUrl) continue
-      const url = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl
-      if (!url.startsWith('https://')) continue
+      const url = validateCdnEmoteUrl(rawUrl, FFZ_CDN_ORIGIN)
+      if (!url) continue
       out[name] = {
         id,
         name,

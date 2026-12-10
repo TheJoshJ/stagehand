@@ -9,10 +9,6 @@ import { useDockDrag, useLayout } from '@/state/layout'
 import { DockPane } from '@/components/layout/dock-pane'
 import { PanelIcon, usePanelLabel } from '@/components/layout/panel-info'
 
-/* ------------------------------------------------------------------ */
-/* Splitter                                                            */
-/* ------------------------------------------------------------------ */
-
 function Splitter({
   split,
   index,
@@ -123,10 +119,6 @@ function Splitter({
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Tree rendering                                                      */
-/* ------------------------------------------------------------------ */
-
 function SplitView({ node }: { node: SplitNode }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const isRow = node.direction === 'row'
@@ -148,10 +140,6 @@ function NodeView({ node }: { node: LayoutNode }) {
   if (node.type === 'pane') return <DockPane node={node} />
   return <SplitView node={node} />
 }
-
-/* ------------------------------------------------------------------ */
-/* Drag overlay                                                        */
-/* ------------------------------------------------------------------ */
 
 function DragGhost({ panelId, x, y }: { panelId: Parameters<typeof PanelIcon>[0]['panelId']; x: number; y: number }) {
   const label = usePanelLabel(panelId)
@@ -193,11 +181,6 @@ function DragOverlay() {
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Workspace                                                           */
-/* ------------------------------------------------------------------ */
-
-/** Recursive split-tree workspace with draggable tabs, resizable edges and live native app panes. */
 export function DockWorkspace() {
   const { tree } = useLayout()
 

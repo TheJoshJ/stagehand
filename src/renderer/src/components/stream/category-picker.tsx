@@ -40,7 +40,6 @@ export function CategoryPicker({
   const [highlight, setHighlight] = React.useState(0)
   const inputRef = React.useRef<HTMLInputElement>(null)
 
-  // Debounced search
   React.useEffect(() => {
     if (!open) return
     const q = query.trim()

@@ -4,10 +4,6 @@ import { IconAlertTriangle, IconCheck, IconCopy, IconRefresh } from '@tabler/ico
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
-/* ------------------------------------------------------------------ */
-/* Shared fallback                                                     */
-/* ------------------------------------------------------------------ */
-
 function errorDetails(error: Error): string {
   return error.stack || error.message || String(error)
 }
@@ -75,10 +71,6 @@ function toError(value: unknown): Error {
   return value instanceof Error ? value : new Error(typeof value === 'string' ? value : String(value))
 }
 
-/* ------------------------------------------------------------------ */
-/* Pane boundary                                                       */
-/* ------------------------------------------------------------------ */
-
 type PaneErrorBoundaryProps = {
   /** Changing this clears a caught error (e.g. switching tabs). */
   resetKey?: string
@@ -128,11 +120,6 @@ export class PaneErrorBoundary extends React.Component<PaneErrorBoundaryProps, B
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* App boundary                                                        */
-/* ------------------------------------------------------------------ */
-
-/** Last-resort safety net around the whole window. */
 export class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, BoundaryState> {
   state: BoundaryState = { error: null }
 

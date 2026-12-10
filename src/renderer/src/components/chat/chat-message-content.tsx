@@ -48,6 +48,7 @@ function EmoteOverlay({ emote }: { emote: EmoteInfo }) {
       aria-hidden
       loading="lazy"
       decoding="async"
+      referrerPolicy="no-referrer"
       draggable={false}
       onError={() => setFailed(true)}
       className="pointer-events-none absolute inset-0 m-auto max-h-full max-w-full object-contain"
@@ -74,6 +75,7 @@ function Emote({ emote, overlays }: { emote: EmoteInfo; overlays: EmoteInfo[] })
         alt={emote.name}
         loading="lazy"
         decoding="async"
+        referrerPolicy="no-referrer"
         draggable={false}
         onError={() => setFailed(true)}
         className="h-[1.65em] w-auto max-w-[4.5em] object-contain"

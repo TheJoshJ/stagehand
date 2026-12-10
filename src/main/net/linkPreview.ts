@@ -4,7 +4,7 @@ import {
   fetchWithSafeRedirects,
   isPrivateOrLocalHost,
   validatePublicHttpUrl
-} from './net/urlGuard'
+} from './urlGuard'
 
 export { isPrivateOrLocalHost, validatePublicHttpUrl }
 
@@ -36,6 +36,13 @@ interface CacheEntry {
 
 const previewCache = new Map<string, CacheEntry>()
 
+function safeFromCodePoint(cp: number, fallback: string): string {
+  if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+    return fallback
+  }
+  return String.fromCodePoint(cp)
+}
+
 function decodeHtmlEntities(str: string): string {
   return str
     .replace(/&amp;/g, '&')
@@ -43,8 +50,8 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_m, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, n) => safeFromCodePoint(Number(n), m))
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => safeFromCodePoint(parseInt(h, 16), m))
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -71,12 +78,22 @@ function extractTitle(html: string): string | undefined {
   return cleaned || undefined
 }
 
-function resolveMaybeUrl(raw: string | undefined, base: string): string | undefined {
+async function resolvePublicHttpsImageUrl(
+  raw: string | undefined,
+  base: string
+): Promise<string | undefined> {
   if (!raw) return undefined
+  let resolved: URL
   try {
-    const resolved = new URL(raw, base)
-    if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') return undefined
-    if (isPrivateOrLocalHost(resolved.hostname)) return undefined
+    resolved = new URL(raw, base)
+  } catch {
+    return undefined
+  }
+  if (resolved.protocol !== 'https:') return undefined
+  if (resolved.username || resolved.password) return undefined
+  if (isPrivateOrLocalHost(resolved.hostname)) return undefined
+  try {
+    await assertPublicDnsResolution(resolved.hostname)
     return resolved.toString()
   } catch {
     return undefined
@@ -99,9 +116,7 @@ async function readPartialText(res: Response, maxBytes: number): Promise<string>
   } finally {
     try {
       await reader.cancel()
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
   return Buffer.concat(chunks).toString('utf-8')
 }
@@ -195,9 +210,7 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewData>
     if (contentType.startsWith('image/')) {
       try {
         await res.body?.cancel()
-      } catch {
-        // ignore
-      }
+      } catch {}
       return setCached(normalizedUrl, {
         ok: true,
         kind: 'image',
@@ -212,9 +225,7 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewData>
     if (!contentType.includes('text/html') && !contentType.includes('application/xhtml')) {
       try {
         await res.body?.cancel()
-      } catch {
-        // ignore
-      }
+      } catch {}
       return setCached(normalizedUrl, {
         ok: true,
         kind: 'card',
@@ -231,7 +242,7 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreviewData>
     const ogTitle = extractMeta(html, ['og:title', 'twitter:title']) ?? extractTitle(html)
     const ogDesc = extractMeta(html, ['og:description', 'twitter:description', 'description'])
     const ogSite = extractMeta(html, ['og:site_name'])
-    const ogImage = resolveMaybeUrl(
+    const ogImage = await resolvePublicHttpsImageUrl(
       extractMeta(html, ['og:image:secure_url', 'og:image', 'twitter:image:src', 'twitter:image']),
       finalUrl
     )

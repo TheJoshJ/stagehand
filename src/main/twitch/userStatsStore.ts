@@ -1,7 +1,9 @@
+import { randomUUID } from 'crypto'
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
-import { mkdir, rename, writeFile } from 'fs/promises'
+import { existsSync, mkdirSync, readFileSync } from 'fs'
+import { mkdir, rename, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
+import { writeFileAtomicSync } from '../fsAtomic'
 
 export interface PersistedUserStat {
   messageCount: number
@@ -99,10 +101,18 @@ export class UserStatsStore {
         if (generation < this.writeGeneration) return
         const dir = dirname(this.filePath)
         await mkdir(dir, { recursive: true })
-        const tmpPath = `${this.filePath}.tmp`
-        await writeFile(tmpPath, snapshot, 'utf-8')
-        if (generation < this.writeGeneration) return
-        await rename(tmpPath, this.filePath)
+        const tmpPath = `${this.filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+        try {
+          await writeFile(tmpPath, snapshot, 'utf-8')
+          if (generation < this.writeGeneration) {
+            await unlink(tmpPath).catch(() => {})
+            return
+          }
+          await rename(tmpPath, this.filePath)
+        } catch (err) {
+          await unlink(tmpPath).catch(() => {})
+          throw err
+        }
       })
       .catch((err) => {
         console.error('[UserStatsStore] Failed to save user stats:', err)
@@ -125,9 +135,7 @@ export class UserStatsStore {
     try {
       const dir = dirname(this.filePath)
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-      const tmpPath = `${this.filePath}.sync.tmp`
-      writeFileSync(tmpPath, JSON.stringify(this.data), 'utf-8')
-      renameSync(tmpPath, this.filePath)
+      writeFileAtomicSync(this.filePath, JSON.stringify(this.data), 'utf-8')
     } catch (err) {
       console.error('[UserStatsStore] Failed to save user stats:', err)
     }

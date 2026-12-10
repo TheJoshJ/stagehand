@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import type { WebContents } from 'electron'
 import type { PluginPermission } from '@shared/plugin-types'
+import { assertPublicDnsResolution, isPrivateOrLocalHost } from '../net/urlGuard'
 import { isUrlAllowedByPermissions } from './permissions'
 
 interface ManagedSocket {
@@ -18,6 +19,11 @@ interface OwnerWatcher {
 
 const MAX_SOCKETS_PER_PLUGIN = 8
 export const MAX_WS_MESSAGE_BYTES = 2 * 1024 * 1024 // 2 MB
+export const MAX_WS_OUTBOUND_BYTES = 1 * 1024 * 1024 // 1 MB
+
+export interface PluginSocketManagerOptions {
+  assertPublicDns?: (hostname: string) => Promise<void>
+}
 
 /**
  * Permission-gated WebSocket broker for sandboxed plugins.
@@ -28,6 +34,11 @@ export const MAX_WS_MESSAGE_BYTES = 2 * 1024 * 1024 // 2 MB
 export class PluginSocketManager {
   private sockets = new Map<string, ManagedSocket>()
   private ownerWatchers = new Map<WebContents, OwnerWatcher>()
+  private readonly assertPublicDns: (hostname: string) => Promise<void>
+
+  constructor(options?: PluginSocketManagerOptions) {
+    this.assertPublicDns = options?.assertPublicDns ?? assertPublicDnsResolution
+  }
 
   private emit(
     entry: ManagedSocket,
@@ -66,9 +77,7 @@ export class PluginSocketManager {
       this.ownerWatchers.delete(ownerWc)
       try {
         ownerWc.removeListener('destroyed', watcher.onDestroyed)
-      } catch {
-        // ignore if owner WebContents is already torn down
-      }
+      } catch {}
     }
   }
 
@@ -79,27 +88,23 @@ export class PluginSocketManager {
     this.ownerWatchers.delete(ownerWc)
     try {
       ownerWc.removeListener('destroyed', watcher.onDestroyed)
-    } catch {
-      // ignore
-    }
+    } catch {}
     for (const id of ids) {
       const entry = this.sockets.get(id)
       if (!entry) continue
       this.sockets.delete(id)
       try {
         entry.ws.close(1001, 'Owner window closed')
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
   }
 
-  connect(
+  async connect(
     pluginId: string,
     ownerWc: WebContents,
     rawUrl: string,
     grantedPermissions: readonly PluginPermission[]
-  ): { socketId: string } {
+  ): Promise<{ socketId: string }> {
     if (ownerWc.isDestroyed()) {
       throw new Error('Cannot open WebSocket for a destroyed window.')
     }
@@ -117,6 +122,14 @@ export class PluginSocketManager {
     const check = isUrlAllowedByPermissions(rawUrl, grantedPermissions)
     if (!check.allowed) {
       throw new Error(check.reason ?? 'WebSocket network permission denied.')
+    }
+
+    if (!isPrivateOrLocalHost(parsed.hostname)) {
+      await this.assertPublicDns(parsed.hostname)
+    }
+
+    if (ownerWc.isDestroyed()) {
+      throw new Error('Cannot open WebSocket for a destroyed window.')
     }
 
     let pluginCount = 0
@@ -172,9 +185,7 @@ export class PluginSocketManager {
         this.unwatchOwner(entry.ownerWc, socketId)
         try {
           ws.close(1009, 'Message too big')
-        } catch {
-          // ignore
-        }
+        } catch {}
         return
       }
 
@@ -210,7 +221,13 @@ export class PluginSocketManager {
     if (entry.ws.readyState !== WebSocket.OPEN) {
       throw new Error('WebSocket is not open.')
     }
-    entry.ws.send(String(data))
+    const payload = String(data)
+    if (Buffer.byteLength(payload, 'utf8') > MAX_WS_OUTBOUND_BYTES) {
+      throw new Error(
+        `Outbound WebSocket message exceeds maximum size of ${MAX_WS_OUTBOUND_BYTES} bytes.`
+      )
+    }
+    entry.ws.send(payload)
   }
 
   close(pluginId: string, socketId: string): void {
@@ -220,9 +237,7 @@ export class PluginSocketManager {
     this.unwatchOwner(entry.ownerWc, socketId)
     try {
       entry.ws.close()
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 
   closeForPlugin(pluginId: string): void {
@@ -232,9 +247,7 @@ export class PluginSocketManager {
       this.unwatchOwner(entry.ownerWc, id)
       try {
         entry.ws.close()
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
   }
 
@@ -244,9 +257,7 @@ export class PluginSocketManager {
       this.unwatchOwner(entry.ownerWc, id)
       try {
         entry.ws.close()
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
     this.ownerWatchers.clear()
   }

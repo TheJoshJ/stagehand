@@ -1,8 +1,8 @@
-import { randomUUID } from 'crypto'
 import { app, BrowserWindow, dialog, session, type FileFilter, type WebContents } from 'electron'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { resolveAppIconPath } from '../appIcon'
+import { writeFileAtomicSync } from '../fsAtomic'
 import type {
   ActionResult,
   ChatMessage,
@@ -13,21 +13,14 @@ import type {
 } from '@shared/types'
 import type {
   InstalledPluginView,
-  PendingPluginUpdate,
   PluginBusEvent,
-  PluginFeed,
   PluginHotkeyBinding,
   PluginInstallPreview,
   PluginLogEntry,
-  PluginManifest,
-  PluginPaletteCommand,
-  PluginPermission,
   PluginRuntimeStatus,
-  PluginSource,
   PluginsState,
   PluginToastPayload,
   RegisteredChatCommand,
-  StagehandActivityPushInput,
   StagehandMediaAsset,
   StagehandMediaPickOptions
 } from '@shared/plugin-types'
@@ -39,45 +32,29 @@ import { MEDIA_EXTENSIONS_BY_KIND, PluginMediaManager } from './mediaManager'
 import { PluginOverlayServer } from './overlayServer'
 import {
   diffPermissions,
-  extractPluginZipSafe,
   hasPermission,
-  inspectPluginZip,
   isSafeRelativePath,
-  sha256Hex,
   validatePluginManifest
 } from './permissions'
 import { PluginBus } from './pluginBus'
-import {
-  assertSafeRemoteHttpsUrl,
-  downloadBuffer,
-  fetchLatestGithubRelease,
-  fetchSingleFeed,
-  normalizeGithubRepo,
-  probeFeedUrl
-} from './pluginFeeds'
+import { PluginInstaller, type PersistedPluginRecord } from './pluginInstaller'
 import {
   registerSandboxIpc,
   type SandboxIpcController,
   type SandboxPluginRecord
 } from './pluginSandboxIpc'
 import { PluginSocketManager } from './pluginSockets'
+import { PluginUiBridge } from './pluginUiBridge'
+import {
+  DEFAULT_OFFICIAL_FEED,
+  PluginUpdater,
+  type PersistedFeedRecord
+} from './pluginUpdater'
 import {
   PLUGIN_SCHEME,
   registerPluginProtocolOnSession,
   type PluginProtocolResolver
 } from './protocol'
-
-interface PersistedPluginRecord extends SandboxPluginRecord {
-  source: PluginSource
-  installedAt: number
-  updatedAt: number
-  hotkeyOverrides?: Record<string, string | null>
-}
-
-interface PersistedFeedRecord {
-  url: string
-  name?: string
-}
 
 interface PluginsMetaFile {
   version: 1
@@ -86,30 +63,8 @@ interface PluginsMetaFile {
   plugins: PersistedPluginRecord[]
 }
 
-interface StagedPreview {
-  preview: PluginInstallPreview
-  zipBuffer?: Buffer
-  rootPrefix?: string
-}
-
 const MAX_LOGS_PER_PLUGIN = 80
-const MAX_BADGE_LENGTH = 12
-const MAX_PALETTE_COMMANDS_PER_PLUGIN = 16
-const MAX_PALETTE_ID_LENGTH = 64
-const MAX_PALETTE_LABEL_LENGTH = 64
-const MAX_PALETTE_DESCRIPTION_LENGTH = 160
-const MAX_PALETTE_KEYWORDS_LENGTH = 120
-const MAX_TOAST_TITLE_LENGTH = 120
-const MAX_TOAST_DESCRIPTION_LENGTH = 240
-const TOAST_RATE_LIMIT_MAX = 5
-const TOAST_RATE_LIMIT_WINDOW_MS = 10_000
-const ACTIVITY_PUSH_RATE_LIMIT_MAX = 30
-const ACTIVITY_PUSH_RATE_LIMIT_WINDOW_MS = 10_000
-const AUTO_UPDATE_INTERVAL_MS = 15 * 60_000
-const DEFAULT_OFFICIAL_FEED: PersistedFeedRecord = {
-  url: 'https://raw.githubusercontent.com/TheJoshJ/stagehand-plugins/main/plugins.json',
-  name: 'Stagehand Plugins'
-}
+const FORBIDDEN_PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 export class PluginManager {
   private store: AppStore
@@ -118,22 +73,14 @@ export class PluginManager {
   private getMainWindow: () => BrowserWindow | null
   private onStateChanged: (state: PluginsState) => void
   private onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
-  private onPluginToast?: (payload: PluginToastPayload) => void
-  private onObsTelemetryChanged?: (telemetry: ObsTelemetry | null) => void
-  private obsTelemetry: ObsTelemetry | null = null
-  private obsTelemetryPluginId: string | null = null
 
   private pluginsDir: string
   private pluginDataDir: string
   private metaPath: string
   private meta: PluginsMetaFile
 
-  private feedCache = new Map<string, PluginFeed>()
   private runtimeStatus = new Map<string, { status: PluginRuntimeStatus; error?: string }>()
   private logs = new Map<string, PluginLogEntry[]>()
-  private pendingUpdates = new Map<string, PendingPluginUpdate>()
-  private stagedPreviews = new Map<string, StagedPreview>()
-  private stagedUpdateZips = new Map<string, { zipBuffer: Buffer; rootPrefix: string }>()
 
   private workerWindows = new Map<string, BrowserWindow>()
   private setupWindows = new Map<string, BrowserWindow>()
@@ -150,18 +97,9 @@ export class PluginManager {
   private commandRegistry: PluginCommandRegistry
   private hotkeyManager: PluginHotkeyManager
   private pluginBus = new PluginBus()
-
-  private pluginBadges = new Map<string, string | null>()
-  private pluginPaletteCommands = new Map<
-    string,
-    Map<string, { command: PluginPaletteCommand; ownerWcId: number }>
-  >()
-  private pluginToastTimestamps = new Map<string, number[]>()
-  private pluginActivityTimestamps = new Map<string, number[]>()
-
-  private lastUpdateCheckAt: number | null = null
-  private checkingUpdates = false
-  private updateTimer: ReturnType<typeof setInterval> | null = null
+  private uiBridge: PluginUiBridge
+  private installer: PluginInstaller
+  private updater: PluginUpdater
   private sandboxIpc: SandboxIpcController | null = null
 
   constructor(options: {
@@ -180,8 +118,6 @@ export class PluginManager {
     this.getMainWindow = options.getMainWindow
     this.onStateChanged = options.onStateChanged
     this.onRailItemsChanged = options.onRailItemsChanged
-    this.onPluginToast = options.onPluginToast
-    this.onObsTelemetryChanged = options.onObsTelemetryChanged
 
     const userData = app.getPath('userData')
     this.pluginsDir = join(userData, 'plugins')
@@ -215,14 +151,56 @@ export class PluginManager {
     this.hotkeyManager = new PluginHotkeyManager((pluginId, hotkeyId) => {
       this.handleHotkeyTriggered(pluginId, hotkeyId)
     })
-    for (const f of this.meta.feeds) {
-      this.feedCache.set(f.url, {
-        url: f.url,
-        name: f.name,
-        lastSyncedAt: null,
-        entries: []
-      })
-    }
+    this.uiBridge = new PluginUiBridge({
+      onStateChanged: () => this.emitState(),
+      onPluginToast: options.onPluginToast,
+      onObsTelemetryChanged: options.onObsTelemetryChanged,
+      pushExternalEvent: (event, pushOpts) =>
+        this.twitchService.pushExternalEvent(event, pushOpts)
+    })
+    this.updater = new PluginUpdater({
+      getPlugins: () => this.meta.plugins,
+      getFeeds: () => this.meta.feeds,
+      setFeeds: (feeds) => {
+        this.meta.feeds = feeds
+      },
+      isAutoUpdateEnabled: () => this.meta.autoUpdateEnabled,
+      setAutoUpdateEnabled: (enabled) => {
+        this.meta.autoUpdateEnabled = enabled
+      },
+      saveMeta: () => this.saveMeta(),
+      emitState: () => this.emitState(),
+      getState: () => this.getState(),
+      appendLog: (pluginId, level, message) => this.appendLog(pluginId, level, message),
+      applyExtractedUpdate: (rec, nextManifest, zipBuffer, rootPrefix, downloadUrl, sha256) =>
+        this.installer.applyExtractedUpdate(
+          rec,
+          nextManifest,
+          zipBuffer,
+          rootPrefix,
+          downloadUrl,
+          sha256
+        )
+    })
+    this.installer = new PluginInstaller({
+      pluginsDir: this.pluginsDir,
+      getMainWindow: this.getMainWindow,
+      getFeed: (feedUrl) => this.updater.getFeed(feedUrl),
+      getPlugins: () => this.meta.plugins,
+      clearPendingUpdate: (pluginId) => this.updater.clearPendingUpdate(pluginId),
+      saveMeta: () => this.saveMeta(),
+      ensurePartitionLocked: (pluginId) => this.ensurePartitionLocked(pluginId),
+      stopPluginWorker: (pluginId) => this.stopPluginWorker(pluginId),
+      startPluginWorker: (pluginId) => this.startPluginWorker(pluginId),
+      syncPluginHotkeys: (rec) => {
+        this.syncPluginHotkeys(rec)
+      },
+      syncRailItems: (reloadPluginId) => this.syncRailItems(reloadPluginId),
+      refreshOpenSetupWindow: (pluginId) => this.refreshOpenSetupWindow(pluginId),
+      closeSetupWindow: (pluginId) => this.closeSetupWindow(pluginId),
+      emitState: () => this.emitState(),
+      getState: () => this.getState()
+    })
   }
 
   private getProtocolResolver(): PluginProtocolResolver {
@@ -263,13 +241,13 @@ export class PluginManager {
         getPanelWebContents: (pluginId) => this.panelWebContents.get(pluginId),
         findPluginWebContents: (pluginId, wcId) => this.findPluginWebContents(pluginId, wcId),
         broadcastBusEvent: (event) => this.broadcastBusEvent(event),
-        emitPluginToast: (rec, opts) => this.emitPluginToast(rec, opts),
-        pushPluginActivityEvent: (rec, input) => this.pushPluginActivityEvent(rec, input),
-        setPluginBadge: (pluginId, badge) => this.setPluginBadge(pluginId, badge),
+        emitPluginToast: (rec, opts) => this.uiBridge.emitPluginToast(rec, opts),
+        pushPluginActivityEvent: (rec, input) => this.uiBridge.pushPluginActivityEvent(rec, input),
+        setPluginBadge: (pluginId, badge) => this.uiBridge.setPluginBadge(pluginId, badge),
         registerPaletteCommand: (rec, ownerWcId, cmd) =>
-          this.registerPaletteCommand(rec, ownerWcId, cmd),
+          this.uiBridge.registerPaletteCommand(rec, ownerWcId, cmd),
         unregisterPaletteCommand: (pluginId, commandId) =>
-          this.unregisterPaletteCommand(pluginId, commandId),
+          this.uiBridge.unregisterPaletteCommand(pluginId, commandId),
         appendLog: (pluginId, level, message) => this.appendLog(pluginId, level, message),
         openSetupWindow: (pluginId) => this.openSetupWindow(pluginId),
         pickPluginMedia: (pluginId, options, parentWindow) =>
@@ -279,35 +257,23 @@ export class PluginManager {
       })
     }
 
-    // Start all enabled plugins with background entry scripts
     for (const rec of this.meta.plugins) {
       if (rec.enabled) {
         this.startPluginWorker(rec.id)
       }
     }
 
-    // Sync global hotkey bindings for all installed plugins
     for (const rec of this.meta.plugins) {
       this.syncPluginHotkeys(rec)
     }
 
     this.syncRailItems()
     void this.refreshFeeds()
-
-    if (this.meta.autoUpdateEnabled) {
-      this.updateTimer = setInterval(() => {
-        if (this.meta.autoUpdateEnabled) {
-          void this.checkUpdates()
-        }
-      }, AUTO_UPDATE_INTERVAL_MS)
-    }
+    this.updater.startAutoUpdateTimer()
   }
 
   dispose(): void {
-    if (this.updateTimer) {
-      clearInterval(this.updateTimer)
-      this.updateTimer = null
-    }
+    this.updater.stopAutoUpdateTimer()
     for (const [id] of this.workerWindows) {
       this.stopPluginWorker(id)
     }
@@ -316,10 +282,7 @@ export class PluginManager {
       this.pluginBus.clearForPlugin(rec.id)
     }
     this.hotkeyManager.dispose()
-    this.pluginBadges.clear()
-    this.pluginPaletteCommands.clear()
-    this.pluginToastTimestamps.clear()
-    this.pluginActivityTimestamps.clear()
+    this.uiBridge.dispose()
     for (const [id] of this.setupWindows) {
       this.closeSetupWindow(id)
     }
@@ -365,6 +328,13 @@ export class PluginManager {
 
     const ses = session.fromPartition(partition)
     registerPluginProtocolOnSession(ses, this.getProtocolResolver())
+    // Default-deny Chromium permission requests/checks for sandboxed plugin partitions
+    ses.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(permission === 'clipboard-sanitized-write')
+    })
+    ses.setPermissionCheckHandler((_wc, permission) => {
+      return permission === 'clipboard-sanitized-write'
+    })
     const allowedPrefix = `${PLUGIN_SCHEME}://${pluginId.toLowerCase()}/`
     // Belt-and-suspenders: block all direct network egress from plugin Chromium session
     ses.webRequest.onBeforeRequest((details, callback) => {
@@ -392,7 +362,7 @@ export class PluginManager {
       this.panelWebContents.get(pluginId)?.delete(wc)
       this.commandRegistry.clearForWebContents(wc.id)
       this.pluginBus.clearForWebContents(wc.id)
-      this.clearPaletteCommandsForWebContents(wc.id)
+      this.uiBridge.clearPaletteCommandsForWebContents(wc.id)
     })
   }
 
@@ -402,7 +372,6 @@ export class PluginManager {
         status: rec.enabled && !rec.manifest.entry ? 'running' : 'stopped'
       }
       const secrets = this.store.getPluginSecrets(rec.id)
-      const paletteMap = this.pluginPaletteCommands.get(rec.id)
       return {
         id: rec.id,
         manifest: rec.manifest,
@@ -416,34 +385,19 @@ export class PluginManager {
         settingsValues: this.resolveEffectiveSettings(rec),
         configuredSecretKeys: Object.keys(secrets).filter((k) => Boolean(secrets[k])),
         logs: [...(this.logs.get(rec.id) ?? [])],
-        pendingUpdate: this.pendingUpdates.get(rec.id) ?? null,
-        badge: this.pluginBadges.get(rec.id) ?? null,
+        pendingUpdate: this.updater.getPendingUpdate(rec.id),
+        badge: this.uiBridge.getBadge(rec.id),
         hotkeyBindings: this.hotkeyManager.getBindings(rec.id),
-        paletteCommands: paletteMap
-          ? Array.from(paletteMap.values()).map((entry) => entry.command)
-          : []
-      }
-    })
-
-    const feeds: PluginFeed[] = this.meta.feeds.map((f) => {
-      const cached = this.feedCache.get(f.url) ?? {
-        url: f.url,
-        name: f.name,
-        lastSyncedAt: null,
-        entries: []
-      }
-      return {
-        ...cached,
-        builtIn: f.url === DEFAULT_OFFICIAL_FEED.url
+        paletteCommands: this.uiBridge.listPaletteCommands(rec.id)
       }
     })
 
     return {
       plugins,
-      feeds,
+      feeds: this.updater.getFeedsView(),
       autoUpdateEnabled: this.meta.autoUpdateEnabled,
-      lastUpdateCheckAt: this.lastUpdateCheckAt,
-      checkingUpdates: this.checkingUpdates
+      lastUpdateCheckAt: this.updater.getLastUpdateCheckAt(),
+      checkingUpdates: this.updater.isCheckingUpdates()
     }
   }
 
@@ -454,8 +408,6 @@ export class PluginManager {
   private syncRailItems(reloadPluginId?: string): void {
     this.onRailItemsChanged(this.getRailPluginItems(), reloadPluginId)
   }
-
-  // --- Twitch Fan-Out & Tier 1 Plugin APIs ---
 
   dispatchTwitchEvent(event: StreamEvent, excludePluginId?: string): void {
     for (const rec of this.meta.plugins) {
@@ -539,7 +491,7 @@ export class PluginManager {
     if (!rec || !rec.enabled) {
       return { ok: false, error: 'Plugin is not enabled.' }
     }
-    const entry = this.pluginPaletteCommands.get(pluginId)?.get(commandId)
+    const entry = this.uiBridge.getPaletteCommandEntry(pluginId, commandId)
     if (!entry) {
       return { ok: false, error: 'Palette command not found.' }
     }
@@ -579,281 +531,17 @@ export class PluginManager {
   }
 
   getObsTelemetry(): ObsTelemetry | null {
-    return this.obsTelemetry
-  }
-
-  private sanitizeObsTelemetry(raw: unknown): ObsTelemetry | null {
-    if (!raw || typeof raw !== 'object') return null
-    const obj = raw as Record<string, unknown>
-    const finiteOrNull = (v: unknown): number | null =>
-      typeof v === 'number' && Number.isFinite(v) ? v : null
-    return {
-      connected: Boolean(obj.connected),
-      streaming: Boolean(obj.streaming),
-      recording: Boolean(obj.recording),
-      recordingPaused: Boolean(obj.recordingPaused),
-      streamTimecode: typeof obj.streamTimecode === 'string' ? obj.streamTimecode.slice(0, 32) : '',
-      recordTimecode: typeof obj.recordTimecode === 'string' ? obj.recordTimecode.slice(0, 32) : '',
-      bitrateKbps: finiteOrNull(obj.bitrateKbps),
-      fps: finiteOrNull(obj.fps),
-      cpuUsage: finiteOrNull(obj.cpuUsage),
-      memoryMb: finiteOrNull(obj.memoryMb),
-      droppedFrames: finiteOrNull(obj.droppedFrames),
-      totalFrames: finiteOrNull(obj.totalFrames),
-      renderMissedFrames: finiteOrNull(obj.renderMissedFrames),
-      outputSkippedFrames: finiteOrNull(obj.outputSkippedFrames),
-      updatedAt: Date.now()
-    }
+    return this.uiBridge.getObsTelemetry()
   }
 
   private broadcastBusEvent(event: PluginBusEvent): void {
     if (event.topic === 'obs:telemetry') {
-      const sanitized = this.sanitizeObsTelemetry(event.payload)
-      if (sanitized) {
-        this.obsTelemetry = sanitized
-        this.obsTelemetryPluginId = event.fromPluginId
-        this.onObsTelemetryChanged?.(sanitized)
-      }
+      this.uiBridge.handleObsTelemetry(event.fromPluginId, event.payload)
     }
     for (const rec of this.meta.plugins) {
       if (rec.id === event.fromPluginId) continue
       if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'plugins:bus')) continue
       this.sendToPluginTargets(rec.id, 'stagehand-plugin:bus-event', event)
-    }
-  }
-
-  private emitPluginToast(
-    rec: SandboxPluginRecord,
-    opts: { level?: 'info' | 'success' | 'warn' | 'error'; title: string; description?: string }
-  ): void {
-    if (!opts || typeof opts !== 'object') {
-      throw new Error('Toast options must be an object.')
-    }
-    const rawTitle = typeof opts.title === 'string' ? opts.title.trim() : ''
-    if (!rawTitle) {
-      throw new Error('Toast title is required.')
-    }
-    const title = rawTitle.slice(0, MAX_TOAST_TITLE_LENGTH)
-    const rawDesc = typeof opts.description === 'string' ? opts.description.trim() : ''
-    const description = rawDesc ? rawDesc.slice(0, MAX_TOAST_DESCRIPTION_LENGTH) : undefined
-    const level: PluginToastPayload['level'] =
-      opts.level === 'success' || opts.level === 'warn' || opts.level === 'error'
-        ? opts.level
-        : 'info'
-
-    const now = Date.now()
-    const windowStart = now - TOAST_RATE_LIMIT_WINDOW_MS
-    const recent = (this.pluginToastTimestamps.get(rec.id) ?? []).filter((t) => t > windowStart)
-    if (recent.length >= TOAST_RATE_LIMIT_MAX) {
-      this.pluginToastTimestamps.set(rec.id, recent)
-      throw new Error(
-        `Toast rate limit exceeded (max ${TOAST_RATE_LIMIT_MAX} toasts per ${TOAST_RATE_LIMIT_WINDOW_MS / 1000}s).`
-      )
-    }
-    recent.push(now)
-    this.pluginToastTimestamps.set(rec.id, recent)
-
-    this.onPluginToast?.({
-      pluginId: rec.id,
-      pluginName: rec.manifest.name,
-      level,
-      title,
-      ...(description ? { description } : {})
-    })
-  }
-
-  private pushPluginActivityEvent(
-    rec: SandboxPluginRecord,
-    input: StagehandActivityPushInput
-  ): { event: StreamEvent; duplicate: boolean } {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) {
-      throw new Error('Activity event input must be an object.')
-    }
-    const rawUser = typeof input.user === 'string' ? input.user.trim() : ''
-    if (!rawUser) {
-      throw new Error('Activity event user is required.')
-    }
-    const rawHeadline = typeof input.headline === 'string' ? input.headline.trim() : ''
-    if (!rawHeadline) {
-      throw new Error('Activity event headline is required.')
-    }
-
-    const now = Date.now()
-    const windowStart = now - ACTIVITY_PUSH_RATE_LIMIT_WINDOW_MS
-    const recent = (this.pluginActivityTimestamps.get(rec.id) ?? []).filter((t) => t > windowStart)
-    if (recent.length >= ACTIVITY_PUSH_RATE_LIMIT_MAX) {
-      this.pluginActivityTimestamps.set(rec.id, recent)
-      throw new Error(
-        `Activity push rate limit exceeded (max ${ACTIVITY_PUSH_RATE_LIMIT_MAX} events per ${ACTIVITY_PUSH_RATE_LIMIT_WINDOW_MS / 1000}s).`
-      )
-    }
-    recent.push(now)
-    this.pluginActivityTimestamps.set(rec.id, recent)
-
-    const type: 'tip' | 'custom' = input.type === 'tip' ? 'tip' : 'custom'
-    const userDisplayName = rawUser.slice(0, 80)
-    const userName =
-      typeof input.userName === 'string' && input.userName.trim()
-        ? input.userName.trim().toLowerCase().slice(0, 80)
-        : userDisplayName.toLowerCase()
-    const userId =
-      typeof input.userId === 'string' && input.userId.trim()
-        ? input.userId.trim().slice(0, 80)
-        : `plugin:${rec.id}:${userName}`
-    const headline = rawHeadline.slice(0, 200)
-    const rawMessage = typeof input.message === 'string' ? input.message.trim() : ''
-    const message = rawMessage ? rawMessage.slice(0, 500) : undefined
-    const rawId = typeof input.id === 'string' ? input.id.trim().slice(0, 128) : ''
-    const id = rawId ? `plugin:${rec.id}:${rawId}` : `plugin:${rec.id}:${randomUUID()}`
-
-    const rawTimestamp = typeof input.timestamp === 'number' && Number.isFinite(input.timestamp)
-      ? Math.round(input.timestamp)
-      : now
-    // Clamp timestamp to a sensible range (not absurdly in the future or negative)
-    const timestamp = Math.max(0, Math.min(now + 60_000, rawTimestamp))
-    const silent = Boolean(input.silent)
-    const acknowledged = Boolean(input.acknowledged)
-
-    const rawMeta = input.meta && typeof input.meta === 'object' ? input.meta : {}
-    const amount =
-      typeof rawMeta.amount === 'number' && Number.isFinite(rawMeta.amount) && rawMeta.amount >= 0
-        ? Math.round(rawMeta.amount * 100) / 100
-        : undefined
-    const currency =
-      typeof rawMeta.currency === 'string' && rawMeta.currency.trim()
-        ? rawMeta.currency.trim().toUpperCase().slice(0, 12)
-        : undefined
-    const provider =
-      typeof rawMeta.provider === 'string' && rawMeta.provider.trim()
-        ? rawMeta.provider.trim().slice(0, 40)
-        : undefined
-    const source =
-      typeof rawMeta.source === 'string' && rawMeta.source.trim()
-        ? rawMeta.source.trim().slice(0, 40)
-        : rec.manifest.name.slice(0, 40)
-
-    const event: StreamEvent = {
-      id,
-      type,
-      timestamp,
-      userId,
-      userName,
-      userDisplayName,
-      headline,
-      ...(message ? { message } : {}),
-      ...(acknowledged ? { acknowledged: true } : {}),
-      meta: {
-        ...(amount !== undefined ? { amount } : {}),
-        ...(currency ? { currency } : {}),
-        ...(provider ? { provider } : {}),
-        source,
-        sourcePluginId: rec.id,
-        ...(rawMeta.isAnonymous === true ? { isAnonymous: true } : {}),
-        ...(rawMeta.isTest === true ? { isTest: true } : {}),
-        ...(silent ? { silent: true } : {})
-      }
-    }
-
-    return this.twitchService.pushExternalEvent(event, {
-      silent,
-      sourcePluginId: rec.id
-    })
-  }
-
-  private setPluginBadge(pluginId: string, badge: string | null): void {
-    let normalized: string | null = null
-    if (badge !== null && badge !== undefined) {
-      if (typeof badge !== 'string') {
-        throw new Error('Badge must be a string or null.')
-      }
-      const trimmed = badge.trim().slice(0, MAX_BADGE_LENGTH)
-      normalized = trimmed || null
-    }
-    const prev = this.pluginBadges.get(pluginId) ?? null
-    if (prev === normalized) return
-    if (normalized === null) {
-      this.pluginBadges.delete(pluginId)
-    } else {
-      this.pluginBadges.set(pluginId, normalized)
-    }
-    this.emitState()
-  }
-
-  private registerPaletteCommand(
-    rec: SandboxPluginRecord,
-    ownerWcId: number,
-    cmd: { id: string; label: string; description?: string; keywords?: string }
-  ): void {
-    if (!cmd || typeof cmd !== 'object') {
-      throw new Error('Palette command definition must be an object.')
-    }
-    const id = typeof cmd.id === 'string' ? cmd.id.trim() : ''
-    if (!id || id.length > MAX_PALETTE_ID_LENGTH) {
-      throw new Error(`Palette command ID must be 1–${MAX_PALETTE_ID_LENGTH} characters.`)
-    }
-    const rawLabel = typeof cmd.label === 'string' ? cmd.label.trim() : ''
-    if (!rawLabel) {
-      throw new Error('Palette command label is required.')
-    }
-    const label = rawLabel.slice(0, MAX_PALETTE_LABEL_LENGTH)
-    const rawDesc = typeof cmd.description === 'string' ? cmd.description.trim() : ''
-    const description = rawDesc ? rawDesc.slice(0, MAX_PALETTE_DESCRIPTION_LENGTH) : undefined
-    const rawKeywords = typeof cmd.keywords === 'string' ? cmd.keywords.trim() : ''
-    const keywords = rawKeywords ? rawKeywords.slice(0, MAX_PALETTE_KEYWORDS_LENGTH) : undefined
-
-    let map = this.pluginPaletteCommands.get(rec.id)
-    if (!map) {
-      map = new Map()
-      this.pluginPaletteCommands.set(rec.id, map)
-    }
-    if (!map.has(id) && map.size >= MAX_PALETTE_COMMANDS_PER_PLUGIN) {
-      throw new Error(
-        `Plugin "${rec.manifest.name}" cannot register more than ${MAX_PALETTE_COMMANDS_PER_PLUGIN} palette commands.`
-      )
-    }
-
-    map.set(id, {
-      command: {
-        id,
-        pluginId: rec.id,
-        pluginName: rec.manifest.name,
-        label,
-        ...(description ? { description } : {}),
-        ...(keywords ? { keywords } : {})
-      },
-      ownerWcId
-    })
-    this.emitState()
-  }
-
-  private unregisterPaletteCommand(pluginId: string, commandId: string): void {
-    if (typeof commandId !== 'string') return
-    const map = this.pluginPaletteCommands.get(pluginId)
-    if (!map) return
-    const deleted = map.delete(commandId.trim())
-    if (map.size === 0) {
-      this.pluginPaletteCommands.delete(pluginId)
-    }
-    if (deleted) {
-      this.emitState()
-    }
-  }
-
-  private clearPaletteCommandsForWebContents(wcId: number): void {
-    let changed = false
-    for (const [pluginId, map] of this.pluginPaletteCommands.entries()) {
-      for (const [cmdId, entry] of map.entries()) {
-        if (entry.ownerWcId === wcId) {
-          map.delete(cmdId)
-          changed = true
-        }
-      }
-      if (map.size === 0) {
-        this.pluginPaletteCommands.delete(pluginId)
-      }
-    }
-    if (changed) {
-      this.emitState()
     }
   }
 
@@ -887,8 +575,6 @@ export class PluginManager {
       }
     }
   }
-
-  // --- Per-Plugin Media Asset Library ---
 
   private buildMediaDialogFilters(accept: StagehandMediaPickOptions['accept']): FileFilter[] {
     const stripDot = (exts: readonly string[]) => exts.map((ext) => ext.replace(/^\./, ''))
@@ -979,8 +665,6 @@ export class PluginManager {
     return this.mediaManager.delete(rec.id, assetId)
   }
 
-  // --- Worker Lifecycle ---
-
   private startPluginWorker(pluginId: string): void {
     this.stopPluginWorker(pluginId)
 
@@ -1032,6 +716,20 @@ export class PluginManager {
     })
     this.workerReady.set(pluginId, { win, promise: readyPromise, resolve: resolveReady })
 
+    const expectedPluginId = rec.id.toLowerCase()
+    win.webContents.on('will-navigate', (event, navUrl) => {
+      try {
+        const parsed = new URL(navUrl)
+        if (
+          parsed.protocol !== `${PLUGIN_SCHEME}:` ||
+          parsed.hostname.toLowerCase() !== expectedPluginId
+        ) {
+          event.preventDefault()
+        }
+      } catch {
+        event.preventDefault()
+      }
+    })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
     win.webContents.on('console-message', (details) => {
@@ -1072,7 +770,7 @@ export class PluginManager {
       this.senderToPlugin.delete(wcId)
       this.commandRegistry.clearForWebContents(wcId)
       this.pluginBus.clearForWebContents(wcId)
-      this.clearPaletteCommandsForWebContents(wcId)
+      this.uiBridge.clearPaletteCommandsForWebContents(wcId)
       if (this.workerWindows.get(pluginId) === win) {
         this.workerWindows.delete(pluginId)
       }
@@ -1090,13 +788,7 @@ export class PluginManager {
     this.commandRegistry.clearForPlugin(pluginId)
     this.hotkeyManager.unregisterPlugin(pluginId)
     this.pluginBus.clearForPlugin(pluginId)
-    if (this.obsTelemetryPluginId === pluginId) {
-      this.obsTelemetry = null
-      this.obsTelemetryPluginId = null
-      this.onObsTelemetryChanged?.(null)
-    }
-    this.pluginBadges.delete(pluginId)
-    this.pluginPaletteCommands.delete(pluginId)
+    this.uiBridge.clearForStoppedPlugin(pluginId)
     const pendingReady = this.workerReady.get(pluginId)
     if (pendingReady) {
       this.workerReady.delete(pluginId)
@@ -1225,202 +917,27 @@ export class PluginManager {
     return { ok: true }
   }
 
-  // --- Install Previews & Confirmation ---
-
-  async previewFromFeed(input: {
+  previewFromFeed(input: {
     feedUrl: string
     pluginId: string
   }): Promise<ActionResult<PluginInstallPreview>> {
-    const feed = this.feedCache.get(input.feedUrl)
-    const entry = feed?.entries.find((e) => e.id === input.pluginId)
-    if (!entry) {
-      return { ok: false, error: 'Plugin entry not found in feed. Try refreshing feeds.' }
-    }
-
-    return this.stageZipPreview(entry.downloadUrl, {
-      type: 'feed',
-      feedUrl: entry.feedUrl,
-      downloadUrl: entry.downloadUrl,
-      sha256: entry.sha256
-    })
+    return this.installer.previewFromFeed(input)
   }
 
-  async previewFromGithub(rawRepo: string): Promise<ActionResult<PluginInstallPreview>> {
-    const repo = normalizeGithubRepo(rawRepo)
-    if (!repo) {
-      return { ok: false, error: 'Enter a GitHub repository like "owner/repo".' }
-    }
-
-    try {
-      const release = await fetchLatestGithubRelease(repo)
-      if (!release) {
-        return {
-          ok: false,
-          error: `No release with a .zip plugin archive found in ${repo}.`
-        }
-      }
-      return this.stageZipPreview(release.downloadUrl, {
-        type: 'github',
-        repo,
-        tag: release.tag,
-        downloadUrl: release.downloadUrl
-      })
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
+  previewFromGithub(rawRepo: string): Promise<ActionResult<PluginInstallPreview>> {
+    return this.installer.previewFromGithub(rawRepo)
   }
 
-  async previewFromLocalFolder(): Promise<ActionResult<PluginInstallPreview>> {
-    const parent = this.getMainWindow()
-    const picker = parent
-      ? await dialog.showOpenDialog(parent, {
-          title: 'Select Plugin Folder (containing plugin.json)',
-          properties: ['openDirectory']
-        })
-      : await dialog.showOpenDialog({
-          title: 'Select Plugin Folder (containing plugin.json)',
-          properties: ['openDirectory']
-        })
-
-    if (picker.canceled || picker.filePaths.length === 0) {
-      return { ok: false, error: 'cancelled' }
-    }
-
-    const folderPath = picker.filePaths[0]
-    const manifestFile = join(folderPath, 'plugin.json')
-    if (!existsSync(manifestFile)) {
-      return { ok: false, error: 'Selected folder does not contain a plugin.json file.' }
-    }
-
-    try {
-      const raw = JSON.parse(readFileSync(manifestFile, 'utf-8')) as unknown
-      const validated = validatePluginManifest(raw)
-      if (!validated.ok) return validated
-
-      const existing = this.meta.plugins.find((p) => p.id === validated.manifest.id)
-      const previewId = randomUUID()
-      const preview: PluginInstallPreview = {
-        previewId,
-        manifest: validated.manifest,
-        source: { type: 'local', folderPath },
-        alreadyInstalledVersion: existing?.manifest.version,
-        newPermissions: existing
-          ? diffPermissions(existing.grantedPermissions, validated.manifest.permissions)
-          : validated.manifest.permissions
-      }
-      this.stagedPreviews.set(previewId, { preview })
-      return { ok: true, data: preview }
-    } catch (err) {
-      return {
-        ok: false,
-        error: `Could not read plugin.json: ${err instanceof Error ? err.message : String(err)}`
-      }
-    }
+  previewFromLocalFolder(): Promise<ActionResult<PluginInstallPreview>> {
+    return this.installer.previewFromLocalFolder()
   }
 
-  private async stageZipPreview(
-    downloadUrl: string,
-    source: PluginSource
-  ): Promise<ActionResult<PluginInstallPreview>> {
-    try {
-      const buf = await downloadBuffer(downloadUrl)
-      if (source.type === 'feed' && source.sha256) {
-        const actual = sha256Hex(buf)
-        if (actual.toLowerCase() !== source.sha256.toLowerCase()) {
-          return {
-            ok: false,
-            error: `SHA-256 checksum mismatch for ${downloadUrl}.`
-          }
-        }
-      }
-
-      const inspected = inspectPluginZip(buf)
-      if (!inspected.ok) return inspected
-
-      const existing = this.meta.plugins.find((p) => p.id === inspected.manifest.id)
-      const previewId = randomUUID()
-      const preview: PluginInstallPreview = {
-        previewId,
-        manifest: inspected.manifest,
-        source,
-        alreadyInstalledVersion: existing?.manifest.version,
-        newPermissions: existing
-          ? diffPermissions(existing.grantedPermissions, inspected.manifest.permissions)
-          : inspected.manifest.permissions,
-        sha256: inspected.sha256
-      }
-
-      this.stagedPreviews.set(previewId, {
-        preview,
-        zipBuffer: buf,
-        rootPrefix: inspected.rootPrefix
-      })
-      return { ok: true, data: preview }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  }
-
-  async confirmInstall(previewId: string): Promise<ActionResult<PluginsState>> {
-    const staged = this.stagedPreviews.get(previewId)
-    if (!staged) {
-      return { ok: false, error: 'Install preview expired. Please try again.' }
-    }
-    this.stagedPreviews.delete(previewId)
-
-    const { manifest, source } = staged.preview
-    try {
-      if (source.type !== 'local') {
-        if (!staged.zipBuffer) {
-          return { ok: false, error: 'Missing downloaded plugin archive.' }
-        }
-        const destDir = join(this.pluginsDir, manifest.id)
-        this.stopPluginWorker(manifest.id)
-        extractPluginZipSafe(staged.zipBuffer, staged.rootPrefix ?? '', destDir)
-      }
-
-      const now = Date.now()
-      const existingIdx = this.meta.plugins.findIndex((p) => p.id === manifest.id)
-      const prevSettings =
-        existingIdx !== -1 ? this.meta.plugins[existingIdx].settingsValues : {}
-      const prevHotkeyOverrides =
-        existingIdx !== -1 ? this.meta.plugins[existingIdx].hotkeyOverrides : undefined
-
-      const record: PersistedPluginRecord = {
-        id: manifest.id,
-        manifest,
-        source,
-        enabled: true,
-        grantedPermissions: [...manifest.permissions],
-        installedAt: existingIdx !== -1 ? this.meta.plugins[existingIdx].installedAt : now,
-        updatedAt: now,
-        settingsValues: prevSettings,
-        ...(prevHotkeyOverrides ? { hotkeyOverrides: prevHotkeyOverrides } : {})
-      }
-
-      if (existingIdx !== -1) {
-        this.meta.plugins[existingIdx] = record
-      } else {
-        this.meta.plugins.push(record)
-      }
-
-      this.pendingUpdates.delete(manifest.id)
-      this.stagedUpdateZips.delete(manifest.id)
-      this.saveMeta()
-
-      this.startPluginWorker(manifest.id)
-      this.syncPluginHotkeys(record)
-      this.syncRailItems(manifest.ui || manifest.setupUi ? manifest.id : undefined)
-      this.refreshOpenSetupWindow(manifest.id)
-      this.emitState()
-      return { ok: true, data: this.getState() }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
+  confirmInstall(previewId: string): Promise<ActionResult<PluginsState>> {
+    return this.installer.confirmInstall(previewId)
   }
 
   cancelPreview(previewId: string): void {
-    this.stagedPreviews.delete(previewId)
+    this.installer.cancelPreview(previewId)
   }
 
   uninstall(pluginId: string): ActionResult<PluginsState> {
@@ -1435,10 +952,8 @@ export class PluginManager {
 
     this.runtimeStatus.delete(pluginId)
     this.logs.delete(pluginId)
-    this.pendingUpdates.delete(pluginId)
-    this.stagedUpdateZips.delete(pluginId)
-    this.pluginToastTimestamps.delete(pluginId)
-    this.pluginActivityTimestamps.delete(pluginId)
+    this.updater.clearPendingUpdate(pluginId)
+    this.uiBridge.clearRateLimitsForPlugin(pluginId)
     this.store.clearPluginSecrets(pluginId)
 
     // Remove extracted files (never delete user's local dev folder!)
@@ -1531,11 +1046,21 @@ export class PluginManager {
     const rec = this.meta.plugins.find((p) => p.id === input.pluginId)
     if (!rec) return { ok: false, error: 'Plugin not found.' }
 
-    rec.settingsValues = { ...rec.settingsValues, ...input.values }
+    const nextValues: Record<string, string | number | boolean> = {}
+    for (const [k, v] of Object.entries(rec.settingsValues ?? {})) {
+      if (FORBIDDEN_PROTOTYPE_KEYS.has(k)) continue
+      nextValues[k] = v
+    }
+    for (const [k, v] of Object.entries(input.values ?? {})) {
+      if (FORBIDDEN_PROTOTYPE_KEYS.has(k)) continue
+      nextValues[k] = v
+    }
+    rec.settingsValues = nextValues
     this.saveMeta()
 
     if (input.secrets) {
       for (const [k, v] of Object.entries(input.secrets)) {
+        if (FORBIDDEN_PROTOTYPE_KEYS.has(k)) continue
         if (v === null || v === '') {
           this.store.deletePluginSecret(input.pluginId, k)
         } else {
@@ -1558,295 +1083,29 @@ export class PluginManager {
     this.emitState()
   }
 
-  // --- Feeds & Auto-Updater ---
-
-  async addFeed(rawInput: string): Promise<ActionResult<PluginsState>> {
-    const trimmed = rawInput.trim()
-    if (!trimmed) {
-      return { ok: false, error: 'Enter a GitHub repo (owner/repo) or an https:// plugins.json URL.' }
-    }
-
-    let url = trimmed
-    let defaultName: string | undefined
-
-    // Allow adding a public GitHub repo directly ("owner/repo" or "https://github.com/owner/repo")
-    const ghRepo = normalizeGithubRepo(trimmed)
-    if (ghRepo && !trimmed.toLowerCase().endsWith('.json')) {
-      defaultName = ghRepo
-      const mainUrl = `https://raw.githubusercontent.com/${ghRepo}/main/plugins.json`
-      const masterUrl = `https://raw.githubusercontent.com/${ghRepo}/master/plugins.json`
-      const probeMain = await probeFeedUrl(mainUrl)
-      if (probeMain) {
-        url = mainUrl
-      } else {
-        const probeMaster = await probeFeedUrl(masterUrl)
-        url = probeMaster ? masterUrl : mainUrl
-      }
-    } else {
-      try {
-        await assertSafeRemoteHttpsUrl(url)
-      } catch (err) {
-        return {
-          ok: false,
-          error:
-            err instanceof Error
-              ? err.message
-              : 'Enter a GitHub repo like "owner/stagehand-plugins" or an https:// plugins.json URL.'
-        }
-      }
-    }
-
-    if (!this.meta.feeds.some((f) => f.url === url)) {
-      this.meta.feeds.push({ url, name: defaultName })
-      this.saveMeta()
-    }
-    const res = await this.syncSingleFeed(url)
-    this.emitState()
-    if (!res.ok) return { ok: false, error: res.error, data: this.getState() }
-    return { ok: true, data: this.getState() }
+  addFeed(rawInput: string): Promise<ActionResult<PluginsState>> {
+    return this.updater.addFeed(rawInput)
   }
 
   removeFeed(url: string): PluginsState {
-    if (url === DEFAULT_OFFICIAL_FEED.url) {
-      return this.getState()
-    }
-    this.meta.feeds = this.meta.feeds.filter((f) => f.url !== url)
-    this.feedCache.delete(url)
-    this.saveMeta()
-    this.emitState()
-    return this.getState()
+    return this.updater.removeFeed(url)
   }
 
-  async refreshFeeds(): Promise<ActionResult<PluginsState>> {
-    await Promise.allSettled(this.meta.feeds.map((f) => this.syncSingleFeed(f.url)))
-    this.emitState()
-    return { ok: true, data: this.getState() }
+  refreshFeeds(): Promise<ActionResult<PluginsState>> {
+    return this.updater.refreshFeeds()
   }
 
   setAutoUpdate(enabled: boolean): PluginsState {
-    this.meta.autoUpdateEnabled = enabled
-    this.saveMeta()
-    if (this.updateTimer) {
-      clearInterval(this.updateTimer)
-      this.updateTimer = null
-    }
-    if (enabled) {
-      this.updateTimer = setInterval(() => {
-        if (this.meta.autoUpdateEnabled) void this.checkUpdates()
-      }, AUTO_UPDATE_INTERVAL_MS)
-    }
-    this.emitState()
-    return this.getState()
+    return this.updater.setAutoUpdate(enabled)
   }
 
-  async checkUpdates(): Promise<ActionResult<PluginsState>> {
-    if (this.checkingUpdates) return { ok: true, data: this.getState() }
-    this.checkingUpdates = true
-    this.emitState()
-
-    try {
-      await this.refreshFeeds()
-
-      for (const rec of this.meta.plugins) {
-        if (rec.source.type === 'local') continue
-        await this.checkSinglePluginUpdate(rec)
-      }
-
-      this.lastUpdateCheckAt = Date.now()
-      return { ok: true, data: this.getState() }
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
-        data: this.getState()
-      }
-    } finally {
-      this.checkingUpdates = false
-      this.emitState()
-    }
+  checkUpdates(): Promise<ActionResult<PluginsState>> {
+    return this.updater.checkUpdates()
   }
 
-  async approveUpdate(pluginId: string): Promise<ActionResult<PluginsState>> {
-    const rec = this.meta.plugins.find((p) => p.id === pluginId)
-    const pending = this.pendingUpdates.get(pluginId)
-    if (!rec || !pending) {
-      return { ok: false, error: 'No pending update for this plugin.' }
-    }
-
-    try {
-      let staged = this.stagedUpdateZips.get(pluginId)
-      if (!staged) {
-        const buf = await downloadBuffer(pending.downloadUrl)
-        if (pending.sha256 && sha256Hex(buf).toLowerCase() !== pending.sha256.toLowerCase()) {
-          return { ok: false, error: 'SHA-256 verification failed for update archive.' }
-        }
-        const inspected = inspectPluginZip(buf)
-        if (!inspected.ok) return inspected
-        staged = { zipBuffer: buf, rootPrefix: inspected.rootPrefix }
-      }
-
-      this.applyExtractedUpdate(
-        rec,
-        pending.manifest,
-        staged.zipBuffer,
-        staged.rootPrefix,
-        pending.downloadUrl,
-        pending.sha256
-      )
-      return { ok: true, data: this.getState() }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
+  approveUpdate(pluginId: string): Promise<ActionResult<PluginsState>> {
+    return this.updater.approveUpdate(pluginId)
   }
-
-  private async syncSingleFeed(url: string): Promise<{ ok: boolean; error?: string }> {
-    const result = await fetchSingleFeed(url)
-    if (result.ok) {
-      const feedRec = this.meta.feeds.find((f) => f.url === url)
-      if (feedRec && result.name) {
-        feedRec.name = result.name
-        this.saveMeta()
-      }
-      this.feedCache.set(url, {
-        url,
-        name: result.name ?? feedRec?.name,
-        lastSyncedAt: Date.now(),
-        entries: result.entries
-      })
-      return { ok: true }
-    }
-
-    const prev = this.feedCache.get(url)
-    this.feedCache.set(url, {
-      url,
-      name: prev?.name,
-      lastSyncedAt: prev?.lastSyncedAt ?? null,
-      error: result.error,
-      entries: prev?.entries ?? []
-    })
-    return { ok: false, error: result.error }
-  }
-
-  private async checkSinglePluginUpdate(rec: PersistedPluginRecord): Promise<void> {
-    try {
-      let candidateVersion: string | null = null
-      let downloadUrl: string | null = null
-      let expectedSha256: string | undefined
-
-      if (rec.source.type === 'feed') {
-        const feed = this.feedCache.get(rec.source.feedUrl)
-        const entry = feed?.entries.find((e) => e.id === rec.id)
-        if (entry && entry.version !== rec.manifest.version) {
-          candidateVersion = entry.version
-          downloadUrl = entry.downloadUrl
-          expectedSha256 = entry.sha256
-        }
-      } else if (rec.source.type === 'github') {
-        const latest = await fetchLatestGithubRelease(rec.source.repo)
-        if (latest && latest.tag && latest.tag !== rec.source.tag) {
-          candidateVersion = latest.tag.replace(/^v/, '')
-          downloadUrl = latest.downloadUrl
-        }
-      }
-
-      if (!candidateVersion || !downloadUrl) return
-
-      const buf = await downloadBuffer(downloadUrl)
-      if (expectedSha256 && sha256Hex(buf).toLowerCase() !== expectedSha256.toLowerCase()) {
-        this.appendLog(rec.id, 'error', `Skipped update v${candidateVersion}: SHA-256 mismatch.`)
-        return
-      }
-
-      const inspected = inspectPluginZip(buf)
-      if (!inspected.ok) {
-        this.appendLog(rec.id, 'error', `Skipped update: ${inspected.error}`)
-        return
-      }
-      if (inspected.manifest.id !== rec.id) {
-        this.appendLog(rec.id, 'error', 'Skipped update: plugin ID mismatch.')
-        return
-      }
-      if (inspected.manifest.version === rec.manifest.version) return
-
-      const newPermissions = diffPermissions(rec.grantedPermissions, inspected.manifest.permissions)
-
-      // Auto-update silently ONLY for SHA-256-pinned feed entries when no new permissions are requested.
-      // GitHub releases and unpinned feed entries always require explicit user approval.
-      const canAutoUpdate =
-        this.meta.autoUpdateEnabled &&
-        rec.source.type === 'feed' &&
-        Boolean(expectedSha256) &&
-        newPermissions.length === 0
-
-      if (canAutoUpdate) {
-        this.applyExtractedUpdate(
-          rec,
-          inspected.manifest,
-          buf,
-          inspected.rootPrefix,
-          downloadUrl,
-          inspected.sha256
-        )
-        this.appendLog(rec.id, 'info', `Auto-updated to v${inspected.manifest.version}`)
-      } else {
-        this.stagedUpdateZips.set(rec.id, { zipBuffer: buf, rootPrefix: inspected.rootPrefix })
-        this.pendingUpdates.set(rec.id, {
-          version: inspected.manifest.version,
-          downloadUrl,
-          sha256: inspected.sha256,
-          newPermissions,
-          manifest: inspected.manifest,
-          detectedAt: Date.now()
-        })
-      }
-    } catch (err) {
-      this.appendLog(
-        rec.id,
-        'warn',
-        `Update check failed: ${err instanceof Error ? err.message : String(err)}`
-      )
-    }
-  }
-
-  private applyExtractedUpdate(
-    rec: PersistedPluginRecord,
-    nextManifest: PluginManifest,
-    zipBuffer: Buffer,
-    rootPrefix: string,
-    downloadUrl: string,
-    sha256?: string
-  ): void {
-    const destDir = join(this.pluginsDir, rec.id)
-    this.stopPluginWorker(rec.id)
-    extractPluginZipSafe(zipBuffer, rootPrefix, destDir)
-
-    rec.manifest = nextManifest
-    rec.grantedPermissions = [...nextManifest.permissions]
-    rec.updatedAt = Date.now()
-    if (rec.source.type === 'feed') {
-      rec.source = { ...rec.source, downloadUrl, sha256 }
-    } else if (rec.source.type === 'github') {
-      rec.source = { ...rec.source, tag: `v${nextManifest.version}`, downloadUrl, sha256 }
-    }
-
-    this.pendingUpdates.delete(rec.id)
-    this.stagedUpdateZips.delete(rec.id)
-    this.saveMeta()
-
-    if (rec.enabled) {
-      void session.fromPartition(this.ensurePartitionLocked(rec.id)).clearCache()
-      this.startPluginWorker(rec.id)
-      this.syncRailItems(nextManifest.ui || nextManifest.setupUi ? rec.id : undefined)
-      this.refreshOpenSetupWindow(rec.id)
-    } else {
-      this.closeSetupWindow(rec.id)
-      this.syncRailItems()
-    }
-    this.syncPluginHotkeys(rec)
-    this.emitState()
-  }
-
-  // --- Caller & Persistence Helpers ---
 
   private requireCaller(senderId: number): PersistedPluginRecord {
     const identity = this.senderToPlugin.get(senderId)
@@ -1875,12 +1134,27 @@ export class PluginManager {
     return out
   }
 
+  private scrubPluginSecrets(pluginId: string, message: string): string {
+    let scrubbed = message
+    const secrets = this.store.getPluginSecrets(pluginId)
+    const values = Object.values(secrets)
+      .filter((val): val is string => typeof val === 'string' && val.length > 4)
+      .sort((a, b) => b.length - a.length)
+    for (const secret of values) {
+      if (scrubbed.includes(secret)) {
+        scrubbed = scrubbed.split(secret).join('[REDACTED]')
+      }
+    }
+    return scrubbed
+  }
+
   private appendLog(pluginId: string, level: 'info' | 'warn' | 'error', message: string): void {
     const list = this.logs.get(pluginId) ?? []
+    const sanitized = this.scrubPluginSecrets(pluginId, String(message ?? '')).slice(0, 600)
     const entry: PluginLogEntry = {
       timestamp: Date.now(),
       level,
-      message: message.slice(0, 600)
+      message: sanitized
     }
     this.logs.set(pluginId, [...list, entry].slice(-MAX_LOGS_PER_PLUGIN))
     this.emitState()
@@ -1918,7 +1192,7 @@ export class PluginManager {
 
   private saveMeta(): void {
     try {
-      writeFileSync(this.metaPath, JSON.stringify(this.meta, null, 2), 'utf-8')
+      writeFileAtomicSync(this.metaPath, JSON.stringify(this.meta, null, 2), 'utf-8')
     } catch (err) {
       console.error('[PluginManager] Failed to save plugins-meta.json:', err)
     }

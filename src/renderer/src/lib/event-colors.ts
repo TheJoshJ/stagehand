@@ -27,7 +27,7 @@ export const EVENT_ICON: Record<StreamEventType, Icon> = {
 }
 
 /** Base RGB per event type, used as a transparent wash over the card gray. */
-export const EVENT_RGB: Record<StreamEventType, string> = {
+const EVENT_RGB: Record<StreamEventType, string> = {
   sub: '156, 135, 245', // #9c87f5
   resub: '156, 135, 245',
   gift_sub: '232, 121, 249', // #e879f9

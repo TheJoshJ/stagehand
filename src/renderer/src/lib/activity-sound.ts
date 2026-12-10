@@ -1,5 +1,7 @@
 import * as React from 'react'
 
+import { readStorage, writeStorage } from '@/lib/storage'
+
 /**
  * Subtle, synthesized activity chimes (Web Audio API, no audio files).
  *
@@ -12,18 +14,14 @@ import * as React from 'react'
 const ENABLED_KEY = 'stagehand:activity-sound:enabled'
 const VOLUME_KEY = 'stagehand:activity-sound:volume'
 
-export const DEFAULT_ACTIVITY_SOUND_ENABLED = true
-export const DEFAULT_ACTIVITY_SOUND_VOLUME = 0.35
+const DEFAULT_ACTIVITY_SOUND_ENABLED = true
+const DEFAULT_ACTIVITY_SOUND_VOLUME = 0.35
 /** Master gain at volume = 1. Keeps even a full-volume chime well under clipping. */
 const MAX_MASTER_GAIN = 0.25
 /** Minimum spacing between chimes so gift bombs / raid bursts never stack up. */
 const MIN_INTERVAL_MS = 300
 
-/* ------------------------------------------------------------------ */
-/* Settings store                                                      */
-/* ------------------------------------------------------------------ */
-
-export interface ActivitySoundSettings {
+interface ActivitySoundSettings {
   enabled: boolean
   /** 0..1 user volume (mapped onto a quiet master gain). */
   volume: number
@@ -36,14 +34,10 @@ function clampVolume(v: number): number {
 function readSettings(): ActivitySoundSettings {
   let enabled = DEFAULT_ACTIVITY_SOUND_ENABLED
   let volume = DEFAULT_ACTIVITY_SOUND_VOLUME
-  try {
-    const rawEnabled = localStorage.getItem(ENABLED_KEY)
-    if (rawEnabled !== null) enabled = rawEnabled !== 'false' && rawEnabled !== '0'
-    const rawVolume = localStorage.getItem(VOLUME_KEY)
-    if (rawVolume !== null) volume = clampVolume(Number(rawVolume))
-  } catch {
-    // storage unavailable: defaults
-  }
+  const rawEnabled = readStorage(ENABLED_KEY)
+  if (rawEnabled !== null) enabled = rawEnabled !== 'false' && rawEnabled !== '0'
+  const rawVolume = readStorage(VOLUME_KEY)
+  if (rawVolume !== null) volume = clampVolume(Number(rawVolume))
   return { enabled, volume }
 }
 
@@ -59,35 +53,27 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-export function getActivitySoundSettings(): ActivitySoundSettings {
+function getActivitySoundSettings(): ActivitySoundSettings {
   return settings
 }
 
-export function setActivitySoundEnabled(enabled: boolean): void {
+function setActivitySoundEnabled(enabled: boolean): void {
   if (settings.enabled === enabled) return
   settings = { ...settings, enabled }
-  try {
-    localStorage.setItem(ENABLED_KEY, String(enabled))
-  } catch {
-    // ignore storage failures
-  }
+  writeStorage(ENABLED_KEY, String(enabled))
   emit()
 }
 
-export function setActivitySoundVolume(volume: number): void {
+function setActivitySoundVolume(volume: number): void {
   const v = clampVolume(volume)
   if (settings.volume === v) return
   settings = { ...settings, volume: v }
-  try {
-    localStorage.setItem(VOLUME_KEY, String(v))
-  } catch {
-    // ignore storage failures
-  }
+  writeStorage(VOLUME_KEY, String(v))
   if (master && ctx) master.gain.setTargetAtTime(masterGainFor(v), ctx.currentTime, 0.02)
   emit()
 }
 
-export function toggleActivitySound(): boolean {
+function toggleActivitySound(): boolean {
   const next = !settings.enabled
   setActivitySoundEnabled(next)
   return next
@@ -112,10 +98,6 @@ export function useActivitySoundSettings() {
     toggle: toggleActivitySound
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Synthesis                                                           */
-/* ------------------------------------------------------------------ */
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -289,7 +271,7 @@ const ALIASES: Record<string, keyof typeof CHIMES> = {
   custom: 'other'
 }
 
-export function chimeKindFor(eventType: string): keyof typeof CHIMES {
+function chimeKindFor(eventType: string): keyof typeof CHIMES {
   return ALIASES[eventType.toLowerCase()] ?? 'other'
 }
 

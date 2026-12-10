@@ -1,4 +1,4 @@
-import { app, BrowserWindow, screen, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, screen, type WebContents } from 'electron'
 import { join, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { IPC } from '@shared/ipc'
@@ -12,6 +12,7 @@ import type {
   WindowBootstrap,
   WindowState
 } from '@shared/types'
+import { openSafeExternal } from '../net/safeExternal'
 import type { AppStore, PersistedPopoutWindow, WindowBoundsConfig } from '../store'
 
 const POPOUT_MIN_WIDTH = 320
@@ -354,9 +355,7 @@ class TearOffPreviewOverlay {
     if (this.win && !this.win.isDestroyed()) {
       try {
         this.win.destroy()
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
     this.win = null
   }
@@ -445,7 +444,6 @@ export class WindowManager {
     )
   }
 
-  /** All live Stagehand renderer windows (main + every popout). */
   getAllWindows(): BrowserWindow[] {
     const list: BrowserWindow[] = []
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
@@ -459,7 +457,6 @@ export class WindowManager {
     return list
   }
 
-  /** Broadcasts an IPC event to the main window and every open popout window. */
   broadcast(channel: string, payload: unknown): void {
     for (const win of this.getAllWindows()) {
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
@@ -558,7 +555,6 @@ export class WindowManager {
     this.schedulePersistPopouts(entry)
   }
 
-  /** Restores previously open popout windows saved on last shutdown. */
   restorePersistedPopouts(): void {
     const saved = this.store.getConfig().popoutWindows
     if (!Array.isArray(saved) || saved.length === 0) return
@@ -746,9 +742,7 @@ export class WindowManager {
     })
 
     win.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url)) {
-        void shell.openExternal(url)
-      }
+      openSafeExternal(url)
       return { action: 'deny' }
     })
 
@@ -818,7 +812,6 @@ export class WindowManager {
     return win
   }
 
-  /** Focuses whichever window currently hosts `panelId` and activates its tab. */
   focusPanel(panelId: string): boolean {
     for (const entry of this.popouts.values()) {
       if (entry.win.isDestroyed()) continue
@@ -856,7 +849,6 @@ export class WindowManager {
     }
   }
 
-  /** Moves all panels from a popout window back into the main window and closes the popout. */
   dockBackToMain(popoutWin: BrowserWindow | null, panels: string[]): void {
     if (!popoutWin || popoutWin === this.mainWindow) return
     const clean = Array.isArray(panels)
@@ -878,7 +870,6 @@ export class WindowManager {
     })
   }
 
-  /** Closes all popout windows (e.g. when resetting the workspace layout). */
   closeAllPopouts(): void {
     for (const entry of Array.from(this.popouts.values())) {
       if (!entry.win.isDestroyed()) {
@@ -889,17 +880,12 @@ export class WindowManager {
     this.broadcastPopoutSummary()
   }
 
-  /** Forwards a modal/view action from a popout window to the main window. */
   dispatchMainAction(action: MainWindowAction): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return
     if (this.mainWindow.isMinimized()) this.mainWindow.restore()
     this.mainWindow.focus()
     this.mainWindow.webContents.send(IPC.WINDOW_MAIN_ACTION, action)
   }
-
-  /* ---------------------------------------------------------------- */
-  /* Cross-window drag & tear-off coordinator                         */
-  /* ---------------------------------------------------------------- */
 
   beginCrossDrag(sourceWin: BrowserWindow | null, input: CrossDragStartInput): void {
     if (!sourceWin || sourceWin.isDestroyed()) return
@@ -1063,10 +1049,6 @@ export class WindowManager {
     }
     return null
   }
-
-  /* ---------------------------------------------------------------- */
-  /* Focus order & persistence helpers                                */
-  /* ---------------------------------------------------------------- */
 
   private trackFocus(win: BrowserWindow): void {
     this.untrackFocus(win)

@@ -66,18 +66,3 @@ function subscribe(listener: Listener): () => void {
 export function useToasts(): ToastItem[] {
   return useSyncExternalStore(subscribe, () => toasts)
 }
-
-/** Convenience: report an ActionResult with a success toast or an error toast. */
-export function reportResult(
-  result: { ok: boolean; error?: string },
-  successTitle: string,
-  failureTitle: string,
-  successDescription?: string
-): boolean {
-  if (result.ok) {
-    toast.success(successTitle, successDescription)
-    return true
-  }
-  toast.error(failureTitle, result.error)
-  return false
-}

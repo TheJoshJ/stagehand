@@ -5,9 +5,9 @@ import { GlobeAltIcon } from '@heroicons/react/24/outline'
 import { cn } from '@/lib/utils'
 import type { AppIcon } from '@shared/types'
 
-export type HeroIconComponent = typeof GlobeAltIcon
+type HeroIconComponent = typeof GlobeAltIcon
 
-export interface HeroIconEntry {
+interface HeroIconEntry {
   /** Export name, e.g. `AcademicCapIcon` (persisted in `AppIcon.name`). */
   name: string
   /** Lowercase words for searching, e.g. `academic cap`. */
@@ -30,7 +30,7 @@ export const HERO_ICON_LIST: HeroIconEntry[] = Object.keys(HERO_ICON_MAP)
   .sort()
   .map((name) => ({ name, searchLabel: toSearchLabel(name), Component: HERO_ICON_MAP[name] }))
 
-export function getHeroIcon(name: string | undefined): HeroIconComponent {
+function getHeroIcon(name: string | undefined): HeroIconComponent {
   return (name && HERO_ICON_MAP[name]) || GlobeAltIcon
 }
 

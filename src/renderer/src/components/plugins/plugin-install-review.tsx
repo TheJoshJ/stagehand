@@ -23,11 +23,7 @@ import type { PluginInstallPreview, PluginPermission } from '@shared/plugin-type
 import { sourceSummary, type IconComponent } from './plugin-helpers'
 import { SectionTitle } from './plugin-primitives'
 
-/* ------------------------------------------------------------------ */
-/* Permission copy                                                     */
-/* ------------------------------------------------------------------ */
-
-export const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; note?: string }> = {
+const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; note?: string }> = {
   'twitch:events:read': { label: 'Read Twitch stream events (subs, redemptions, bits, raids)', Icon: IconBolt },
   'twitch:chat:read': { label: 'Read Twitch chat messages', Icon: IconMessage },
   'twitch:chat:send': { label: 'Send Twitch chat messages & announcements', Icon: IconSend },
@@ -119,14 +115,10 @@ export function PermissionList({ permissions, empty }: { permissions: PluginPerm
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Permission review (install / upgrade preview)                       */
-/* ------------------------------------------------------------------ */
-
 /** What the review screen shows: an install preview, or a pending update with new permissions. */
 export type ReviewData = Pick<PluginInstallPreview, 'manifest' | 'source' | 'alreadyInstalledVersion' | 'newPermissions' | 'sha256'>
 
-export function PermissionReview({ preview }: { preview: ReviewData }) {
+function PermissionReview({ preview }: { preview: ReviewData }) {
   const { manifest } = preview
   const newSet = new Set(preview.alreadyInstalledVersion ? preview.newPermissions : [])
 

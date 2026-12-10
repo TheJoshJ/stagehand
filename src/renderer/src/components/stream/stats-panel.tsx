@@ -3,15 +3,12 @@ import { IconAdjustmentsHorizontal, IconEye, IconEyeOff } from '@tabler/icons-re
 
 import type { ChatMessage, ObsTelemetry } from '@shared/types'
 import { cn } from '@/lib/utils'
+import { readStorage, writeStorage } from '@/lib/storage'
 import { useDashboard } from '@/state/dashboard'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 
-/* ------------------------------------------------------------------ */
-/* Stat catalog & persisted visibility                                 */
-/* ------------------------------------------------------------------ */
-
-export type StatId =
+type StatId =
   | 'viewers'
   | 'uptime'
   | 'bitrate'
@@ -32,7 +29,7 @@ interface StatDef {
   obs?: boolean
 }
 
-export const STAT_CATALOG: readonly StatDef[] = [
+const STAT_CATALOG: readonly StatDef[] = [
   { id: 'viewers', label: 'Viewers', defaultVisible: true },
   { id: 'uptime', label: 'Uptime', defaultVisible: true },
   { id: 'bitrate', label: 'Bitrate', defaultVisible: true, obs: true },
@@ -45,7 +42,7 @@ export const STAT_CATALOG: readonly StatDef[] = [
   { id: 'recording', label: 'Recording', defaultVisible: false, obs: true }
 ]
 
-export const STATS_VISIBLE_KEY = 'stagehand.stats.visible'
+const STATS_VISIBLE_KEY = 'stagehand.stats.visible'
 
 type Visibility = Readonly<Record<StatId, boolean>>
 
@@ -71,11 +68,7 @@ function parseVisibility(raw: string | null): Visibility {
 }
 
 function readVisibility(): Visibility {
-  try {
-    return parseVisibility(localStorage.getItem(STATS_VISIBLE_KEY))
-  } catch {
-    return DEFAULT_VISIBILITY
-  }
+  return parseVisibility(readStorage(STATS_VISIBLE_KEY))
 }
 
 // One shared snapshot per window; `storage` events keep popout windows in sync.
@@ -88,11 +81,7 @@ function emit() {
 
 function setVisibility(next: Visibility) {
   visibility = next
-  try {
-    localStorage.setItem(STATS_VISIBLE_KEY, JSON.stringify(next))
-  } catch {
-    // ignore storage failures
-  }
+  writeStorage(STATS_VISIBLE_KEY, JSON.stringify(next))
   emit()
 }
 
@@ -111,7 +100,7 @@ function subscribeVisibility(cb: () => void): () => void {
   }
 }
 
-export function useStatVisibility() {
+function useStatVisibility() {
   const visible = React.useSyncExternalStore(subscribeVisibility, () => visibility)
   const setStat = React.useCallback((id: StatId, on: boolean) => {
     if (visibility[id] === on) return
@@ -123,10 +112,6 @@ export function useStatVisibility() {
   const reset = React.useCallback(() => setVisibility(DEFAULT_VISIBILITY), [])
   return { visible, setStat, showAll, reset }
 }
-
-/* ------------------------------------------------------------------ */
-/* Live values                                                         */
-/* ------------------------------------------------------------------ */
 
 const numberFormat = new Intl.NumberFormat('en-US')
 const fmt = (n: number) => numberFormat.format(Math.round(n))
@@ -201,10 +186,6 @@ interface StatValue {
 }
 
 const DASH: StatValue = { value: '—', tone: 'muted' }
-
-/* ------------------------------------------------------------------ */
-/* UI                                                                  */
-/* ------------------------------------------------------------------ */
 
 const BAR_ICON_BTN =
   'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-[#1f1f1d] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1f1f1d] data-popup-open:text-foreground'

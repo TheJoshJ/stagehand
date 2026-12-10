@@ -18,13 +18,15 @@ import { AppIconView } from '@/lib/app-icons'
 import { hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { appPanelId, type BuiltinPanelId } from '@/lib/layout-tree'
-import { useDashboard, useShell } from '@/state/dashboard'
+import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useLayout } from '@/state/layout'
+import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
+import { LATEST_RELEASE_URL } from '@shared/constants'
 import type { LeftAppItem, UpdateState } from '@shared/types'
 
 function RailButton({
@@ -69,12 +71,6 @@ function RailButton({
     </button>
   )
 }
-
-/* ------------------------------------------------------------------ */
-/* App update button (below Settings)                                  */
-/* ------------------------------------------------------------------ */
-
-const LATEST_RELEASE_URL = 'https://github.com/TheJoshJ/stagehand/releases/latest'
 
 const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 

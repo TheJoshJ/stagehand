@@ -1,8 +1,13 @@
 import { describe, expect, it, afterEach } from 'vitest'
+import { request as httpRequest } from 'http'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { MAX_OVERLAY_STATE_BYTES, PluginOverlayServer } from './overlayServer'
+import {
+  MAX_OVERLAY_STATE_BYTES,
+  MAX_SSE_PER_PLUGIN,
+  PluginOverlayServer
+} from './overlayServer'
 
 describe('PluginOverlayServer', () => {
   let server: PluginOverlayServer | null = null
@@ -24,7 +29,15 @@ describe('PluginOverlayServer', () => {
     mkdirSync(join(tmpDir, 'media'), { recursive: true })
     writeFileSync(join(tmpDir, 'overlay', 'lives.html'), '<h1>Lives</h1>')
     writeFileSync(join(tmpDir, 'assets', 'test.txt'), 'ok-asset')
+    writeFileSync(
+      join(tmpDir, 'assets', 'icon.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+    )
     writeFileSync(join(tmpDir, 'media', 'm_aabbccddeeff.mp3'), '0123456789abcdefghij')
+    writeFileSync(
+      join(tmpDir, 'media', 'm_001122334455.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(2)</script></svg>'
+    )
     writeFileSync(join(tmpDir, 'media', '_index.json'), '{"private":true}')
     writeFileSync(join(tmpDir, 'secret.txt'), 'nope')
 
@@ -185,5 +198,118 @@ describe('PluginOverlayServer', () => {
     // Missing valid media ID -> 404
     const missingResp = await testFetch(`${baseUrl}/media/m_112233445566.png`)
     expect(missingResp.status).toBe(404)
+  })
+
+  it('rejects DNS-rebinding Host headers with 403 and sets Cross-Origin-Resource-Policy: same-origin', async () => {
+    const srv = setupServer()
+    const baseUrl = await srv.getBaseUrl('rs3-tracker')
+    const parsed = new URL(baseUrl)
+    const port = Number(parsed.port)
+
+    const rawGet = (hostHeader: string) =>
+      new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }>(
+        (resolveReq, rejectReq) => {
+          const req = httpRequest(
+            {
+              host: '127.0.0.1',
+              port,
+              path: '/p/rs3-tracker/state.json',
+              method: 'GET',
+              headers: { Host: hostHeader, Connection: 'close' }
+            },
+            (res) => {
+              let body = ''
+              res.setEncoding('utf8')
+              res.on('data', (chunk) => {
+                body += chunk
+              })
+              res.on('end', () => {
+                resolveReq({ status: res.statusCode ?? 0, headers: res.headers, body })
+              })
+            }
+          )
+          req.on('error', rejectReq)
+          req.end()
+        }
+      )
+
+    const rebind = await rawGet(`evil.attacker.com:${port}`)
+    expect(rebind.status).toBe(403)
+    expect(rebind.headers['cross-origin-resource-policy']).toBe('same-origin')
+
+    const wrongPort = await rawGet('127.0.0.1:9999')
+    expect(wrongPort.status).toBe(403)
+
+    const localhostOk = await rawGet(`localhost:${port}`)
+    expect(localhostOk.status).toBe(200)
+    expect(localhostOk.headers['cross-origin-resource-policy']).toBe('same-origin')
+
+    const ipv6Ok = await rawGet(`[::1]:${port}`)
+    expect(ipv6Ok.status).toBe(200)
+  })
+
+  it('adds sandbox CSP on SVG and non-HTML media responses', async () => {
+    const srv = setupServer()
+    const baseUrl = await srv.getBaseUrl('rs3-tracker')
+
+    const assetSvg = await testFetch(`${baseUrl}/assets/icon.svg`)
+    expect(assetSvg.status).toBe(200)
+    expect(assetSvg.headers.get('content-security-policy')).toBe(
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+    )
+
+    const mediaSvg = await testFetch(`${baseUrl}/media/m_001122334455.svg`)
+    expect(mediaSvg.status).toBe(200)
+    expect(mediaSvg.headers.get('content-security-policy')).toBe(
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+    )
+  })
+
+  it('caps SSE connections per plugin and returns 429 when exceeded', async () => {
+    const srv = setupServer()
+    const baseUrl = await srv.getBaseUrl('rs3-tracker')
+    const parsed = new URL(baseUrl)
+    const port = Number(parsed.port)
+
+    const openSse = () =>
+      new Promise<{ status: number; destroy: () => void }>((resolveReq, rejectReq) => {
+        const req = httpRequest(
+          {
+            host: '127.0.0.1',
+            port,
+            path: '/p/rs3-tracker/events',
+            method: 'GET',
+            headers: { Host: `127.0.0.1:${port}` }
+          },
+          (res) => {
+            resolveReq({
+              status: res.statusCode ?? 0,
+              destroy: () => {
+                res.destroy()
+                req.destroy()
+              }
+            })
+          }
+        )
+        req.on('error', rejectReq)
+        req.end()
+      })
+
+    const handles: Array<{ status: number; destroy: () => void }> = []
+    try {
+      for (let i = 0; i < MAX_SSE_PER_PLUGIN; i++) {
+        const h = await openSse()
+        expect(h.status).toBe(200)
+        handles.push(h)
+      }
+
+      const overflow = await openSse()
+      expect(overflow.status).toBe(429)
+      overflow.destroy()
+    } finally {
+      for (const h of handles) {
+        h.destroy()
+      }
+    }
   })
 })

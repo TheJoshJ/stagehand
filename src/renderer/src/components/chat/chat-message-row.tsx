@@ -23,14 +23,10 @@ export interface ChatModActions {
   onOpenUser: (msg: ChatMessage) => void
 }
 
-/* ------------------------------------------------------------------ */
-/* Role glyphs                                                         */
-/* ------------------------------------------------------------------ */
-
 type RoleFlags = Pick<ChatMessage, 'isBroadcaster' | 'isMod' | 'isVip'>
 
 /** Quiet inline role markers: broadcaster, mod, VIP only. Subscribers get nothing. */
-export function RoleGlyphs({ user, className }: { user: RoleFlags; className?: string }) {
+function RoleGlyphs({ user, className }: { user: RoleFlags; className?: string }) {
   if (!user.isBroadcaster && !user.isMod && !user.isVip) return null
   return (
     <span className={cn('mr-1 inline-flex items-center gap-0.5 align-[-0.12em]', className)}>
@@ -52,10 +48,6 @@ export function RoleGlyphs({ user, className }: { user: RoleFlags; className?: s
     </span>
   )
 }
-
-/* ------------------------------------------------------------------ */
-/* Twitch badges                                                       */
-/* ------------------------------------------------------------------ */
 
 const TWITCH_BADGE_CDN = /^https:\/\/static-cdn\.jtvnw\.net\//i
 /** Twitch badge image URLs end in /1 (18px), /2 (36px) or /3 (72px). */
@@ -130,16 +122,12 @@ export function TwitchBadges({
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Drag-to-moderate                                                    */
-/* ------------------------------------------------------------------ */
-
 type ModStep =
   | { kind: 'delete'; label: string; color: string }
   | { kind: 'timeout'; label: string; color: string; seconds: number }
   | { kind: 'ban'; label: string; color: string }
 
-export const MOD_STEPS: readonly ModStep[] = [
+const MOD_STEPS: readonly ModStep[] = [
   { kind: 'delete', label: 'Delete', color: '#a0626a' },
   { kind: 'timeout', label: '1m', color: '#f5b83d', seconds: 60 },
   { kind: 'timeout', label: '10m', color: '#f08a24', seconds: 600 },
@@ -339,10 +327,6 @@ function useDragToModerate(
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Row                                                                 */
-/* ------------------------------------------------------------------ */
-
 export const ChatMessageRow = React.memo(function ChatMessageRow({
   msg,
   actions,
@@ -466,7 +450,6 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         </button>
       )}
 
-      {/* Compact reply button */}
       {!readOnly && !drag.dragging && (
         <div className="absolute -top-2 right-2 z-10 hidden items-center rounded-md border border-[#3a3a38] bg-[#1f1f1d] p-0.5 shadow-lg group-focus-within:flex group-hover:flex">
           <button

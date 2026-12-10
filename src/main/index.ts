@@ -1,8 +1,9 @@
-import { app, BrowserWindow, Menu, screen, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, screen, session } from 'electron'
 import { join } from 'path'
 import { TWITCH_PLAYER_VIEW_ID, VIEWER_CARD_VIEW_ID } from '@shared/constants'
 import { IPC } from '@shared/ipc'
 import { resolveAppIconPath } from './appIcon'
+import { openSafeExternal } from './net/safeExternal'
 import { AppStore } from './store'
 import { AppViewManager } from './views/appViewManager'
 import { SafeLinkViewerManager } from './views/safeLinkViewer'
@@ -28,7 +29,9 @@ process.on('unhandledRejection', (reason) => {
 registerPluginSchemePrivileges()
 
 const PROD_RENDERER_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com; img-src 'self' https: data: blob:; font-src 'self' data: https://cdn.fontshare.com; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'"
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com; img-src 'self' https: data: blob:; font-src 'self' data: https://cdn.fontshare.com; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'self'"
+
+const ALLOWED_DEFAULT_SESSION_PERMISSIONS = new Set(['clipboard-sanitized-write'])
 
 let mainWindow: BrowserWindow | null = null
 let store: AppStore
@@ -76,6 +79,8 @@ function installRendererCsp(): void {
           `connect-src 'self' ${devOrigin} ${devWsOrigin}`,
           "object-src 'none'",
           "frame-src 'none'",
+          "frame-ancestors 'none'",
+          "form-action 'none'",
           "base-uri 'self'"
         ].join('; ')
       : null
@@ -114,6 +119,15 @@ function installRendererCsp(): void {
     }
     headers['Content-Security-Policy'] = [csp]
     callback({ responseHeaders: headers })
+  })
+}
+
+function installDefaultSessionPermissions(): void {
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(ALLOWED_DEFAULT_SESSION_PERMISSIONS.has(permission))
+  })
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+    return ALLOWED_DEFAULT_SESSION_PERMISSIONS.has(permission)
   })
 }
 
@@ -211,14 +225,7 @@ function createWindow(): void {
 
   // Open external links from renderer in system browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      const parsed = new URL(url)
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        void shell.openExternal(url)
-      }
-    } catch {
-      // ignore invalid URLs
-    }
+    openSafeExternal(url)
     return { action: 'deny' }
   })
 
@@ -370,6 +377,7 @@ if (!gotSingleInstanceLock) {
   })
 
   app.whenReady().then(async () => {
+    installDefaultSessionPermissions()
     installRendererCsp()
 
     if (process.platform === 'darwin') {

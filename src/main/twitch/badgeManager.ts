@@ -1,3 +1,4 @@
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type { ChatBadge } from '@shared/types'
 import { normalizeChatBadges, type ResolvedBadge } from './chatNormalize'
 
@@ -275,7 +276,7 @@ export class TwitchBadgeManager {
   }
 
   async loadAnonymous(channelLogin: string, roomId?: string | null): Promise<boolean> {
-    const cleanLogin = channelLogin.trim().toLowerCase().replace(/^[@#]/, '')
+    const cleanLogin = normalizeTwitchLogin(channelLogin)
     const cleanRoomId = roomId?.trim() || ''
     if (!cleanLogin && !cleanRoomId) return false
 

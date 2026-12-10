@@ -1,3 +1,4 @@
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type { TwitchAuthState } from '@shared/types'
 
 export type ConnectionTone = 'live' | 'connecting' | 'demo' | 'offline'
@@ -15,7 +16,7 @@ export interface ConnectionView {
 export function connectionView(auth: TwitchAuthState): ConnectionView {
   const isDemo = auth.mode === 'demo'
   const isAuthed = !isDemo && auth.status === 'connected'
-  const channel = (auth.watchChannel || '').trim().replace(/^[@#]/, '')
+  const channel = normalizeTwitchLogin(auth.watchChannel || '')
   let tone: ConnectionTone
   switch (auth.chatConnection) {
     case 'live-readonly':

@@ -1,6 +1,7 @@
 import { protocol, type Session } from 'electron'
-import { closeSync, openSync, readFileSync, readSync, statSync } from 'fs'
+import { createReadStream, readFileSync, statSync } from 'fs'
 import { extname } from 'path'
+import { Readable } from 'stream'
 import { isValidMediaAssetId } from './mediaManager'
 import { isSafeRelativePath } from './permissions'
 import { parseByteRange, resolveSafeFilePath } from './staticAssets'
@@ -14,6 +15,17 @@ const PLUGIN_HTML_CSP =
 
 const WORKER_HTML_CSP = "default-src 'none'; script-src 'self'; connect-src 'none';"
 
+const MEDIA_SANDBOX_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+
+function isSandboxMediaType(ext: string, mime: string): boolean {
+  return (
+    ext === '.svg' ||
+    mime.startsWith('image/') ||
+    mime.startsWith('audio/') ||
+    mime.startsWith('video/')
+  )
+}
+
 function textResponse(body: string, status: number, extraHeaders?: Record<string, string>): Response {
   return new Response(body, {
     status,
@@ -23,23 +35,6 @@ function textResponse(body: string, status: number, extraHeaders?: Record<string
       ...(extraHeaders ?? {})
     }
   })
-}
-
-function readFileRangeSync(filePath: string, start: number, end: number): Buffer {
-  const length = end - start + 1
-  const buf = Buffer.alloc(length)
-  const fd = openSync(filePath, 'r')
-  try {
-    let offset = 0
-    while (offset < length) {
-      const bytesRead = readSync(fd, buf, offset, length - offset, start + offset)
-      if (bytesRead === 0) break
-      offset += bytesRead
-    }
-    return offset === length ? buf : buf.subarray(0, offset)
-  } finally {
-    closeSync(fd)
-  }
 }
 
 /**
@@ -84,7 +79,8 @@ function servePluginMediaResponse(
     'Content-Type': mime,
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, max-age=3600',
-    'X-Content-Type-Options': 'nosniff'
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': MEDIA_SANDBOX_CSP
   }
 
   if (rangeHeader) {
@@ -104,19 +100,28 @@ function servePluginMediaResponse(
     if (isHead) {
       return new Response(null, { status: 206, headers })
     }
-    const slice = readFileRangeSync(filePath, parsedRange.start, parsedRange.end)
-    return new Response(slice, { status: 206, headers })
+    const stream = createReadStream(filePath, {
+      start: parsedRange.start,
+      end: parsedRange.end
+    })
+    return new Response(
+      Readable.toWeb(stream) as unknown as ConstructorParameters<typeof Response>[0],
+      { status: 206, headers }
+    )
   }
 
   const headers: Record<string, string> = {
     ...baseHeaders,
     'Content-Length': String(totalSize)
   }
-  if (isHead) {
+  if (isHead || totalSize === 0) {
     return new Response(null, { status: 200, headers })
   }
-  const body = readFileSync(filePath)
-  return new Response(body, { status: 200, headers })
+  const stream = createReadStream(filePath)
+  return new Response(
+    Readable.toWeb(stream) as unknown as ConstructorParameters<typeof Response>[0],
+    { status: 200, headers }
+  )
 }
 
 export function createPluginProtocolHandler(
@@ -219,6 +224,8 @@ export function createPluginProtocolHandler(
       if (isHtml) {
         // Strict CSP: block all direct fetch/XHR/WS and remote images so no exfiltration can bypass the host proxy
         headers['Content-Security-Policy'] = PLUGIN_HTML_CSP
+      } else if (isSandboxMediaType(ext, resolved.mime)) {
+        headers['Content-Security-Policy'] = MEDIA_SANDBOX_CSP
       }
 
       return new Response(body, { status: 200, headers })
@@ -227,13 +234,6 @@ export function createPluginProtocolHandler(
       return textResponse('Internal plugin protocol error', 500)
     }
   }
-}
-
-/**
- * Registers the `stagehand-plugin://<pluginId>/<file>` protocol handler on the default session.
- */
-export function registerPluginProtocolHandler(resolver: PluginProtocolResolver): void {
-  protocol.handle(PLUGIN_SCHEME, createPluginProtocolHandler(resolver))
 }
 
 /**

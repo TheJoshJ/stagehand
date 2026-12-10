@@ -1,17 +1,19 @@
 import { randomBytes } from 'crypto'
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   realpathSync,
-  renameSync,
   rmSync,
-  statSync,
-  writeFileSync
+  statSync
 } from 'fs'
 import { basename, extname, isAbsolute, join, relative, resolve } from 'path'
 import type { StagehandMediaAsset, StagehandMediaKind } from '@shared/plugin-types'
+import { writeFileAtomicSync } from '../fsAtomic'
 import { MIME_TYPES } from './staticAssets'
 
 export const MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024
@@ -59,6 +61,87 @@ export function isValidMediaAssetId(id: unknown): id is string {
 
 export function getMediaKindForExtension(ext: string): StagehandMediaKind | null {
   return EXT_TO_KIND.get(ext.toLowerCase()) ?? null
+}
+
+const HEADER_PROBE_BYTES = 1024
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const WEBM_MAGIC = Buffer.from([0x1a, 0x45, 0xdf, 0xa3])
+
+function readFileHeaderBytes(filePath: string, maxBytes = HEADER_PROBE_BYTES): Buffer {
+  const fd = openSync(filePath, 'r')
+  try {
+    const buf = Buffer.alloc(maxBytes)
+    const bytesRead = readSync(fd, buf, 0, maxBytes, 0)
+    return buf.subarray(0, bytesRead)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+export function matchesMediaMagicBytes(ext: string, header: Buffer): boolean {
+  const lower = ext.toLowerCase()
+  if (header.length === 0) return false
+
+  switch (lower) {
+    case '.png':
+      return header.length >= 8 && header.subarray(0, 8).equals(PNG_MAGIC)
+    case '.jpg':
+    case '.jpeg':
+      return header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff
+    case '.gif': {
+      if (header.length < 6) return false
+      const sig = header.subarray(0, 6).toString('ascii')
+      return sig === 'GIF87a' || sig === 'GIF89a'
+    }
+    case '.webp':
+      return (
+        header.length >= 12 &&
+        header.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        header.subarray(8, 12).toString('ascii') === 'WEBP'
+      )
+    case '.avif': {
+      if (header.length < 12 || header.subarray(4, 8).toString('ascii') !== 'ftyp') {
+        return false
+      }
+      const brandRegion = header.subarray(8, Math.min(header.length, 64)).toString('ascii')
+      return /avif|avis|mif1|msf1/.test(brandRegion)
+    }
+    case '.svg': {
+      if (header.includes(0x00)) return false
+      let text = header.toString('utf-8')
+      if (text.startsWith('\uFEFF')) text = text.slice(1)
+      text = text.trimStart()
+      // Strip leading XML comments
+      while (text.startsWith('<!--')) {
+        const endIdx = text.indexOf('-->')
+        if (endIdx === -1) return false
+        text = text.slice(endIdx + 3).trimStart()
+      }
+      return /^(?:<svg(?=[\s>/])|<\?xml(?=[\s?]))/i.test(text)
+    }
+    case '.mp3': {
+      if (header.length >= 3 && header.subarray(0, 3).toString('ascii') === 'ID3') {
+        return true
+      }
+      // MPEG audio frame sync (e.g. 0xFF 0xFB, 0xFF 0xF3, 0xFF 0xF2, 0xFF 0xFA)
+      return header.length >= 2 && header[0] === 0xff && (header[1] & 0xe0) === 0xe0
+    }
+    case '.wav':
+      return (
+        header.length >= 12 &&
+        header.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        header.subarray(8, 12).toString('ascii') === 'WAVE'
+      )
+    case '.ogg':
+      return header.length >= 4 && header.subarray(0, 4).toString('ascii') === 'OggS'
+    case '.m4a':
+    case '.mp4':
+      return header.length >= 12 && header.subarray(4, 8).toString('ascii') === 'ftyp'
+    case '.webm':
+      return header.length >= 4 && header.subarray(0, 4).equals(WEBM_MAGIC)
+    default:
+      return false
+  }
 }
 
 function normalizePluginId(pluginId: string): string {
@@ -194,6 +277,18 @@ export class PluginMediaManager {
         const limitMb = Math.round((this.maxFileBytes / (1024 * 1024)) * 10) / 10
         throw new Error(
           `Media file "${basename(rawPath)}" exceeds the ${limitMb} MB per-file limit.`
+        )
+      }
+
+      let header: Buffer
+      try {
+        header = readFileHeaderBytes(realPath)
+      } catch {
+        throw new Error(`Media file cannot be read: "${basename(rawPath)}".`)
+      }
+      if (!matchesMediaMagicBytes(ext, header)) {
+        throw new Error(
+          `Media file "${basename(rawPath)}" contents do not match expected ${ext} format.`
         )
       }
 
@@ -391,19 +486,6 @@ export class PluginMediaManager {
       mkdirSync(dir, { recursive: true })
     }
     const indexPath = join(dir, INDEX_FILENAME)
-    const tmpPath = join(dir, `${INDEX_FILENAME}.tmp`)
-    try {
-      writeFileSync(tmpPath, JSON.stringify(index, null, 2), 'utf-8')
-      renameSync(tmpPath, indexPath)
-    } catch (err) {
-      try {
-        if (existsSync(tmpPath)) {
-          rmSync(tmpPath, { force: true })
-        }
-      } catch {
-        // ignore cleanup error
-      }
-      throw err
-    }
+    writeFileAtomicSync(indexPath, JSON.stringify(index, null, 2), 'utf-8')
   }
 }

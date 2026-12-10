@@ -6,6 +6,7 @@ import {
   activateTab as activateTabIn,
   appIdOf,
   appPanelId,
+  BUILTIN_PANEL_LABELS,
   channelOfPanel,
   closePanel as closePanelIn,
   closePanelEverywhere as closePanelEverywhereIn,
@@ -43,8 +44,6 @@ import {
   type LayoutPreset
 } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
-// Labels only (read lazily inside callbacks, so the module cycle through dashboard is harmless).
-import { BUILTIN_PANEL_LABELS } from '@/components/layout/panel-info'
 import {
   hitTest,
   measurePanelPane,
@@ -87,10 +86,6 @@ function sameRecord(a: Readonly<Record<string, string>>, b: Readonly<Record<stri
   const keys = Object.keys(a)
   return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
 }
-
-/* ------------------------------------------------------------------ */
-/* Layout context                                                      */
-/* ------------------------------------------------------------------ */
 
 /**
  * What fills the area beside the rail: the docking workspace, or the

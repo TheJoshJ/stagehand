@@ -220,4 +220,34 @@ describe('plugin protocol handler & staticAssets containment', () => {
     })
     expect(missingRes.status).toBe(404)
   })
+
+  it('adds sandbox CSP on SVG and non-HTML media responses to block SVG script execution', async () => {
+    const { base, pluginDir } = setupFixture()
+    const mediaDir = join(base, 'media')
+    mkdirSync(mediaDir, { recursive: true })
+    const svgContent = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+    writeFileSync(join(pluginDir, 'icon.svg'), svgContent)
+    writeFileSync(join(mediaDir, 'm_0123456789ab.svg'), svgContent)
+
+    const handler = createPluginProtocolHandler({
+      getPluginDir: (id) => (id === 'demo-plugin' ? pluginDir : null),
+      getPluginEntry: () => 'worker.js',
+      getPluginMediaDir: (id) => (id === 'demo-plugin' ? mediaDir : null)
+    })
+
+    const pluginSvg = handler({ url: 'stagehand-plugin://demo-plugin/icon.svg' })
+    expect(pluginSvg.status).toBe(200)
+    expect(pluginSvg.headers.get('Content-Type')).toBe('image/svg+xml')
+    expect(pluginSvg.headers.get('Content-Security-Policy')).toBe(
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+    )
+
+    const mediaSvg = handler({ url: 'stagehand-plugin://demo-plugin/__media__/m_0123456789ab.svg' })
+    expect(mediaSvg.status).toBe(200)
+    expect(mediaSvg.headers.get('Content-Type')).toBe('image/svg+xml')
+    expect(mediaSvg.headers.get('Content-Security-Policy')).toBe(
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+    )
+    expect(await mediaSvg.text()).toBe(svgContent)
+  })
 })

@@ -34,7 +34,7 @@ import type { TwitchAuthManager } from '../twitch/authManager'
 import type { TwitchService } from '../twitch/twitchService'
 import type { UpdaterManager } from '../updater'
 import type { PluginManager } from '../plugins/pluginManager'
-import { fetchLinkPreview } from '../linkPreview'
+import { fetchLinkPreview } from '../net/linkPreview'
 
 export interface RegisterIpcDeps {
   store: AppStore
@@ -137,7 +137,6 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
     return undefined
   })
 
-  // Multi-window / Tear-off docking
   handleShell(IPC.WINDOW_GET_BOOTSTRAP, (evt) =>
     windowManager.getBootstrap(windowFromSender(evt.sender))
   )
@@ -179,7 +178,6 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
     windowManager.cancelCrossDrag(windowFromSender(evt.sender))
   })
 
-  // Left-rail apps
   handleShell(IPC.APPS_GET_STATE, () => getAppViewManager()?.getState())
   handleShell(IPC.APPS_SELECT, (_evt, appId: string | null) =>
     getAppViewManager()?.selectApp(appId)
@@ -340,7 +338,6 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
     }
   )
 
-  // Twitch Auth
   handleShell(IPC.TWITCH_AUTH_GET_STATE, () => authManager.getAuthState())
   handleShell(IPC.TWITCH_AUTH_SAVE_CONFIG, (_evt, config: TwitchClientConfigInput) =>
     authManager.saveClientConfig(config)
@@ -377,7 +374,6 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
     return result
   })
 
-  // Twitch Stream Info & Moderation
   handleShell(IPC.TWITCH_GET_STREAM_INFO, () => twitchService.getStreamInfo())
   handleShell(IPC.TWITCH_UPDATE_STREAM_INFO, (_evt, input: UpdateStreamInfoInput) =>
     twitchService.updateStreamInfo(input)
@@ -432,7 +428,6 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   )
   handleShell(IPC.TWITCH_GET_CLIP, (_evt, slug: string) => twitchService.getClip(slug))
 
-  // Twitch Events
   handleShell(IPC.TWITCH_GET_EVENTS, () => twitchService.getEvents())
   handleShell(IPC.TWITCH_ACK_EVENT, (_evt, id: string) => twitchService.acknowledgeEvent(id))
   handleShell(IPC.TWITCH_CLEAR_EVENTS, () => twitchService.clearEvents())
@@ -440,14 +435,12 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
     twitchService.simulateDemoEvent(type)
   )
 
-  // Twitch Chat
   handleShell(IPC.TWITCH_GET_CHAT_HISTORY, () => twitchService.getChatHistory())
   handleShell(IPC.TWITCH_SEND_CHAT, (_evt, message: string, replyParentMessageId?: string) =>
     twitchService.sendChatMessage(message, replyParentMessageId)
   )
   handleShell(IPC.TWITCH_GET_EMOTES, () => twitchService.getEmotes())
 
-  // Multi-channel creator chat tabs
   handleShell(IPC.TWITCH_CHANNEL_JOIN, (_evt, channel: string) =>
     twitchService.joinChannelChat(channel)
   )
@@ -463,11 +456,9 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
       twitchService.sendChannelChat(channel, message, replyParentMessageId)
   )
 
-  // Safe Link Viewer & Hover Previews
   handleShell(IPC.LINKS_OPEN_SAFE_VIEWER, (_evt, url: string) => safeLinkViewer.open(url))
   handleShell(IPC.LINKS_FETCH_PREVIEW, (_evt, url: string) => fetchLinkPreview(url))
 
-  // Stylized Floating Tooltip Overlay (floats above native WebContentsViews in any Stagehand window)
   onShell(IPC.TOOLTIP_SHOW, (evt, payload: TooltipPayload) => {
     getTooltipOverlay()?.show(payload, windowFromSender(evt.sender) ?? undefined)
   })
@@ -475,13 +466,11 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
     getTooltipOverlay()?.hide()
   })
 
-  // Updater
   handleShell(IPC.UPDATER_GET_STATE, () => updaterManager.getState())
   handleShell(IPC.UPDATER_CHECK, () => updaterManager.checkForUpdates())
   handleShell(IPC.UPDATER_DOWNLOAD, () => updaterManager.downloadUpdate())
   handleShell(IPC.UPDATER_INSTALL, () => updaterManager.quitAndInstall())
 
-  // Sandboxed Plugin System
   handleShell(IPC.PLUGINS_GET_STATE, () => pluginManager.getState())
   handleShell(
     IPC.PLUGINS_PREVIEW_FEED_ENTRY,

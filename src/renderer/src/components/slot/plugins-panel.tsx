@@ -1,5 +1,0 @@
-export { PluginsView } from '@/components/plugins/plugins-view'
-export { PluginSettingsForm } from '@/components/plugins/plugin-settings-form'
-export { PluginLogsView } from '@/components/plugins/plugin-logs'
-export { PLUGIN_STATUS_STYLE } from '@/components/plugins/plugin-helpers'
-export { FlatTab } from '@/components/plugins/plugin-primitives'

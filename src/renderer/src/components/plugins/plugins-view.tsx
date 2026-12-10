@@ -14,7 +14,8 @@ import {
 import { cn } from '@/lib/utils'
 import { useOverlayLock } from '@/lib/overlay'
 import { toast } from '@/lib/toast'
-import { useDashboard, useShell } from '@/state/dashboard'
+import { useDashboard } from '@/state/dashboard'
+import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -52,10 +53,6 @@ function useFeedRefresh() {
 
   return { refresh, refreshing }
 }
-
-/* ------------------------------------------------------------------ */
-/* Top bar pieces                                                      */
-/* ------------------------------------------------------------------ */
 
 const ADD_ROW =
   'flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-[#2a2927] focus-visible:bg-[#2a2927]'
@@ -116,10 +113,6 @@ function AddMenu({
     </Popover>
   )
 }
-
-/* ------------------------------------------------------------------ */
-/* Full-workspace Plugins view                                         */
-/* ------------------------------------------------------------------ */
 
 type TabKey = ListTab | 'sources'
 

@@ -17,7 +17,7 @@ import {
   type ChatHighlightRule,
   type HighlightConditionType
 } from '@/lib/chat-highlights'
-import { useShell } from '@/state/dashboard'
+import { useShell } from '@/state/shell'
 import { Switch } from '@/components/ui/switch'
 
 const INLINE_INPUT =
@@ -321,7 +321,6 @@ function rulesEqualDefaults(rules: ChatHighlightRule[]): boolean {
   return JSON.stringify(rules) === JSON.stringify(DEFAULT_CHAT_HIGHLIGHT_RULES)
 }
 
-/** Highlights tab of the chat settings popover. */
 export function ChatHighlightSettings() {
   const { chatHighlightRules: rules, setChatHighlightRules, resetChatHighlightRules } = useShell()
   const [expandedId, setExpandedId] = React.useState<string | null>(null)

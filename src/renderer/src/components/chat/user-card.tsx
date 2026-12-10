@@ -14,7 +14,8 @@ import {
 } from '@/lib/format'
 import { connectionView } from '@/lib/connection'
 import { EVENT_ICON, eventTintVars } from '@/lib/event-colors'
-import { useDashboard, useShell, type SelectedUser } from '@/state/dashboard'
+import { useDashboard } from '@/state/dashboard'
+import { useShell, type SelectedUser } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { TwitchBadges } from '@/components/chat/chat-message-row'
@@ -38,6 +39,7 @@ function Avatar({ url, name, color }: { url?: string; name: string; color: strin
       <img
         src={url}
         alt=""
+        referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className="size-11 shrink-0 rounded-full border border-[#2e2e2c] bg-[#1a1a19] object-cover"
       />
@@ -256,7 +258,6 @@ export function UserCard({
       aria-label={`Viewer card: ${displayName}`}
       className="flex min-h-0 flex-1 flex-col animate-in fade-in-0 duration-100"
     >
-      {/* Profile */}
       <div className="shrink-0 border-b border-border px-3 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar url={card?.profileImageUrl} name={displayName} color={color} />
@@ -303,7 +304,6 @@ export function UserCard({
         </div>
       </div>
 
-      {/* Moderation */}
       {!isBroadcaster && (
         <div className="shrink-0 border-b border-border px-3 py-2">
           {canModerate ? (
@@ -367,7 +367,6 @@ export function UserCard({
         </div>
       )}
 
-      {/* Body */}
       <div className="flex min-h-0 flex-1 flex-col">
         {events.length > 0 && (
           <div className="shrink-0 border-b border-border pb-1.5">

@@ -11,16 +11,9 @@ import {
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
-import { appIdOf, channelOfPanel, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
-import { useDashboard, useShell } from '@/state/dashboard'
-
-export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
-  activity: 'Activity',
-  controls: 'Controls',
-  chat: 'Chat',
-  player: 'Player',
-  stats: 'Stats'
-}
+import { appIdOf, BUILTIN_PANEL_LABELS, channelOfPanel, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
+import { useDashboard } from '@/state/dashboard'
+import { useShell } from '@/state/shell'
 
 const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.ComponentType<{ className?: string }>> = {
   activity: IconBolt,

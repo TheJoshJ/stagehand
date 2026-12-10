@@ -1,4 +1,4 @@
-import { app, BrowserWindow, session, shell, WebContentsView, type WebContents } from 'electron'
+import { app, BrowserWindow, session, WebContentsView, type WebContents } from 'electron'
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import type {
@@ -14,18 +14,89 @@ import {
   TWITCH_PLAYER_VIEW_ID,
   VIEWER_CARD_VIEW_ID
 } from '@shared/constants'
+import { parseTwitchLogin } from '@shared/twitch'
 import { PLUGIN_SCHEME } from '../plugins/protocol'
 import { resolveAppIconPath } from '../appIcon'
+import { openSafeExternal, parseSafeExternalUrl } from '../net/safeExternal'
+import {
+  assertPublicDnsResolution,
+  fetchWithSafeRedirects,
+  validatePublicHttpUrl
+} from '../net/urlGuard'
 import { normalizeAppIcon, type AppStore } from '../store'
 
 export { PLUGIN_SETUP_SLOT_PREFIX, TWITCH_PLAYER_VIEW_ID, VIEWER_CARD_VIEW_ID }
 
-const VALID_TWITCH_LOGIN_RE = /^[a-z0-9_]{1,25}$/
-
 const APPS_PARTITION = 'persist:stagehand-apps'
 const PLUGIN_PANEL_PREFIX = 'plugin:'
-const MAX_FAVICON_HTML_BYTES = 64 * 1024
+const MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+const MAX_FAVICON_HTML_BYTES = 512 * 1024
 const MAX_FAVICON_REDIRECTS = 5
+const ALLOWED_APPS_SESSION_PERMISSIONS = new Set(['fullscreen', 'mediaKeySystem'])
+
+function normalizeWebAppUrl(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const direct = parseSafeExternalUrl(trimmed)
+  if (direct) return direct
+  // Reject explicit non-http(s) schemes (javascript:, file:, data:, ftp:, etc.)
+  // while still allowing bare host:port inputs such as localhost:3000.
+  if (
+    /^[a-z][a-z0-9+.-]*:/i.test(trimmed) &&
+    !/^[a-z0-9.-]+:\d+(?:[/?#]|$)/i.test(trimmed)
+  ) {
+    return null
+  }
+  return parseSafeExternalUrl(`https://${trimmed}`)
+}
+
+async function readCappedResponseText(
+  res: Response,
+  maxBytes: number,
+  rejectOnOverflow: boolean
+): Promise<string> {
+  const contentLength = Number(res.headers.get('content-length') ?? '')
+  if (rejectOnOverflow && Number.isFinite(contentLength) && contentLength > maxBytes) {
+    await res.body?.cancel().catch(() => {})
+    throw new Error(`Response exceeds maximum allowed size (${maxBytes} bytes)`)
+  }
+  if (!res.body) {
+    const text = await res.text()
+    if (rejectOnOverflow && Buffer.byteLength(text, 'utf-8') > maxBytes) {
+      throw new Error(`Response exceeds maximum allowed size (${maxBytes} bytes)`)
+    }
+    return text.slice(0, maxBytes)
+  }
+
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      if (totalBytes + value.byteLength > maxBytes) {
+        if (rejectOnOverflow) {
+          await reader.cancel().catch(() => {})
+          throw new Error(`Response exceeds maximum allowed size (${maxBytes} bytes)`)
+        }
+        const remaining = maxBytes - totalBytes
+        if (remaining > 0) {
+          chunks.push(value.subarray(0, remaining))
+          totalBytes += remaining
+        }
+        await reader.cancel().catch(() => {})
+        break
+      }
+      chunks.push(value)
+      totalBytes += value.byteLength
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks, totalBytes).toString('utf-8')
+}
 
 const VIEWER_CARD_THEME_CSS = `
 :root,
@@ -167,6 +238,13 @@ export class AppViewManager {
 
   private configureAppsSession(): void {
     const ses = session.fromPartition(APPS_PARTITION)
+    ses.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(ALLOWED_APPS_SESSION_PERMISSIONS.has(permission))
+    })
+    ses.setPermissionCheckHandler((_wc, permission) => {
+      return ALLOWED_APPS_SESSION_PERMISSIONS.has(permission)
+    })
+
     // Strip Electron/Stagehand tokens so Twitch login & web embeds treat this as standard Chrome.
     const cleanUa = this.mainWindow.webContents
       .getUserAgent()
@@ -198,17 +276,16 @@ export class AppViewManager {
           this.twitchLoginWin = null
         }
         if (reloadViewerOnLogin && this.viewerCardUrl) {
+          const safeUrl = parseSafeExternalUrl(this.viewerCardUrl)
           const existing = this.views.get(VIEWER_CARD_VIEW_ID)
-          if (existing && !existing.webContents.isDestroyed()) {
+          if (safeUrl && existing && !existing.webContents.isDestroyed()) {
             this.loadingAppId = VIEWER_CARD_VIEW_ID
-            void existing.webContents.loadURL(this.viewerCardUrl)
+            void existing.webContents.loadURL(safeUrl)
           }
         }
       }
       this.emitState()
-    } catch {
-      // ignore cookie read errors
-    }
+    } catch {}
   }
 
   dispose(): void {
@@ -236,11 +313,18 @@ export class AppViewManager {
         const parsed = JSON.parse(readFileSync(candidate, 'utf-8')) as AppsManifest
         if (Array.isArray(parsed.apps)) {
           this.manifestVersion = parsed.version || '1.0.0'
-          this.manifestApps = parsed.apps.map((item) => ({
-            ...item,
-            icon: normalizeAppIcon((item as { icon?: unknown }).icon),
-            source: 'manifest' as const
-          }))
+          this.manifestApps = parsed.apps.flatMap((item) => {
+            const safeUrl = parseSafeExternalUrl(item?.url)
+            if (!safeUrl) return []
+            return [
+              {
+                ...item,
+                url: safeUrl,
+                icon: normalizeAppIcon((item as { icon?: unknown }).icon),
+                source: 'manifest' as const
+              }
+            ]
+          })
           return
         }
       } catch (err) {
@@ -251,7 +335,6 @@ export class AppViewManager {
 
   setPluginItems(items: LeftAppItem[], reloadPluginId?: string): void {
     const nextIds = new Set(items.map((i) => i.id))
-    // Tear down views for disabled/uninstalled plugins
     for (const prev of this.pluginApps) {
       if (!nextIds.has(prev.id)) {
         this.destroyView(prev.id)
@@ -283,7 +366,6 @@ export class AppViewManager {
       }
     }
 
-    // If a plugin was just updated/reloaded, refresh its open panel & setup views ignoring HTTP cache
     if (reloadPluginId) {
       const targetId = `${PLUGIN_PANEL_PREFIX}${reloadPluginId}`
       const view = this.views.get(targetId)
@@ -350,20 +432,38 @@ export class AppViewManager {
       return { ok: true, data: this.getState() }
     }
 
+    const parsedManifestUrl = validatePublicHttpUrl(url)
+    if (!parsedManifestUrl || !parseSafeExternalUrl(url)) {
+      return {
+        ok: false,
+        error: 'Manifest URL must be a public http(s) URL without embedded credentials.',
+        data: this.getState()
+      }
+    }
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 8000)
     try {
-      const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 8000)
-      const res = await fetch(url, {
-        cache: 'no-store',
-        signal: controller.signal
+      const { response: res } = await fetchWithSafeRedirects(parsedManifestUrl.toString(), {
+        method: 'GET',
+        signal: controller.signal,
+        maxRedirects: 5,
+        headers: { 'Cache-Control': 'no-cache' },
+        validateUrl: async (u) => {
+          if (!validatePublicHttpUrl(u.toString()) || !parseSafeExternalUrl(u.toString())) {
+            throw new Error('Blocked unsafe or private manifest URL')
+          }
+          await assertPublicDnsResolution(u.hostname)
+        }
       })
-      clearTimeout(timeout)
 
       if (!res.ok) {
+        await res.body?.cancel().catch(() => {})
         throw new Error(`HTTP ${res.status}`)
       }
 
-      const parsed = (await res.json()) as AppsManifest
+      const bodyText = await readCappedResponseText(res, MAX_MANIFEST_BYTES, true)
+      const parsed = JSON.parse(bodyText) as AppsManifest
       if (!Array.isArray(parsed.apps)) {
         throw new Error('Manifest missing apps array')
       }
@@ -372,22 +472,30 @@ export class AppViewManager {
       const prevUrls = new Map(this.manifestApps.map((a) => [a.id, a.url]))
 
       this.manifestVersion = parsed.version || this.manifestVersion
-      this.manifestApps = parsed.apps.map((item) => ({
-        ...item,
-        icon: normalizeAppIcon((item as { icon?: unknown }).icon),
-        source: 'manifest' as const
-      }))
+      this.manifestApps = parsed.apps.flatMap((item) => {
+        const safeUrl = parseSafeExternalUrl(item?.url)
+        if (!safeUrl) return []
+        return [
+          {
+            ...item,
+            url: safeUrl,
+            icon: normalizeAppIcon((item as { icon?: unknown }).icon),
+            source: 'manifest' as const
+          }
+        ]
+      })
       this.lastManifestSync = Date.now()
 
-      // If an existing app's URL changed in the manifest, reload just that app
       for (const appItem of this.manifestApps) {
         const oldUrl = prevUrls.get(appItem.id)
         if (oldUrl && oldUrl !== appItem.url && this.views.has(appItem.id)) {
-          void this.views.get(appItem.id)?.webContents.loadURL(appItem.url)
+          const safeNext = parseSafeExternalUrl(appItem.url)
+          if (safeNext) {
+            void this.views.get(appItem.id)?.webContents.loadURL(safeNext)
+          }
         }
       }
 
-      // If manifest version changed and an app is active, reload active view only
       if (prevVersion !== this.manifestVersion && this.activeAppId) {
         const activeView = this.views.get(this.activeAppId)
         if (activeView) {
@@ -400,6 +508,8 @@ export class AppViewManager {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       return { ok: false, error: message, data: this.getState() }
+    } finally {
+      clearTimeout(timeout)
     }
   }
 
@@ -419,16 +529,11 @@ export class AppViewManager {
     description?: string
     keepAlive?: boolean
   }): ActionResult<AppsState> {
-    let normalizedUrl = input.url.trim()
-    if (!/^https?:\/\//i.test(normalizedUrl)) {
-      normalizedUrl = `https://${normalizedUrl}`
+    const normalizedUrl = normalizeWebAppUrl(input.url)
+    if (!normalizedUrl) {
+      return { ok: false, error: 'Please enter a valid http(s) URL.' }
     }
-    let parsedUrl: URL
-    try {
-      parsedUrl = new URL(normalizedUrl)
-    } catch {
-      return { ok: false, error: 'Please enter a valid URL.' }
-    }
+    const parsedUrl = new URL(normalizedUrl)
 
     const icon: AppIcon = normalizeAppIcon(input.icon)
     if (icon.type === 'favicon' && !icon.url) {
@@ -470,23 +575,18 @@ export class AppViewManager {
     const prev = existing[idx]
     let nextUrl = prev.url
     if (input.url !== undefined) {
-      let normalized = input.url.trim()
-      if (!/^https?:\/\//i.test(normalized)) normalized = `https://${normalized}`
-      try {
-        new URL(normalized)
-        nextUrl = normalized
-      } catch {
-        return { ok: false, error: 'Please enter a valid URL.' }
+      const normalized = normalizeWebAppUrl(input.url)
+      if (!normalized) {
+        return { ok: false, error: 'Please enter a valid http(s) URL.' }
       }
+      nextUrl = normalized
     }
 
     const nextIcon = input.icon ? normalizeAppIcon(input.icon) : prev.icon
     if (nextIcon.type === 'favicon' && !nextIcon.url) {
       try {
         nextIcon.url = this.buildDefaultFaviconUrl(new URL(nextUrl))
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
 
     const updated: LeftAppItem = {
@@ -504,7 +604,10 @@ export class AppViewManager {
     this.store.updateConfig({ customApps: nextList })
 
     if (prev.url !== nextUrl && this.views.has(updated.id)) {
-      void this.views.get(updated.id)?.webContents.loadURL(nextUrl)
+      const safeNext = parseSafeExternalUrl(nextUrl)
+      if (safeNext) {
+        void this.views.get(updated.id)?.webContents.loadURL(safeNext)
+      }
     }
 
     this.emitState()
@@ -512,97 +615,50 @@ export class AppViewManager {
   }
 
   async fetchFavicon(rawUrl: string): Promise<string | null> {
-    let normalized = rawUrl.trim()
+    const normalized = normalizeWebAppUrl(rawUrl)
     if (!normalized) return null
-    if (!/^https?:\/\//i.test(normalized)) {
-      normalized = `https://${normalized}`
-    }
-    let parsed: URL
-    try {
-      parsed = new URL(normalized)
-    } catch {
-      return null
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return null
+    const parsed = new URL(normalized)
+
+    const publicUrl = validatePublicHttpUrl(normalized)
+    if (!publicUrl) {
+      return this.buildDefaultFaviconUrl(parsed)
     }
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 3500)
     try {
-      let currentUrl = parsed
-      let res: Response | null = null
-
-      for (let redirects = 0; redirects <= MAX_FAVICON_REDIRECTS; redirects++) {
-        res = await fetch(currentUrl.toString(), {
-          signal: controller.signal,
-          redirect: 'manual'
-        })
-        if (res.status >= 300 && res.status < 400) {
-          const location = res.headers.get('location')
-          await res.body?.cancel().catch(() => {})
-          if (!location || redirects === MAX_FAVICON_REDIRECTS) {
-            res = null
-            break
+      const { response: res, finalUrl } = await fetchWithSafeRedirects(publicUrl.toString(), {
+        method: 'GET',
+        signal: controller.signal,
+        maxRedirects: MAX_FAVICON_REDIRECTS,
+        validateUrl: async (u) => {
+          if (!validatePublicHttpUrl(u.toString()) || !parseSafeExternalUrl(u.toString())) {
+            throw new Error('Blocked unsafe or private favicon URL')
           }
-          const nextUrl = new URL(location, currentUrl.toString())
-          if (nextUrl.protocol !== 'https:' && nextUrl.protocol !== 'http:') {
-            res = null
-            break
-          }
-          currentUrl = nextUrl
-          continue
+          await assertPublicDnsResolution(u.hostname)
         }
-        break
-      }
+      })
 
-      if (res && res.ok) {
-        let html = ''
-        if (res.body) {
-          const reader = res.body.getReader()
-          const decoder = new TextDecoder('utf-8')
-          let totalBytes = 0
-          try {
-            while (totalBytes < MAX_FAVICON_HTML_BYTES) {
-              const { done, value } = await reader.read()
-              if (done) break
-              if (!value || value.byteLength === 0) continue
-              const remaining = MAX_FAVICON_HTML_BYTES - totalBytes
-              const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
-              totalBytes += slice.byteLength
-              html += decoder.decode(slice, { stream: totalBytes < MAX_FAVICON_HTML_BYTES })
-              if (totalBytes >= MAX_FAVICON_HTML_BYTES) {
-                await reader.cancel().catch(() => {})
-                break
-              }
-            }
-            html += decoder.decode()
-          } finally {
-            reader.releaseLock()
-          }
-        }
-
+      if (res.ok) {
+        const html = await readCappedResponseText(res, MAX_FAVICON_HTML_BYTES, false)
         const linkRegex = /<link\b[^>]*rel=["'][^"']*(?:apple-touch-icon|icon)[^"']*["'][^>]*>/gi
         const matches = html.match(linkRegex) ?? []
         for (const tag of matches) {
           const hrefMatch = tag.match(/href=["']([^"']+)["']/i)
           if (hrefMatch?.[1]) {
             try {
-              const resolved = new URL(hrefMatch[1], currentUrl.toString())
-              if (resolved.protocol === 'https:' || resolved.protocol === 'http:') {
-                return resolved.toString()
+              const resolved = new URL(hrefMatch[1], finalUrl)
+              const safeHref = parseSafeExternalUrl(resolved.toString())
+              if (safeHref && validatePublicHttpUrl(safeHref)) {
+                return safeHref
               }
-            } catch {
-              // try next match
-            }
+            } catch {}
           }
         }
-      } else if (res) {
+      } else {
         await res.body?.cancel().catch(() => {})
       }
-    } catch {
-      // Fall back to default favicon URL
-    } finally {
+    } catch {} finally {
       clearTimeout(timer)
     }
 
@@ -618,14 +674,15 @@ export class AppViewManager {
   }
 
   private captureLiveFavicon(appId: string, faviconUrl: string): void {
-    if (!faviconUrl || !/^https?:\/\//i.test(faviconUrl)) return
+    const safeFaviconUrl = parseSafeExternalUrl(faviconUrl)
+    if (!safeFaviconUrl) return
     const customApps = this.store.getConfig().customApps
     const idx = customApps.findIndex((a) => a.id === appId)
     if (idx !== -1) {
       const current = customApps[idx]
-      if (current.icon.type === 'favicon' && current.icon.url !== faviconUrl) {
+      if (current.icon.type === 'favicon' && current.icon.url !== safeFaviconUrl) {
         const nextList = [...customApps]
-        nextList[idx] = { ...current, icon: { type: 'favicon', url: faviconUrl } }
+        nextList[idx] = { ...current, icon: { type: 'favicon', url: safeFaviconUrl } }
         this.store.updateConfig({ customApps: nextList })
         this.emitState()
       }
@@ -634,8 +691,8 @@ export class AppViewManager {
     const mIdx = this.manifestApps.findIndex((a) => a.id === appId)
     if (mIdx !== -1) {
       const current = this.manifestApps[mIdx]
-      if (current.icon.type === 'favicon' && current.icon.url !== faviconUrl) {
-        this.manifestApps[mIdx] = { ...current, icon: { type: 'favicon', url: faviconUrl } }
+      if (current.icon.type === 'favicon' && current.icon.url !== safeFaviconUrl) {
+        this.manifestApps[mIdx] = { ...current, icon: { type: 'favicon', url: safeFaviconUrl } }
         this.emitState()
       }
     }
@@ -873,17 +930,18 @@ export class AppViewManager {
       this.emitState()
       return
     }
-    if (!isValidTwitchViewerCardUrl(url)) return
-    if (this.viewerCardUrl === url) {
+    const safeUrl = parseSafeExternalUrl(url)
+    if (!safeUrl || !isValidTwitchViewerCardUrl(safeUrl)) return
+    if (this.viewerCardUrl === safeUrl) {
       this.syncVisibility()
       return
     }
-    this.viewerCardUrl = url
+    this.viewerCardUrl = safeUrl
     delete this.appErrors[VIEWER_CARD_VIEW_ID]
     const existing = this.views.get(VIEWER_CARD_VIEW_ID)
     if (existing && !existing.webContents.isDestroyed()) {
       this.loadingAppId = VIEWER_CARD_VIEW_ID
-      void existing.webContents.loadURL(url)
+      void existing.webContents.loadURL(safeUrl)
       this.emitState()
     }
     this.syncVisibility()
@@ -894,11 +952,16 @@ export class AppViewManager {
    * Shares `persist:stagehand-apps` so Twitch login cookies (Turbo / Subs) carry over.
    */
   loadTwitchPlayer(channelLogin: string): ActionResult {
-    const clean = channelLogin.trim().replace(/^[@#]/, '').toLowerCase()
-    if (!VALID_TWITCH_LOGIN_RE.test(clean)) {
+    const clean = parseTwitchLogin(channelLogin)
+    if (!clean) {
       return { ok: false, error: 'Enter a valid Twitch channel name.' }
     }
-    const url = `https://player.twitch.tv/?channel=${encodeURIComponent(clean)}&parent=player.twitch.tv&muted=false`
+    const url = parseSafeExternalUrl(
+      `https://player.twitch.tv/?channel=${encodeURIComponent(clean)}&parent=player.twitch.tv&muted=false`
+    )
+    if (!url) {
+      return { ok: false, error: 'Invalid Twitch player URL.' }
+    }
     if (this.playerUrl === url) {
       this.syncVisibility()
       return { ok: true }
@@ -964,6 +1027,15 @@ export class AppViewManager {
       }
     })
     this.twitchLoginWin = win
+    win.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
+      openSafeExternal(nextUrl)
+      return { action: 'deny' }
+    })
+    win.webContents.on('will-navigate', (event, navUrl) => {
+      if (!parseSafeExternalUrl(navUrl)) {
+        event.preventDefault()
+      }
+    })
     win.on('closed', () => {
       if (this.twitchLoginWin === win) this.twitchLoginWin = null
       void this.refreshTwitchLoginState(true)
@@ -973,7 +1045,8 @@ export class AppViewManager {
 
   /** Opens the native Twitch Viewer Card in a compact floating window. */
   popoutViewerCard(url: string, title?: string): void {
-    if (!isValidTwitchViewerCardUrl(url)) return
+    const safeUrl = parseSafeExternalUrl(url)
+    if (!safeUrl || !isValidTwitchViewerCardUrl(safeUrl)) return
     const popout = new BrowserWindow({
       width: 410,
       height: 640,
@@ -996,12 +1069,15 @@ export class AppViewManager {
     popout.webContents.on('dom-ready', applyTheme)
     popout.webContents.on('did-finish-load', applyTheme)
     popout.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
-      if (/^https?:\/\//i.test(nextUrl)) {
-        void shell.openExternal(nextUrl)
-      }
+      openSafeExternal(nextUrl)
       return { action: 'deny' }
     })
-    void popout.loadURL(url)
+    popout.webContents.on('will-navigate', (event, navUrl) => {
+      if (!parseSafeExternalUrl(navUrl)) {
+        event.preventDefault()
+      }
+    })
+    void popout.loadURL(safeUrl)
   }
 
   private getOrCreateView(appItem: LeftAppItem): WebContentsView {
@@ -1061,10 +1137,13 @@ export class AppViewManager {
     } else {
       // External links open in system browser rather than spawning popup windows
       view.webContents.setWindowOpenHandler(({ url }) => {
-        if (/^https?:\/\//i.test(url)) {
-          void shell.openExternal(url)
-        }
+        openSafeExternal(url)
         return { action: 'deny' }
+      })
+      view.webContents.on('will-navigate', (event, navUrl) => {
+        if (!parseSafeExternalUrl(navUrl)) {
+          event.preventDefault()
+        }
       })
     }
 
@@ -1123,8 +1202,18 @@ export class AppViewManager {
     })
 
     this.views.set(appItem.id, view)
-    this.loadingAppId = appItem.id
-    void view.webContents.loadURL(appItem.url)
+    if (isSandboxedPlugin) {
+      this.loadingAppId = appItem.id
+      void view.webContents.loadURL(appItem.url)
+    } else {
+      const safeLoadUrl = parseSafeExternalUrl(appItem.url)
+      if (safeLoadUrl) {
+        this.loadingAppId = appItem.id
+        void view.webContents.loadURL(safeLoadUrl)
+      } else {
+        this.appErrors[appItem.id] = 'Blocked invalid app URL'
+      }
+    }
     this.emitState()
     return view
   }
@@ -1136,9 +1225,7 @@ export class AppViewManager {
     if (view && !owner.isDestroyed()) {
       try {
         owner.contentView.removeChildView(view)
-      } catch {
-        // Ignore if already detached
-      }
+      } catch {}
     }
     this.attachedOwner.delete(appId)
   }
@@ -1149,9 +1236,7 @@ export class AppViewManager {
     this.detachView(appId)
     try {
       view.webContents.close()
-    } catch {
-      // Ignore close errors
-    }
+    } catch {}
     this.views.delete(appId)
     for (const ws of this.windowStates.values()) {
       ws.visibleBounds.delete(appId)
@@ -1188,7 +1273,6 @@ export class AppViewManager {
       }
     }
 
-    // Detach any view not in the desired visible set, or moving to another window
     for (const [attachedId, owner] of Array.from(this.attachedOwner.entries())) {
       const target = desired.get(attachedId)
       if (!target || target.window !== owner || owner.isDestroyed()) {

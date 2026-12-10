@@ -2,7 +2,6 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-/** A full-height dashboard column. */
 export function Column({ className, ...props }: React.ComponentProps<'section'>) {
   return (
     <section
@@ -12,7 +11,6 @@ export function Column({ className, ...props }: React.ComponentProps<'section'>)
   )
 }
 
-/** 36px column header bar. */
 export function ColumnHeader({
   icon,
   title,
@@ -41,7 +39,6 @@ export function ColumnHeader({
   )
 }
 
-/** Card used inside scrollable columns. */
 export function Card({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div

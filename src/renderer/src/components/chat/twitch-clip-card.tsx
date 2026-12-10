@@ -2,12 +2,9 @@ import * as React from 'react'
 import { IconMovie, IconPlayerPlayFilled } from '@tabler/icons-react'
 
 import { openChatLink } from '@/components/chat/chat-message-content'
+import { formatCompact } from '@/lib/format'
 import { extractTwitchClipLinks, sanitizeTwitchClipThumbnailUrl } from '@shared/twitchClip'
 import type { TwitchClipPreview } from '@shared/types'
-
-/* ------------------------------------------------------------------ */
-/* Module-level cache                                                  */
-/* ------------------------------------------------------------------ */
 
 const MAX_CACHED_CLIPS = 200
 /** Resolved clips by slug (`null` = invalid/deleted). Insertion order doubles as LRU order. */
@@ -70,10 +67,6 @@ function useTwitchClip(slug: string): ClipState {
   return current
 }
 
-/* ------------------------------------------------------------------ */
-/* Formatting                                                          */
-/* ------------------------------------------------------------------ */
-
 function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds))
   const m = Math.floor(total / 60)
@@ -81,10 +74,8 @@ function formatDuration(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-const viewFormatter = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
-
 function formatViews(count: number): string {
-  return `${viewFormatter.format(count)} ${count === 1 ? 'view' : 'views'}`
+  return `${formatCompact(count)} ${count === 1 ? 'view' : 'views'}`
 }
 
 function tooltipDesc(clip: TwitchClipPreview): string | undefined {
@@ -96,10 +87,6 @@ function tooltipDesc(clip: TwitchClipPreview): string | undefined {
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined
 }
-
-/* ------------------------------------------------------------------ */
-/* Card                                                                */
-/* ------------------------------------------------------------------ */
 
 const CARD_SHELL = 'mt-1 flex h-[54px] w-full max-w-[340px] items-center gap-2.5 rounded-[5px] border p-1 pr-2.5'
 

@@ -1,10 +1,17 @@
 import { randomUUID } from 'crypto'
-import { BrowserWindow, ipcMain, session, shell, WebContentsView } from 'electron'
+import { BrowserWindow, ipcMain, session, WebContentsView } from 'electron'
 import type { ActionResult } from '@shared/types'
 import { resolveAppIconPath } from '../appIcon'
-import { isPrivateOrLocalHost, validatePublicHttpUrl } from '../net/urlGuard'
+import { openSafeExternal } from '../net/safeExternal'
+import {
+  assertPublicDnsResolution,
+  isPrivateOrLocalHost,
+  validatePublicHttpUrl
+} from '../net/urlGuard'
 
 const TOOLBAR_HEIGHT = 44
+const DNS_CACHE_TTL_MS = 60_000
+const MAX_DNS_CACHE_ENTRIES = 500
 
 const SHORTENER_HOSTS = new Set([
   'bit.ly',
@@ -218,6 +225,8 @@ function buildToolbarHtml(): string {
 export class SafeLinkViewerManager {
   private toolbarPreloadPath: string
   private instancesByToolbarWcId = new Map<number, SafeViewerInstance>()
+  private verifiedDnsHosts = new Map<string, number>()
+  private inFlightDnsChecks = new Map<string, Promise<boolean>>()
   private ipcRegistered = false
 
   constructor(toolbarPreloadPath: string) {
@@ -256,8 +265,8 @@ export class SafeLinkViewerManager {
 
     ipcMain.handle('safelink:open-external', (evt) => {
       const inst = this.instancesByToolbarWcId.get(evt.sender.id)
-      if (inst && /^https?:\/\//i.test(inst.currentUrl)) {
-        void shell.openExternal(inst.currentUrl)
+      if (inst) {
+        openSafeExternal(inst.currentUrl)
       }
     })
 
@@ -297,6 +306,34 @@ export class SafeLinkViewerManager {
     }
   }
 
+  private checkPublicDnsCached(hostKey: string): Promise<boolean> {
+    const cachedUntil = this.verifiedDnsHosts.get(hostKey)
+    if (cachedUntil !== undefined && cachedUntil > Date.now()) {
+      return Promise.resolve(true)
+    }
+    const existing = this.inFlightDnsChecks.get(hostKey)
+    if (existing) return existing
+
+    const run = assertPublicDnsResolution(hostKey)
+      .then(() => {
+        this.verifiedDnsHosts.set(hostKey, Date.now() + DNS_CACHE_TTL_MS)
+        if (this.verifiedDnsHosts.size > MAX_DNS_CACHE_ENTRIES) {
+          const oldest = this.verifiedDnsHosts.keys().next().value
+          if (oldest) this.verifiedDnsHosts.delete(oldest)
+        }
+        return true
+      })
+      .catch(() => false)
+      .finally(() => {
+        if (this.inFlightDnsChecks.get(hostKey) === run) {
+          this.inFlightDnsChecks.delete(hostKey)
+        }
+      })
+
+    this.inFlightDnsChecks.set(hostKey, run)
+    return run
+  }
+
   open(rawUrl: string): ActionResult {
     const parsed = validatePublicHttpUrl(rawUrl)
     if (!parsed) {
@@ -323,25 +360,37 @@ export class SafeLinkViewerManager {
       }
     })
 
-    // Block private/LAN/file/non-HTTP(S) navigation & subresource SSRF
+    // Block private/LAN/file/non-HTTP(S) navigation & subresource SSRF (including DNS rebinding)
     ses.webRequest.onBeforeRequest((details, callback) => {
+      let u: URL
       try {
-        const u = new URL(details.url)
-        if (u.protocol === 'data:' || u.protocol === 'blob:') {
-          callback({ cancel: false })
-          return
-        }
-        if (
-          (u.protocol !== 'https:' && u.protocol !== 'http:') ||
-          isPrivateOrLocalHost(u.hostname)
-        ) {
-          callback({ cancel: true })
-          return
-        }
-        callback({ cancel: false })
+        u = new URL(details.url)
       } catch {
         callback({ cancel: true })
+        return
       }
+      if (u.protocol === 'data:' || u.protocol === 'blob:') {
+        callback({ cancel: false })
+        return
+      }
+      if (
+        (u.protocol !== 'https:' && u.protocol !== 'http:') ||
+        isPrivateOrLocalHost(u.hostname)
+      ) {
+        callback({ cancel: true })
+        return
+      }
+
+      const hostKey = u.hostname.toLowerCase()
+      const cachedUntil = this.verifiedDnsHosts.get(hostKey)
+      if (cachedUntil !== undefined && cachedUntil > Date.now()) {
+        callback({ cancel: false })
+        return
+      }
+
+      void this.checkPublicDnsCached(hostKey).then((allowed) => {
+        callback({ cancel: !allowed })
+      })
     })
 
     // Strip Referer header for extra privacy
@@ -367,6 +416,12 @@ export class SafeLinkViewerManager {
         contextIsolation: true,
         nodeIntegration: false
       }
+    })
+
+    // Lock down the toolbar window so it can never navigate or spawn popups
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (event) => {
+      event.preventDefault()
     })
 
     const view = new WebContentsView({

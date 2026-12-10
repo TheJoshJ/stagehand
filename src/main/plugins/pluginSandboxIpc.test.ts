@@ -48,10 +48,14 @@ const browserWindowMock = vi.hoisted(() => ({
   fromWebContents: vi.fn(() => null as unknown)
 }))
 
+const shellMock = vi.hoisted(() => ({
+  openExternal: vi.fn()
+}))
+
 vi.mock('electron', () => ({
   BrowserWindow: browserWindowMock,
   ipcMain: ipcHarness.ipcMain,
-  shell: { openExternal: vi.fn() },
+  shell: shellMock,
   globalShortcut: { register: vi.fn(() => true), unregister: vi.fn(), isRegistered: vi.fn(() => false) }
 }))
 
@@ -96,7 +100,8 @@ describe('executePluginHttpFetch security controls', () => {
         url: 'https://api.example.com/start',
         grantedPermissions: ['network:https://api.example.com/*'],
         getSecret: () => undefined,
-        onBlocked
+        onBlocked,
+        assertPublicDns: async () => {}
       })
     ).rejects.toThrow(/not granted/i)
 
@@ -142,7 +147,8 @@ describe('executePluginHttpFetch security controls', () => {
         'network:https://api.example.com/*',
         'network:https://cdn.other.example/*'
       ],
-      getSecret: (key) => (key === 'apiKey' ? 'super-secret-value' : undefined)
+      getSecret: (key) => (key === 'apiKey' ? 'super-secret-value' : undefined),
+      assertPublicDns: async () => {}
     })
 
     expect(res.ok).toBe(true)
@@ -192,9 +198,91 @@ describe('executePluginHttpFetch security controls', () => {
       executePluginHttpFetch({
         url: 'https://api.example.com/huge',
         grantedPermissions: ['network:https://api.example.com/*'],
-        getSecret: () => undefined
+        getSecret: () => undefined,
+        assertPublicDns: async () => {}
       })
     ).rejects.toThrow(/5 MB/i)
+  })
+
+  it('rejects non-http(s) protocols in executePluginHttpFetch even when ws permission is granted', async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      executePluginHttpFetch({
+        url: 'ws://127.0.0.1:4455/socket',
+        grantedPermissions: ['network:ws://127.0.0.1:4455/*'],
+        getSecret: () => undefined
+      })
+    ).rejects.toThrow(/not allowed for http/i)
+
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('enforces public DNS check on initial and redirect hops while permitting explicit localhost grants', async () => {
+    // 1. Initial hop DNS-to-localhost SSRF blocked before fetch
+    const fetchMock1 = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchMock1)
+    const dnsFailInitial = vi.fn(async (host: string) => {
+      throw new Error(`Blocked hostname resolving to private address: ${host}`)
+    })
+
+    await expect(
+      executePluginHttpFetch({
+        url: 'https://rebind.example.com/data',
+        grantedPermissions: ['network:https://rebind.example.com/*'],
+        getSecret: () => undefined,
+        assertPublicDns: dnsFailInitial
+      })
+    ).rejects.toThrow(/private address/i)
+    expect(dnsFailInitial).toHaveBeenCalledWith('rebind.example.com')
+    expect(fetchMock1).not.toHaveBeenCalled()
+
+    // 2. Redirect hop DNS-to-localhost SSRF blocked before following redirect
+    const fetchMock2 = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: 'https://evil-rebind.example.com/admin' }
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock2)
+    const dnsCheckHop = vi.fn(async (host: string) => {
+      if (host === 'evil-rebind.example.com') {
+        throw new Error(`Blocked hostname resolving to private address: ${host}`)
+      }
+    })
+
+    await expect(
+      executePluginHttpFetch({
+        url: 'https://api.example.com/start',
+        grantedPermissions: [
+          'network:https://api.example.com/*',
+          'network:https://evil-rebind.example.com/*'
+        ],
+        getSecret: () => undefined,
+        assertPublicDns: dnsCheckHop
+      })
+    ).rejects.toThrow(/private address/i)
+    expect(dnsCheckHop).toHaveBeenCalledWith('api.example.com')
+    expect(dnsCheckHop).toHaveBeenCalledWith('evil-rebind.example.com')
+    expect(fetchMock2).toHaveBeenCalledTimes(1)
+
+    // 3. Explicit localhost grant skips public DNS check so local plugins like OBS keep working
+    const fetchMock3 = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('local-ok'))
+    vi.stubGlobal('fetch', fetchMock3)
+    const dnsMustNotRun = vi.fn(async () => {
+      throw new Error('Should not run DNS guard on explicit localhost')
+    })
+
+    const localRes = await executePluginHttpFetch({
+      url: 'http://127.0.0.1:4455/status',
+      grantedPermissions: ['network:http://127.0.0.1:4455/*'],
+      getSecret: () => undefined,
+      assertPublicDns: dnsMustNotRun
+    })
+    expect(localRes.ok).toBe(true)
+    expect(localRes.bodyText).toBe('local-ok')
+    expect(dnsMustNotRun).not.toHaveBeenCalled()
   })
 
   it('reads plugin storage into a null-prototype object and enforces the 2 MB write cap', () => {
@@ -247,7 +335,13 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
     vi.restoreAllMocks()
   })
 
-  function setupIpc(pluginsBySender: Map<number, SandboxPluginRecord>) {
+  function setupIpc(
+    pluginsBySender: Map<number, SandboxPluginRecord>,
+    options?: {
+      rolesBySender?: Map<number, 'worker' | 'panel'>
+      secretsByPlugin?: Map<string, Record<string, string>>
+    }
+  ) {
     const commandRegistry = new PluginCommandRegistry()
     const hotkeyManager = new PluginHotkeyManager(vi.fn(), {
       register: vi.fn(() => true),
@@ -314,10 +408,12 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
       },
       getSenderIdentity: (senderId) => {
         const rec = pluginsBySender.get(senderId)
-        return rec ? { pluginId: rec.id, role: 'worker' } : undefined
+        if (!rec) return undefined
+        const role = options?.rolesBySender?.get(senderId) ?? 'worker'
+        return { pluginId: rec.id, role }
       },
       getEnabledPlugin: (pluginId) => pluginsById.get(pluginId),
-      getPluginSecrets: () => ({}),
+      getPluginSecrets: (pluginId) => options?.secretsByPlugin?.get(pluginId) ?? {},
       resolveEffectiveSettings: () => ({}),
       getPluginStoragePath: () => '',
       socketManager: {} as PluginSocketManager,
@@ -691,6 +787,71 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
         event: expect.objectContaining({ id: 'plugin:se:tip-1', type: 'tip' })
       })
     )
+
+    controller.dispose()
+  })
+
+  it('restricts stagehand-plugin:secrets-get strictly to worker role (rejects panel role)', () => {
+    const plugin = makePluginRecord('vault', ['secrets'])
+    const { controller, invoke } = setupIpc(
+      new Map([
+        [10, plugin],
+        [11, plugin]
+      ]),
+      {
+        rolesBySender: new Map([
+          [10, 'worker'],
+          [11, 'panel']
+        ]),
+        secretsByPlugin: new Map([['vault', { apiKey: 'super-secret-token' }]])
+      }
+    )
+
+    // Panel role must NEVER read raw secrets directly
+    expect(() => invoke('stagehand-plugin:secrets-get', 11, 'apiKey')).toThrow(/worker/i)
+    // Worker role with 'secrets' permission succeeds
+    expect(invoke('stagehand-plugin:secrets-get', 10, 'apiKey')).toBe('super-secret-token')
+    expect(invoke('stagehand-plugin:secrets-get', 10, 'missing')).toBeNull()
+
+    controller.dispose()
+  })
+
+  it('restricts stagehand-plugin:open-external to panel role, validates URLs, and enforces rate limit', () => {
+    shellMock.openExternal.mockClear()
+    const plugin = makePluginRecord('links', [])
+    const { controller, invoke } = setupIpc(
+      new Map([
+        [10, plugin],
+        [11, plugin]
+      ]),
+      {
+        rolesBySender: new Map([
+          [10, 'worker'],
+          [11, 'panel']
+        ])
+      }
+    )
+
+    // Hidden worker cannot pop external URLs
+    expect(() => invoke('stagehand-plugin:open-external', 10, 'https://example.com')).toThrow(
+      /panel/i
+    )
+    expect(shellMock.openExternal).not.toHaveBeenCalled()
+
+    // Unsafe URLs from panel are rejected without opening or consuming rate limit
+    expect(invoke('stagehand-plugin:open-external', 11, 'javascript:alert(1)')).toBe(false)
+    expect(invoke('stagehand-plugin:open-external', 11, 'file:///etc/passwd')).toBe(false)
+    expect(invoke('stagehand-plugin:open-external', 11, 'https://user:pass@example.com')).toBe(false)
+    expect(shellMock.openExternal).not.toHaveBeenCalled()
+
+    // Valid URLs succeed up to rate limit (3 per 10s), 4th is blocked
+    expect(invoke('stagehand-plugin:open-external', 11, 'https://example.com/1')).toBe(true)
+    expect(invoke('stagehand-plugin:open-external', 11, 'https://example.com/2')).toBe(true)
+    expect(invoke('stagehand-plugin:open-external', 11, 'https://example.com/3')).toBe(true)
+    expect(() => invoke('stagehand-plugin:open-external', 11, 'https://example.com/4')).toThrow(
+      /rate limit/i
+    )
+    expect(shellMock.openExternal).toHaveBeenCalledTimes(3)
 
     controller.dispose()
   })

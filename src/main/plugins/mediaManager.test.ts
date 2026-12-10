@@ -18,6 +18,24 @@ import {
   PluginMediaManager
 } from './mediaManager'
 
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48])
+const MP3_BYTES = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(16, 0x01)])
+const WEBM_BYTES = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(20, 0x02)])
+const AVIF_BYTES = Buffer.from([
+  0x00, 0x00, 0x00, 0x18,
+  0x66, 0x74, 0x79, 0x70, // ftyp
+  0x61, 0x76, 0x69, 0x66  // avif
+])
+const GIF_BYTES = Buffer.from('GIF89a\x01\x00\x01\x00', 'binary')
+const OGG_BYTES = Buffer.from('OggS\x00\x02\x00\x00', 'binary')
+
+function makeWavBuffer(totalBytes: number, fillByte: number): Buffer {
+  const buf = Buffer.alloc(totalBytes, fillByte)
+  buf.write('RIFF', 0, 'ascii')
+  buf.write('WAVE', 8, 'ascii')
+  return buf
+}
+
 describe('PluginMediaManager', () => {
   const tempDirs: string[] = []
 
@@ -47,10 +65,10 @@ describe('PluginMediaManager', () => {
     const audioPath = join(sourceDir, 'airhorn.mp3')
     const videoPath = join(sourceDir, 'alert.webm')
     const avifPath = join(sourceDir, 'hero.avif')
-    writeFileSync(imgPath, Buffer.from('fake-png-bytes'))
-    writeFileSync(audioPath, Buffer.from('fake-mp3-bytes-1234'))
-    writeFileSync(videoPath, Buffer.from('fake-webm-bytes-12345678'))
-    writeFileSync(avifPath, Buffer.from('fake-avif'))
+    writeFileSync(imgPath, PNG_BYTES)
+    writeFileSync(audioPath, MP3_BYTES)
+    writeFileSync(videoPath, WEBM_BYTES)
+    writeFileSync(avifPath, AVIF_BYTES)
 
     const imported = manager.importFiles(
       'Sponsor-Slideshow',
@@ -91,7 +109,7 @@ describe('PluginMediaManager', () => {
       name: 'hero.avif',
       kind: 'image',
       mime: 'image/avif',
-      sizeBytes: 9
+      sizeBytes: AVIF_BYTES.length
     })
 
     const mediaDir = manager.getMediaDir('sponsor-slideshow')
@@ -119,7 +137,7 @@ describe('PluginMediaManager', () => {
     writeFileSync(exePath, 'nope')
     writeFileSync(htmlPath, '<script>alert(1)</script>')
     writeFileSync(jsPath, 'console.log(1)')
-    writeFileSync(validPath, 'png')
+    writeFileSync(validPath, PNG_BYTES)
     mkdirSync(subDir)
 
     expect(() => manager.importFiles('demo-plugin', [exePath], null)).toThrow(/unsupported/i)
@@ -158,8 +176,8 @@ describe('PluginMediaManager', () => {
     })
     const clipA = join(sourceDir, 'clipA.wav')
     const clipB = join(sourceDir, 'clipB.wav')
-    writeFileSync(clipA, Buffer.alloc(900, 1))
-    writeFileSync(clipB, Buffer.alloc(700, 2))
+    writeFileSync(clipA, makeWavBuffer(900, 1))
+    writeFileSync(clipB, makeWavBuffer(700, 2))
     expect(byteCappedManager.importFiles('soundboard', [clipA], null)).toHaveLength(1)
     expect(() => byteCappedManager.importFiles('soundboard', [clipB], null)).toThrow(
       /total storage limit/i
@@ -171,11 +189,11 @@ describe('PluginMediaManager', () => {
     const tinyFiles: string[] = []
     for (let i = 0; i < MAX_PLUGIN_MEDIA_FILES; i++) {
       const p = join(sourceDir, `slide-${i}.png`)
-      writeFileSync(p, `img-${i}`)
+      writeFileSync(p, Buffer.concat([PNG_BYTES, Buffer.from(`-${i}`)]))
       tinyFiles.push(p)
     }
     const extraFile = join(sourceDir, 'slide-101.png')
-    writeFileSync(extraFile, 'img-101')
+    writeFileSync(extraFile, Buffer.concat([PNG_BYTES, Buffer.from('-101')]))
 
     const imported100 = countManager.importFiles('slides', tinyFiles, null)
     expect(imported100).toHaveLength(MAX_PLUGIN_MEDIA_FILES)
@@ -188,8 +206,8 @@ describe('PluginMediaManager', () => {
 
     const aPath = join(sourceDir, 'first.gif')
     const bPath = join(sourceDir, 'second.ogg')
-    writeFileSync(aPath, 'gif-data')
-    writeFileSync(bPath, 'ogg-data')
+    writeFileSync(aPath, GIF_BYTES)
+    writeFileSync(bPath, OGG_BYTES)
 
     const [first, second] = manager.importFiles('alerts', [aPath, bPath], null)
     const [other] = manager.importFiles('other-plugin', [aPath], null)
@@ -224,5 +242,57 @@ describe('PluginMediaManager', () => {
     manager.clearPlugin('alerts')
     expect(existsSync(alertsDir)).toBe(false)
     expect(manager.list('other-plugin', null).map((a) => a.id)).toEqual([other.id])
+  })
+
+  it('validates magic bytes on import and rejects spoofed HTML/executables renamed to media extensions', () => {
+    const { baseDir, sourceDir } = setupFixture()
+    const manager = new PluginMediaManager(baseDir)
+
+    const spoofedHtmlPng = join(sourceDir, 'fake.png')
+    const spoofedExePng = join(sourceDir, 'payload.png')
+    const spoofedMp3 = join(sourceDir, 'fake.mp3')
+    const spoofedMp4 = join(sourceDir, 'fake.mp4')
+    const spoofedSvg = join(sourceDir, 'fake.svg')
+    const emptyPng = join(sourceDir, 'empty.png')
+
+    writeFileSync(spoofedHtmlPng, '<html><body><script>alert(1)</script></body></html>')
+    writeFileSync(spoofedExePng, Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]))
+    writeFileSync(spoofedMp3, 'not-actually-mp3')
+    writeFileSync(spoofedMp4, 'not-actually-mp4-container')
+    writeFileSync(spoofedSvg, '<html>not svg</html>')
+    writeFileSync(emptyPng, '')
+
+    for (const badPath of [spoofedHtmlPng, spoofedExePng, spoofedMp3, spoofedMp4, spoofedSvg, emptyPng]) {
+      expect(() => manager.importFiles('demo-plugin', [badPath], null)).toThrow(/do not match/i)
+    }
+    expect(manager.list('demo-plugin', null)).toEqual([])
+
+    // Valid headers for remaining formats succeed
+    const jpgPath = join(sourceDir, 'photo.jpg')
+    const webpPath = join(sourceDir, 'banner.webp')
+    const svgPath = join(sourceDir, 'logo.svg')
+    const xmlSvgPath = join(sourceDir, 'logo-xml.svg')
+    const rawMp3Path = join(sourceDir, 'sync.mp3')
+    const mp4Path = join(sourceDir, 'clip.mp4')
+    const m4aPath = join(sourceDir, 'voice.m4a')
+
+    writeFileSync(jpgPath, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]))
+    const webpBuf = Buffer.alloc(16, 0)
+    webpBuf.write('RIFF', 0, 'ascii')
+    webpBuf.write('WEBP', 8, 'ascii')
+    writeFileSync(webpPath, webpBuf)
+    writeFileSync(svgPath, '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/></svg>')
+    writeFileSync(xmlSvgPath, '<?xml version="1.0" encoding="UTF-8"?><svg/>')
+    writeFileSync(rawMp3Path, Buffer.from([0xff, 0xfb, 0x90, 0x00]))
+    const ftypBuf = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
+    writeFileSync(mp4Path, ftypBuf)
+    writeFileSync(m4aPath, ftypBuf)
+
+    const imported = manager.importFiles(
+      'demo-plugin',
+      [jpgPath, webpPath, svgPath, xmlSvgPath, rawMp3Path, mp4Path, m4aPath],
+      null
+    )
+    expect(imported).toHaveLength(7)
   })
 })

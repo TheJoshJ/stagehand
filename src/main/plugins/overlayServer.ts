@@ -7,9 +7,35 @@ import { parseByteRange, resolveSafeFilePath } from './staticAssets'
 const DEFAULT_PORT = 47291
 const MAX_PORT_ATTEMPTS = 9
 export const MAX_OVERLAY_STATE_BYTES = 1 * 1024 * 1024
+export const MAX_SSE_PER_PLUGIN = 16
+export const MAX_SSE_TOTAL = 64
 
 const OVERLAY_HTML_CSP =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'"
+
+const MEDIA_SANDBOX_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+
+function isAllowedOverlayHost(hostHeader: string | undefined, boundPort: number | null): boolean {
+  if (typeof hostHeader !== 'string') return false
+  const normalized = hostHeader.trim().toLowerCase()
+  if (!normalized) return false
+  const allowed = new Set(['127.0.0.1', 'localhost', '[::1]'])
+  if (boundPort !== null) {
+    allowed.add(`127.0.0.1:${boundPort}`)
+    allowed.add(`localhost:${boundPort}`)
+    allowed.add(`[::1]:${boundPort}`)
+  }
+  return allowed.has(normalized)
+}
+
+function isSandboxMediaType(ext: string, mime: string): boolean {
+  return (
+    ext === '.svg' ||
+    mime.startsWith('image/') ||
+    mime.startsWith('audio/') ||
+    mime.startsWith('video/')
+  )
+}
 
 export interface OverlayPluginResolver {
   getOverlayPluginDir: (pluginId: string) => string | null
@@ -154,6 +180,13 @@ export class PluginOverlayServer {
 
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
     res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+
+    if (!isAllowedOverlayHost(req.headers.host, this.port)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end('Forbidden Host')
+      return
+    }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' })
@@ -207,13 +240,24 @@ export class PluginOverlayServer {
 
     // 2. Real-time Server-Sent Events stream
     if (subPath === 'events') {
+      const existingClients = this.sseClients.get(pluginId)
+      let totalClients = 0
+      for (const set of this.sseClients.values()) {
+        totalClients += set.size
+      }
+      if ((existingClients?.size ?? 0) >= MAX_SSE_PER_PLUGIN || totalClients >= MAX_SSE_TOTAL) {
+        res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8' })
+        res.end('Too Many SSE Connections')
+        return
+      }
+
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-store, no-cache, must-revalidate',
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no'
       })
-      let clients = this.sseClients.get(pluginId)
+      let clients = existingClients
       if (!clients) {
         clients = new Set()
         this.sseClients.set(pluginId, clients)
@@ -227,9 +271,16 @@ export class PluginOverlayServer {
         res.write(': connected\n\n')
       }
 
-      req.on('close', () => {
-        this.sseClients.get(pluginId)?.delete(res)
-      })
+      const cleanupClient = () => {
+        const set = this.sseClients.get(pluginId)
+        if (!set) return
+        set.delete(res)
+        if (set.size === 0) {
+          this.sseClients.delete(pluginId)
+        }
+      }
+      req.on('close', cleanupClient)
+      res.on('close', cleanupClient)
       return
     }
 
@@ -293,6 +344,8 @@ export class PluginOverlayServer {
       }
       if (ext === '.html' || ext === '.htm') {
         headers['Content-Security-Policy'] = OVERLAY_HTML_CSP
+      } else if (isSandboxMediaType(ext, resolved.mime)) {
+        headers['Content-Security-Policy'] = MEDIA_SANDBOX_CSP
       }
       res.writeHead(200, headers)
       res.end(body)
@@ -346,7 +399,8 @@ export class PluginOverlayServer {
         'Content-Length': String(chunkLength),
         'Content-Range': `bytes ${parsed.start}-${parsed.end}/${totalSize}`,
         'Accept-Ranges': 'bytes',
-        'Cache-Control': 'public, max-age=3600'
+        'Cache-Control': 'public, max-age=3600',
+        'Content-Security-Policy': MEDIA_SANDBOX_CSP
       })
       if (isHead) {
         res.end()
@@ -373,7 +427,8 @@ export class PluginOverlayServer {
       'Content-Type': resolved.mime,
       'Content-Length': String(totalSize),
       'Accept-Ranges': 'bytes',
-      'Cache-Control': 'public, max-age=3600'
+      'Cache-Control': 'public, max-age=3600',
+      'Content-Security-Policy': MEDIA_SANDBOX_CSP
     })
     if (isHead || totalSize === 0) {
       res.end()

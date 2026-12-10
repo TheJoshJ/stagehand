@@ -15,12 +15,7 @@ import type { ActionResult, AppIcon } from '@shared/types'
 
 export const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
-/** Any Tabler icon component. */
 export type IconComponent = typeof IconBolt
-
-/* ------------------------------------------------------------------ */
-/* Status & source labels                                              */
-/* ------------------------------------------------------------------ */
 
 export const PLUGIN_STATUS_STYLE: Record<PluginRuntimeStatus, { dot: string; label: string }> = {
   running: { dot: 'bg-emerald-400', label: 'Running' },
@@ -43,10 +38,6 @@ export function sourceSummary(source: PluginSource): string {
       return hostFromUrl(source.feedUrl)
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Catalog model                                                       */
-/* ------------------------------------------------------------------ */
 
 export type PreviewFn = (fn: () => Promise<ActionResult<PluginInstallPreview>>) => Promise<void>
 export type UpdateFn = (plugin: InstalledPluginView) => Promise<void>
@@ -107,7 +98,7 @@ export function sourceLabel(item: CatalogItem, feeds: PluginFeed[]): string {
   return item.feed ? feedText(item.feed, item.feed.url) : 'Unknown source'
 }
 
-export function cleanScreenshots(urls: string[] | undefined): string[] | undefined {
+function cleanScreenshots(urls: string[] | undefined): string[] | undefined {
   if (!Array.isArray(urls)) return undefined
   const out = [
     ...new Set(urls.filter((u): u is string => typeof u === 'string').map((u) => u.trim()).filter(Boolean))
@@ -115,13 +106,13 @@ export function cleanScreenshots(urls: string[] | undefined): string[] | undefin
   return out.length ? out : undefined
 }
 
-export function cleanText(text: string | undefined): string | undefined {
+function cleanText(text: string | undefined): string | undefined {
   if (typeof text !== 'string') return undefined
   const t = text.replace(/\r\n?/g, '\n').trim()
   return t ? t : undefined
 }
 
-export function cleanTags(tags: string[] | undefined): string[] | undefined {
+function cleanTags(tags: string[] | undefined): string[] | undefined {
   const out = [...new Set((tags ?? []).map((t) => t.trim()).filter(Boolean))]
   return out.length ? out : undefined
 }
@@ -201,11 +192,7 @@ export function matchesQuery(item: CatalogItem, q: string): boolean {
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Tags                                                                */
-/* ------------------------------------------------------------------ */
-
-export const CAPABILITY_TAGS: Array<[(p: PluginPermission) => boolean, string]> = [
+const CAPABILITY_TAGS: Array<[(p: PluginPermission) => boolean, string]> = [
   [(p) => p === 'twitch:events:read', 'Twitch Events'],
   [(p) => p === 'activity:write', 'Activity Feed'],
   [(p) => p === 'twitch:chat:read' || p === 'twitch:chat:send', 'Twitch Chat'],
@@ -231,10 +218,6 @@ export function itemTags(item: CatalogItem): string[] {
   return inferred.slice(0, 2)
 }
 
-/* ------------------------------------------------------------------ */
-/* Images & generated banner artwork                                   */
-/* ------------------------------------------------------------------ */
-
 /** Only remote https images (or inline data images) are rendered as banners and screenshots. */
 export function safeImageUrl(url: string | undefined): string | null {
   if (!url) return null
@@ -247,7 +230,7 @@ export function safeImageUrl(url: string | undefined): string | null {
 }
 
 /** FNV-1a — stable per plugin id so every plugin keeps the same artwork. */
-export function hashId(id: string): number {
+function hashId(id: string): number {
   let h = 2166136261
   for (let i = 0; i < id.length; i++) {
     h ^= id.charCodeAt(i)
@@ -256,7 +239,7 @@ export function hashId(id: string): number {
   return h >>> 0
 }
 
-export const BANNER_HUES = [356, 14, 34, 152, 178, 204, 228, 262, 292, 326]
+const BANNER_HUES = [356, 14, 34, 152, 178, 204, 228, 262, 292, 326]
 
 export function bannerArt(id: string) {
   const h = hashId(id)

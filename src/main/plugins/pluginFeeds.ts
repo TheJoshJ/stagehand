@@ -62,9 +62,7 @@ async function readResponseBufferCapped(
     if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
       try {
         await response.body?.cancel()
-      } catch {
-        // ignore
-      }
+      } catch {}
       throw new Error(limitErrorMessage)
     }
   }
@@ -89,9 +87,7 @@ async function readResponseBufferCapped(
       if (totalBytes > maxBytes) {
         try {
           await reader.cancel()
-        } catch {
-          // ignore
-        }
+        } catch {}
         throw new Error(limitErrorMessage)
       }
       chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength))
@@ -122,9 +118,7 @@ export async function probeFeedUrl(url: string): Promise<boolean> {
     })
     try {
       await response.body?.cancel()
-    } catch {
-      // ignore
-    }
+    } catch {}
     return response.ok
   } catch {
     return false
@@ -139,42 +133,54 @@ export async function probeFeedUrl(url: string): Promise<boolean> {
  * which reflects new commits immediately, falling back to the raw URL on rate-limit/error.
  */
 export async function fetchFeedJsonText(url: string, signal: AbortSignal): Promise<string> {
-  await assertSafeRemoteHttpsUrl(url)
+  const parsedUrl = await assertSafeRemoteHttpsUrl(url)
 
-  const rawMatch =
-    /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/i.exec(url)
-  if (rawMatch) {
-    const [, owner, repo, ref, filePath] = rawMatch
-    try {
-      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${filePath}?ref=${encodeURIComponent(ref)}`
-      const { response: apiRes } = await fetchWithSafeRedirects(apiUrl, {
-        signal,
-        headers: {
-          Accept: 'application/vnd.github.raw+json',
-          'User-Agent': 'Stagehand-PluginHost'
-        },
-        validateUrl: validateHttpsHop
-      })
-      if (apiRes.ok) {
-        const buf = await readResponseBufferCapped(
-          apiRes,
-          MAX_FEED_JSON_BYTES,
-          'Plugin feed JSON exceeds 5 MB safety limit.'
-        )
-        return buf.toString('utf-8')
-      }
+  if (parsedUrl.hostname.toLowerCase() === 'raw.githubusercontent.com' && !parsedUrl.port) {
+    const rawSegments = parsedUrl.pathname.split('/').filter((s) => s.length > 0)
+    if (rawSegments.length >= 4) {
+      let decodedSegments: string[] | null = null
       try {
-        await apiRes.body?.cancel()
+        decodedSegments = rawSegments.map((seg) => decodeURIComponent(seg))
       } catch {
-        // ignore
+        decodedSegments = null
       }
-    } catch {
-      // Fall through to direct raw URL
+      if (
+        decodedSegments &&
+        decodedSegments.every((seg) => seg !== '.' && seg !== '..')
+      ) {
+        const [owner, repo, ref, ...fileSegments] = decodedSegments
+        const encodedPath = fileSegments.map((seg) => encodeURIComponent(seg)).join('/')
+        try {
+          const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`
+          const { response: apiRes } = await fetchWithSafeRedirects(apiUrl, {
+            signal,
+            headers: {
+              Accept: 'application/vnd.github.raw+json',
+              'User-Agent': 'Stagehand-PluginHost'
+            },
+            validateUrl: validateHttpsHop
+          })
+          if (apiRes.ok) {
+            const buf = await readResponseBufferCapped(
+              apiRes,
+              MAX_FEED_JSON_BYTES,
+              'Plugin feed JSON exceeds 5 MB safety limit.'
+            )
+            return buf.toString('utf-8')
+          }
+          try {
+            await apiRes.body?.cancel()
+          } catch {}
+        } catch {
+          // Fall through to direct raw URL
+        }
+      }
     }
   }
 
-  const bustUrl = `${url}${url.includes('?') ? '&' : '?'}_t=${Date.now()}`
-  const { response: res } = await fetchWithSafeRedirects(bustUrl, {
+  const bustUrl = new URL(parsedUrl.toString())
+  bustUrl.searchParams.set('_t', String(Date.now()))
+  const { response: res } = await fetchWithSafeRedirects(bustUrl.toString(), {
     signal,
     headers: { 'Cache-Control': 'no-cache' },
     validateUrl: validateHttpsHop
@@ -182,9 +188,7 @@ export async function fetchFeedJsonText(url: string, signal: AbortSignal): Promi
   if (!res.ok) {
     try {
       await res.body?.cancel()
-    } catch {
-      // ignore
-    }
+    } catch {}
     throw new Error(`HTTP ${res.status}`)
   }
   const buf = await readResponseBufferCapped(
@@ -297,9 +301,7 @@ export async function fetchLatestGithubRelease(
     if (!res.ok) {
       try {
         await res.body?.cancel()
-      } catch {
-        // ignore
-      }
+      } catch {}
       throw new Error(`GitHub release lookup failed (${res.status})`)
     }
     const buf = await readResponseBufferCapped(
@@ -337,9 +339,7 @@ export async function downloadBuffer(url: string): Promise<Buffer> {
     if (!res.ok) {
       try {
         await res.body?.cancel()
-      } catch {
-        // ignore
-      }
+      } catch {}
       throw new Error(`Download failed (HTTP ${res.status})`)
     }
     return await readResponseBufferCapped(

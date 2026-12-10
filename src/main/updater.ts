@@ -1,9 +1,8 @@
 import { app } from 'electron'
 import { autoUpdater, type ProgressInfo, type UpdateInfo } from 'electron-updater'
+import { GITHUB_REPO_NAME, GITHUB_REPO_OWNER } from '@shared/constants'
 import type { ActionResult, UpdateState } from '@shared/types'
 
-export const GITHUB_REPO_OWNER = 'TheJoshJ'
-export const GITHUB_REPO_NAME = 'stagehand'
 export const GITHUB_LATEST_RELEASE_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`
 export const GITHUB_RELEASES_BASE_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/`
 
@@ -230,6 +229,8 @@ export class UpdaterManager {
 
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
+    autoUpdater.allowPrerelease = false
+    autoUpdater.allowDowngrade = false
 
     this.handleCheckingForUpdate = () => {
       if (this.state.status === 'downloaded') {

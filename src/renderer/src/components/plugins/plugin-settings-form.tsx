@@ -247,10 +247,6 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Hotkeys                                                             */
-/* ------------------------------------------------------------------ */
-
 const IS_MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
 
 const CODE_KEYS: Record<string, string> = {
@@ -309,7 +305,7 @@ function acceleratorKey(e: KeyboardEvent): string | null {
 type RecordResult = { kind: 'cancel' } | { kind: 'wait'; hint?: string } | { kind: 'done'; accelerator: string }
 
 /** Turns a keydown into an Electron accelerator (e.g. `CommandOrControl+Shift+D`, `Alt+F9`). */
-export function keyEventToAccelerator(e: KeyboardEvent): RecordResult {
+function keyEventToAccelerator(e: KeyboardEvent): RecordResult {
   const hasModifier = e.ctrlKey || e.altKey || e.shiftKey || e.metaKey
   if (e.key === 'Escape' && !hasModifier) return { kind: 'cancel' }
   const key = acceleratorKey(e)
@@ -335,7 +331,7 @@ export function keyEventToAccelerator(e: KeyboardEvent): RecordResult {
 }
 
 /** Short display form: `CommandOrControl+Shift+D` → `Ctrl+Shift+D` (`⌘+Shift+D` on macOS). */
-export function formatAccelerator(accelerator: string): string {
+function formatAccelerator(accelerator: string): string {
   return accelerator
     .split('+')
     .map((part) => {

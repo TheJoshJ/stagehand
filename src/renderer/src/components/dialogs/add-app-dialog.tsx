@@ -4,10 +4,11 @@ import { IconCheck, IconPlus, IconRefresh, IconSearch, IconTrash, IconUpload } f
 import { cn } from '@/lib/utils'
 import { AppIconView, HERO_ICON_LIST, searchHeroIcons } from '@/lib/app-icons'
 import { toast } from '@/lib/toast'
-import { useDashboard, useShell } from '@/state/dashboard'
+import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
+import { useShell } from '@/state/shell'
 import { appPanelId } from '@/lib/layout-tree'
-import { FieldLabel } from '@/components/panel'
+import { FieldLabel } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -288,7 +289,6 @@ export function AddAppDialog() {
   const faviconForRef = React.useRef<string | null>(null)
   const fetchSeqRef = React.useRef(0)
 
-  // Reset the form each time the dialog opens.
   React.useEffect(() => {
     if (!addAppOpen) return
     const app: LeftAppItem | null = editingApp
@@ -334,7 +334,6 @@ export function AddAppDialog() {
     }
   }, [])
 
-  // Debounced favicon lookup as the URL changes.
   React.useEffect(() => {
     if (!addAppOpen || iconMode !== 'favicon' || !urlValid) return
     const target = normalizeUrl(trimmedUrl)
@@ -383,7 +382,6 @@ export function AddAppDialog() {
       if (r.data) {
         setApps(r.data)
         if (!isEdit) {
-          // Dock the newly added website right away.
           const known = new Set(apps.apps.map((a) => a.id))
           const added = r.data.apps.find((a) => !known.has(a.id))
           if (added) openPanel(appPanelId(added.id))

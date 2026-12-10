@@ -24,10 +24,6 @@ import {
 } from './plugin-helpers'
 import { PluginIcon, StatusDot, TagRow } from './plugin-primitives'
 
-/* ------------------------------------------------------------------ */
-/* Banner                                                              */
-/* ------------------------------------------------------------------ */
-
 /** Generated obsidian artwork for plugins without a custom banner. */
 export function BannerArt({ id, icon, emblem }: { id: string; icon?: AppIcon; emblem: boolean }) {
   const { hue, x, y } = bannerArt(id)
@@ -103,10 +99,6 @@ export function BannerBadge({ tone, children }: { tone: 'update' | 'quiet'; chil
     </span>
   )
 }
-
-/* ------------------------------------------------------------------ */
-/* Marketplace card                                                    */
-/* ------------------------------------------------------------------ */
 
 export type ListTab = 'browse' | 'installed' | 'updates'
 

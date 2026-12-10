@@ -1,3 +1,4 @@
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type { TwitchAuthState } from '@shared/types'
 
 /** Virtual native view id of the embedded Twitch popout Viewer Card (shared with main). */
@@ -13,10 +14,7 @@ export function viewerCardUrlFor(
   userName: string | null | undefined,
   channelOverride?: string | null
 ): string | null {
-  const channel = (channelOverride || auth.broadcaster?.login || auth.watchChannel || '')
-    .trim()
-    .toLowerCase()
-    .replace(/^[@#]/, '')
+  const channel = normalizeTwitchLogin(channelOverride || auth.broadcaster?.login || auth.watchChannel || '')
   const user = (userName ?? '').trim()
   if (auth.mode === 'demo' || !channel || !user) return null
   return `https://www.twitch.tv/popout/${encodeURIComponent(channel)}/viewercard/${encodeURIComponent(user)}`

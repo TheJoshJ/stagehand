@@ -5,10 +5,13 @@ import { join } from 'path'
 import AdmZip from 'adm-zip'
 import { isPrivateOrLocalHost } from '../net/urlGuard'
 import {
+  MAX_MANIFEST_BYTES,
   MAX_ZIP_FILES,
   MAX_ZIP_UNCOMPRESSED_BYTES,
   diffPermissions,
   extractPluginZipSafe,
+  inspectPluginZip,
+  isSafeRelativePath,
   isSafeStorageKey,
   isUrlAllowedByPermissions,
   isValidPermission,
@@ -254,5 +257,89 @@ describe('plugin permissions & manifest validation', () => {
       expect(capped.manifest.hotkeys?.[0].id).toBe('hk-0')
       expect(capped.manifest.hotkeys?.[15].id).toBe('hk-15')
     }
+  })
+
+  it('rejects URL userinfo (credentials) in both isValidPermission and isUrlAllowedByPermissions', () => {
+    expect(isValidPermission('network:https://user:pass@api.example.com/*')).toBe(false)
+    expect(isValidPermission('network:https://user@api.example.com/*')).toBe(false)
+    expect(isValidPermission('network:wss://:secret@ws.example.com/*')).toBe(false)
+
+    const perms = ['network:https://api.example.com/*'] as const
+    expect(isUrlAllowedByPermissions('https://user:pass@api.example.com/v1', perms)).toEqual({
+      allowed: false,
+      reason: expect.stringMatching(/userinfo|credentials/i)
+    })
+    expect(isUrlAllowedByPermissions('https://user@api.example.com/v1', perms).allowed).toBe(false)
+    expect(isUrlAllowedByPermissions('https://:pass@api.example.com/v1', perms).allowed).toBe(false)
+
+    // Defense in depth: even if a persisted permission somehow contained userinfo, it must not grant access
+    const poisonedPerms = ['network:https://user:pass@api.example.com/*'] as unknown as readonly (
+      `network:${string}`
+    )[]
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1', poisonedPerms).allowed).toBe(false)
+  })
+
+  it('enforces segment-boundary matching for network wildcards', () => {
+    const noTrailingSlash = ['network:https://api.example.com/v1*'] as const
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1', noTrailingSlash).allowed).toBe(true)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1/', noTrailingSlash).allowed).toBe(true)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1/users', noTrailingSlash).allowed).toBe(true)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v10', noTrailingSlash).allowed).toBe(false)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1-admin', noTrailingSlash).allowed).toBe(false)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v10/users', noTrailingSlash).allowed).toBe(false)
+
+    const withTrailingSlash = ['network:https://api.example.com/v1/*'] as const
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1/', withTrailingSlash).allowed).toBe(true)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1/users', withTrailingSlash).allowed).toBe(true)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v1', withTrailingSlash).allowed).toBe(false)
+    expect(isUrlAllowedByPermissions('https://api.example.com/v10', withTrailingSlash).allowed).toBe(false)
+  })
+
+  it('rejects oversized plugin.json in inspectPluginZip before parsing', () => {
+    const zip = new AdmZip()
+    const oversized = JSON.stringify({
+      id: 'big-manifest',
+      name: 'Big',
+      version: '1.0.0',
+      entry: 'worker.js',
+      description: 'x'.repeat(MAX_MANIFEST_BYTES + 1024)
+    })
+    zip.addFile('plugin.json', Buffer.from(oversized, 'utf-8'))
+
+    const res = inspectPluginZip(zip.toBuffer())
+    expect(res.ok).toBe(false)
+    if (!res.ok) {
+      expect(res.error).toMatch(/maximum allowed size/i)
+    }
+  })
+
+  it('rejects Windows reserved names and drive letters in isSafeRelativePath and extractPluginZipSafe', () => {
+    const unsafePaths = [
+      'CON',
+      'con.txt',
+      'sub/NUL.js',
+      'assets/PRN.png',
+      'AUX',
+      'COM1.json',
+      'nested/lpt9.html',
+      'C:evil.js',
+      'C:/evil.js',
+      'sub/file.txt:ads'
+    ]
+    for (const p of unsafePaths) {
+      expect(isSafeRelativePath(p), `expected "${p}" to be unsafe`).toBe(false)
+    }
+    expect(isSafeRelativePath('dist/console.js')).toBe(true)
+    expect(isSafeRelativePath('assets/my icon.png')).toBe(true)
+
+    const parent = mkdtempSync(join(tmpdir(), 'stagehand-zip-winname-'))
+    tempDirs.push(parent)
+    const destDir = join(parent, 'extracted')
+
+    const zip = new AdmZip()
+    zip.addFile('sub/CON.txt', Buffer.from('nope'))
+
+    expect(() => extractPluginZipSafe(zip.toBuffer(), '', destDir)).toThrow(/unsafe path/i)
+    expect(existsSync(destDir)).toBe(false)
   })
 })

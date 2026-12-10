@@ -43,7 +43,7 @@ export interface DockRootDropTarget {
 export type DockDropTarget = DockPaneDropTarget | DockRootDropTarget
 
 /** Slack (px) around the window before a drag counts as torn out of it. */
-export const TEAR_OUT_MARGIN = 18
+const TEAR_OUT_MARGIN = 18
 
 export function pointInWindow(x: number, y: number): boolean {
   return (
@@ -98,7 +98,7 @@ function inPaneHeader(x: number, y: number): boolean {
  * bottom strip a full-width row. There is deliberately no top strip so drops
  * onto tab bars along the top of the workspace are never intercepted.
  */
-export function hitTestRoot(x: number, y: number, panelId: DockPanelId, tree: LayoutNode): DockRootDropTarget | null {
+function hitTestRoot(x: number, y: number, panelId: DockPanelId, tree: LayoutNode): DockRootDropTarget | null {
   const wsEl = document.querySelector<HTMLElement>('[data-dock-workspace]')
   if (!wsEl) return null
   const ws = wsEl.getBoundingClientRect()
@@ -136,7 +136,7 @@ export function hitTest(x: number, y: number, panelId: DockPanelId, tree: Layout
 }
 
 /** Finds the pane / zone under the pointer, or null for a no-op drop. */
-export function hitTestPane(x: number, y: number, panelId: DockPanelId, tree: LayoutNode): DockPaneDropTarget | null {
+function hitTestPane(x: number, y: number, panelId: DockPanelId, tree: LayoutNode): DockPaneDropTarget | null {
   const paneEls = document.querySelectorAll<HTMLElement>('[data-dock-pane]')
   for (const el of paneEls) {
     const r = el.getBoundingClientRect()

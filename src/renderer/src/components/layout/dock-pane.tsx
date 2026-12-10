@@ -15,8 +15,9 @@ import { appIdOf, channelOfPanel, isAppPanel, type DockPanelId, type PaneNode } 
 import { toast } from '@/lib/toast'
 import { forceNativeViewSync, registerNativeSlot } from '@/lib/native-views'
 import { VIEWER_CARD_VIEW_ID, viewerCardUrlFor } from '@/lib/viewer-card'
-import { useDashboard, useShell } from '@/state/dashboard'
+import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
+import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { UserCard } from '@/components/chat/user-card'
 import {
@@ -33,10 +34,6 @@ import { TwitchPlayerPanel } from '@/components/player/twitch-player-panel'
 import { StatsPanel } from '@/components/stream/stats-panel'
 import { PaneErrorBoundary } from '@/components/layout/pane-error-boundary'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
-
-/* ------------------------------------------------------------------ */
-/* Header controls                                                     */
-/* ------------------------------------------------------------------ */
 
 function EmptyAppsHeaderActions() {
   const { openAddApp } = useShell()
@@ -127,7 +124,6 @@ function ViewerHeaderActions() {
   )
 }
 
-/** Context-aware right-side header controls for the active tab. */
 function PanelActions({ panelId }: { panelId: DockPanelId }) {
   const appId = appIdOf(panelId)
   if (appId) return <AppPanelActions key={appId} appId={appId} />
@@ -150,10 +146,6 @@ function PanelActions({ panelId }: { panelId: DockPanelId }) {
       return <EmptyAppsHeaderActions />
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Tabs                                                                */
-/* ------------------------------------------------------------------ */
 
 function ActivityBadge() {
   const { events } = useDashboard()
@@ -315,10 +307,6 @@ function PaneHeader({ node }: { node: PaneNode }) {
     </header>
   )
 }
-
-/* ------------------------------------------------------------------ */
-/* Body                                                                */
-/* ------------------------------------------------------------------ */
 
 /**
  * Live Mode body of the viewer tab: the host rect the native Twitch popout
@@ -539,10 +527,6 @@ const PaneBody = React.memo(function PaneBody({
   )
 })
 
-/* ------------------------------------------------------------------ */
-/* Pane                                                                */
-/* ------------------------------------------------------------------ */
-
 function EmptyPaneBody() {
   const { isMainWindow } = useLayout()
   // Popout windows have no command palette: tabs arrive by drag only.
@@ -568,7 +552,6 @@ function EmptyPaneBody() {
   )
 }
 
-/** Accessible name of a pane: its active tab's label, or "Empty pane". */
 function usePaneLabel(node: PaneNode): string {
   const label = usePanelLabel(node.activeTab ?? 'apps-empty')
   return node.activeTab ? label : 'Empty pane'

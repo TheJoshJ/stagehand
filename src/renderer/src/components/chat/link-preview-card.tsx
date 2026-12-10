@@ -14,10 +14,6 @@ const CACHE_LIMIT = 150
 const EDGE_PAD = 8
 const ANCHOR_GAP = 6
 
-/* ------------------------------------------------------------------ */
-/* Module-level preview cache                                          */
-/* ------------------------------------------------------------------ */
-
 const previewCache = new Map<string, LinkPreviewData>()
 const inflight = new Map<string, Promise<LinkPreviewData>>()
 
@@ -50,21 +46,14 @@ function loadPreview(url: string): Promise<LinkPreviewData> {
   return p
 }
 
-/* ------------------------------------------------------------------ */
-/* Hover controller                                                    */
-/* ------------------------------------------------------------------ */
-
 interface PreviewState {
   url: string
   data: LinkPreviewData | null
 }
 
-export interface LinkHoverPreview {
-  /** Stable handlers to hand to `ChatMessageContent`. */
+interface LinkHoverPreview {
   hover: ChatLinkHoverHandlers
-  /** Render inside the positioned container. */
   layer: React.ReactNode
-  /** Close immediately (e.g. on user scroll). */
   close: () => void
 }
 
@@ -250,10 +239,6 @@ export function useLinkHoverPreview(
 
   return { hover, layer, close }
 }
-
-/* ------------------------------------------------------------------ */
-/* Card                                                                */
-/* ------------------------------------------------------------------ */
 
 const ACTION_BTN =
   'flex h-6 shrink-0 items-center gap-1 rounded-[4px] border border-[#2e2e2c] bg-[#1c1c1a] px-1.5 text-[11px] font-medium text-muted-foreground transition-colors outline-none hover:border-[#3a3a38] hover:bg-[#262624] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring'

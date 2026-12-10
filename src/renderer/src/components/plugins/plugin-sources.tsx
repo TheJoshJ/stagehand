@@ -13,8 +13,7 @@ import type { PluginFeed } from '@shared/plugin-types'
 import { errMsg, feedLabel, feedRepo, type IconComponent, type PreviewFn } from './plugin-helpers'
 import { BuiltInTag } from './plugin-primitives'
 
-/** One flat settings row: what the source is on the left, its control on the right. */
-export function SourceRow({
+function SourceRow({
   Icon,
   title,
   hint,
@@ -46,7 +45,7 @@ export function SourceRow({
   )
 }
 
-export function FeedRow({ feed }: { feed: PluginFeed }) {
+function FeedRow({ feed }: { feed: PluginFeed }) {
   const { setPlugins } = useDashboard()
   const [busy, setBusy] = React.useState(false)
   const count = feed.entries.length

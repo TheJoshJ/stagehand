@@ -10,7 +10,6 @@ import type {
   PluginStaticPermission
 } from '@shared/plugin-types'
 import { normalizeAppIcon } from '../store'
-import { isPrivateOrLocalHost } from '../net/urlGuard'
 
 const STATIC_PERMISSIONS = new Set<PluginStaticPermission>([
   'twitch:events:read',
@@ -30,9 +29,11 @@ const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/
 const HOTKEY_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/i
 const MAX_HOTKEYS_PER_PLUGIN = 16
 const FORBIDDEN_STORAGE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i
 
 export const MAX_ZIP_FILES = 1000
 export const MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+export const MAX_MANIFEST_BYTES = 512 * 1024
 
 export function isSafeStorageKey(key: unknown): key is string {
   if (typeof key !== 'string') return false
@@ -50,6 +51,7 @@ export function isValidPermission(perm: unknown): perm is PluginPermission {
     const withoutWildcard = rawPattern.endsWith('*') ? rawPattern.slice(0, -1) : rawPattern
     try {
       const parsed = new URL(withoutWildcard.endsWith('/') ? withoutWildcard : `${withoutWildcard}/`)
+      if (parsed.username || parsed.password) return false
       return (
         parsed.protocol === 'https:' ||
         parsed.protocol === 'http:' ||
@@ -94,7 +96,10 @@ export function isUrlAllowedByPermissions(
     return { allowed: false, reason: `Protocol "${target.protocol}" is not allowed` }
   }
 
-  const targetIsPrivate = isPrivateOrLocalHost(target.hostname)
+  if (target.username || target.password) {
+    return { allowed: false, reason: 'URL credentials (userinfo) are not allowed' }
+  }
+
   const networkPerms = granted.filter((p): p is `network:${string}` => p.startsWith('network:'))
 
   for (const perm of networkPerms) {
@@ -109,17 +114,21 @@ export function isUrlAllowedByPermissions(
       continue
     }
 
+    if (patternUrl.username || patternUrl.password) continue
     if (patternUrl.protocol !== target.protocol) continue
     if (patternUrl.hostname.toLowerCase() !== target.hostname.toLowerCase()) continue
     if ((patternUrl.port || '') !== (target.port || '')) continue
 
-    // Prevent accidental wildcard access to private/loopback hosts
-    if (targetIsPrivate && patternUrl.hostname.toLowerCase() !== target.hostname.toLowerCase()) {
-      continue
-    }
-
     if (wildcard) {
-      if (target.pathname.startsWith(patternUrl.pathname)) {
+      const basePath = patternUrl.pathname
+      if (basePath.endsWith('/')) {
+        if (target.pathname.startsWith(basePath)) {
+          return { allowed: true }
+        }
+      } else if (
+        target.pathname === basePath ||
+        target.pathname.startsWith(`${basePath}/`)
+      ) {
         return { allowed: true }
       }
     } else {
@@ -182,15 +191,27 @@ export function resolveSecretPlaceholders(
 export function isSafeRelativePath(rel: string): boolean {
   if (typeof rel !== 'string' || !rel) return false
   if (rel.startsWith('/') || rel.startsWith('\\') || isAbsolute(rel)) return false
-  if (/^[a-zA-Z]:/.test(rel)) return false
+  if (/^[a-zA-Z]:/.test(rel) || rel.includes(':')) return false
   // Reject control chars (including null byte), quotes, angle brackets, and backticks
   if (/[\x00-\x1f\x7f"'<>`]/.test(rel)) return false
   const rawParts = rel.replace(/\\/g, '/').split('/')
-  if (rawParts.some((part) => part === '..')) return false
+  if (
+    rawParts.some(
+      (part) => part === '..' || WINDOWS_RESERVED_NAME_RE.test(part.trim())
+    )
+  ) {
+    return false
+  }
   const norm = normalize(rel).replace(/\\/g, '/')
   if (!norm || norm === '.' || norm.startsWith('/')) return false
   const normParts = norm.split('/')
-  if (normParts.some((part) => part === '..')) return false
+  if (
+    normParts.some(
+      (part) => part === '..' || WINDOWS_RESERVED_NAME_RE.test(part.trim())
+    )
+  ) {
+    return false
+  }
   return true
 }
 
@@ -404,7 +425,23 @@ export function inspectPluginZip(zipBuffer: Buffer): {
       return { ok: false, error: 'Archive does not contain a plugin.json file.' }
     }
 
-    const rawJson = JSON.parse(manifestEntry.getData().toString('utf-8')) as unknown
+    const declaredSize = Number(manifestEntry.header.size ?? 0)
+    if (!Number.isFinite(declaredSize) || declaredSize < 0 || declaredSize > MAX_MANIFEST_BYTES) {
+      return {
+        ok: false,
+        error: `plugin.json exceeds maximum allowed size (${MAX_MANIFEST_BYTES} bytes).`
+      }
+    }
+
+    const manifestBuf = manifestEntry.getData()
+    if (manifestBuf.length > MAX_MANIFEST_BYTES) {
+      return {
+        ok: false,
+        error: `plugin.json exceeds maximum allowed size (${MAX_MANIFEST_BYTES} bytes).`
+      }
+    }
+
+    const rawJson = JSON.parse(manifestBuf.toString('utf-8')) as unknown
     const validated = validatePluginManifest(rawJson)
     if (!validated.ok) return validated
 
@@ -460,7 +497,7 @@ export function extractPluginZipSafe(
         entryPath = entryPath.slice(rootPrefix.length)
       }
       if (!entryPath) continue
-      if (entryPath.startsWith('/') || entryPath.includes('\0')) {
+      if (!isSafeRelativePath(entryPath)) {
         throw new Error(`Blocked unsafe path in plugin zip: ${entry.entryName}`)
       }
 
@@ -482,7 +519,14 @@ export function extractPluginZipSafe(
 
       const targetPath = resolve(resolvedDest, entryPath)
       const rel = relative(resolvedDest, targetPath)
-      if (!rel || rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)) {
+      if (
+        !rel ||
+        rel === '..' ||
+        rel.startsWith('../') ||
+        rel.startsWith('..\\') ||
+        isAbsolute(rel) ||
+        !isSafeRelativePath(rel)
+      ) {
         throw new Error(`Blocked unsafe path in plugin zip: ${entry.entryName}`)
       }
 

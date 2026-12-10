@@ -420,7 +420,6 @@ export function PluginDetail({
 
   return (
     <div className="flex w-full flex-col gap-5">
-      {/* Hero */}
       <section className="overflow-hidden rounded-md border border-[#282826] bg-[#131312]">
         <PluginBanner item={item} emblem={false} className="h-[112px] border-b border-[#232321] @2xl:h-[168px]">
           {update && <BannerBadge tone="update">Update available</BannerBadge>}
@@ -460,7 +459,6 @@ export function PluginDetail({
             )}
           </div>
 
-          {/* Actions */}
           {plugin ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2 @2xl:max-w-[50%] @2xl:justify-end">
               {canOpen && (
@@ -553,7 +551,6 @@ export function PluginDetail({
 
       <ScreenshotGallery item={item} />
 
-      {/* Body + about */}
       <div className="grid gap-5 @4xl:grid-cols-[minmax(0,1fr)_300px]">
         {plugin ? (
           <InstalledDetailBody key={plugin.id} plugin={plugin} />

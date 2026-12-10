@@ -1,3 +1,4 @@
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type { ChatEmoteOccurrence, ChatMessage, StreamEvent } from '@shared/types'
 import {
   normalizeChatBadges,
@@ -170,7 +171,7 @@ export class AnonTwitchChatClient {
   private reportedRoomId: string | null = null
 
   constructor(channel: string, callbacks: AnonChatCallbacks) {
-    this.channel = channel.trim().toLowerCase().replace(/^#/, '')
+    this.channel = normalizeTwitchLogin(channel)
     this.callbacks = callbacks
   }
 
@@ -191,9 +192,7 @@ export class AnonTwitchChatClient {
     if (this.ws) {
       try {
         this.ws.close()
-      } catch {
-        // ignore
-      }
+      } catch {}
       this.ws = null
     }
     this.callbacks.onStatusChange('disconnected')
@@ -267,9 +266,7 @@ export class AnonTwitchChatClient {
         if (this.disposed) return
         try {
           ws.close()
-        } catch {
-          // ignore
-        }
+        } catch {}
       })
     } catch {
       this.scheduleReconnect()

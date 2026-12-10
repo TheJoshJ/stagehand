@@ -20,12 +20,13 @@ import {
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { BUILTIN_PANELS, MAX_LAYOUT_PRESETS, MAX_PRESET_NAME } from '@/lib/layout-tree'
-import { useDashboard, useShell } from '@/state/dashboard'
+import { BUILTIN_PANEL_LABELS, BUILTIN_PANELS, MAX_LAYOUT_PRESETS, MAX_PRESET_NAME } from '@/lib/layout-tree'
+import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
+import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { BUILTIN_PANEL_LABELS, PanelIcon } from '@/components/layout/panel-info'
+import { PanelIcon } from '@/components/layout/panel-info'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
 function TitleIconButton({
@@ -325,7 +326,6 @@ export function TitleBar() {
     <header
       className="app-drag relative flex h-10 shrink-0 items-center gap-3 border-b border-border bg-[#0d0d0d] pl-3 select-none"
     >
-      {/* Brand */}
       <span className="pr-2 font-display text-[13px] font-medium tracking-wide whitespace-nowrap text-foreground/85">
         Stagehand
       </span>

@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync } from 'fs'
 import { dirname, join } from 'path'
 import type {
   AppIcon,
@@ -8,6 +8,7 @@ import type {
   TwitchAuthMethod,
   TwitchBroadcasterInfo
 } from '@shared/types'
+import { writeFileAtomicSync } from './fsAtomic'
 
 export interface PersistedTokenData {
   accessToken: string
@@ -70,6 +71,24 @@ const LEGACY_ICON_MAP: Record<string, string> = {
 
 const SAFE_FAVICON_URL_RE = /^https?:\/\//i
 const SAFE_IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i
+const SECRETS_ENC_PREFIX = Buffer.from('STAGEHAND_ENC_V1:', 'utf-8')
+const SECRETS_PLAIN_PREFIX = Buffer.from('STAGEHAND_PLAIN_V1:', 'utf-8')
+
+function hasBufferPrefix(buf: Buffer, prefix: Buffer): boolean {
+  return buf.length >= prefix.length && buf.subarray(0, prefix.length).equals(prefix)
+}
+
+function tryParseSecretsJson(raw: string): PersistedSecrets | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as PersistedSecrets
+    }
+    return null
+  } catch {
+    return null
+  }
+}
 
 export function normalizeAppIcon(raw: unknown): AppIcon {
   if (raw && typeof raw === 'object' && 'type' in raw) {
@@ -120,6 +139,8 @@ export class AppStore {
   private config: AppConfig
   private secrets: PersistedSecrets = {}
   private encryptionAvailable = false
+  private secretsLoadedEncrypted = false
+  private secretsLocked = false
   private warnedPlaintextSecrets = false
   private secretsWriteQueue: Promise<void> = Promise.resolve()
 
@@ -186,9 +207,7 @@ export class AppStore {
   private saveConfig(): void {
     try {
       this.ensureDir(this.configPath)
-      const tmpPath = `${this.configPath}.tmp`
-      writeFileSync(tmpPath, JSON.stringify(this.config, null, 2), 'utf-8')
-      renameSync(tmpPath, this.configPath)
+      writeFileAtomicSync(this.configPath, JSON.stringify(this.config, null, 2), 'utf-8')
     } catch (err) {
       console.error('[store] Failed to save config:', err)
     }
@@ -202,16 +221,53 @@ export class AppStore {
           : {}
       }
       const rawBuf = readFileSync(this.secretsPath)
-      let jsonStr: string
+      let parsed: PersistedSecrets | null = null
       let shouldReEncrypt = false
-      if (this.encryptionAvailable) {
-        const decrypted = await safeStorage.decryptStringAsync(rawBuf)
-        jsonStr = decrypted.result
+
+      if (hasBufferPrefix(rawBuf, SECRETS_ENC_PREFIX)) {
+        if (!this.encryptionAvailable) {
+          this.secretsLocked = true
+          console.warn(
+            '[store] secrets.enc is encrypted, but OS keychain encryption is unavailable; locking secrets to prevent overwriting encrypted data with plaintext.'
+          )
+          return process.env.TWITCH_CLIENT_SECRET
+            ? { twitchClientSecret: process.env.TWITCH_CLIENT_SECRET }
+            : {}
+        }
+        const payload = rawBuf.subarray(SECRETS_ENC_PREFIX.length)
+        const decrypted = await safeStorage.decryptStringAsync(payload)
+        parsed = tryParseSecretsJson(decrypted.result)
+        if (!parsed) throw new Error('Decrypted secrets payload is not a valid JSON object')
+        this.secretsLoadedEncrypted = true
         shouldReEncrypt = decrypted.shouldReEncrypt
+      } else if (hasBufferPrefix(rawBuf, SECRETS_PLAIN_PREFIX)) {
+        const plainStr = rawBuf.subarray(SECRETS_PLAIN_PREFIX.length).toString('utf-8')
+        parsed = tryParseSecretsJson(plainStr)
+        if (!parsed) throw new Error('Plaintext secrets payload is not a valid JSON object')
+        shouldReEncrypt = this.encryptionAvailable
       } else {
-        jsonStr = rawBuf.toString('utf-8')
+        // Legacy format (pre-envelope): either raw JSON plaintext or raw safeStorage.encryptString Buffer
+        const legacyPlain = tryParseSecretsJson(rawBuf.toString('utf-8'))
+        if (legacyPlain) {
+          parsed = legacyPlain
+          shouldReEncrypt = this.encryptionAvailable
+        } else if (!this.encryptionAvailable) {
+          this.secretsLocked = true
+          console.warn(
+            '[store] secrets.enc exists as non-JSON (encrypted) data, but OS keychain encryption is unavailable; locking secrets to prevent overwriting encrypted data with plaintext.'
+          )
+          return process.env.TWITCH_CLIENT_SECRET
+            ? { twitchClientSecret: process.env.TWITCH_CLIENT_SECRET }
+            : {}
+        } else {
+          const decrypted = await safeStorage.decryptStringAsync(rawBuf)
+          parsed = tryParseSecretsJson(decrypted.result)
+          if (!parsed) throw new Error('Decrypted legacy secrets payload is not a valid JSON object')
+          this.secretsLoadedEncrypted = true
+          shouldReEncrypt = decrypted.shouldReEncrypt
+        }
       }
-      const parsed = JSON.parse(jsonStr) as PersistedSecrets
+
       if (!parsed.twitchClientSecret && process.env.TWITCH_CLIENT_SECRET) {
         parsed.twitchClientSecret = process.env.TWITCH_CLIENT_SECRET
       }
@@ -227,24 +283,44 @@ export class AppStore {
   }
 
   private saveSecrets(): void {
+    if (this.secretsLocked) {
+      console.warn(
+        '[store] Refusing to overwrite encrypted secrets.enc while OS keychain encryption is unavailable.'
+      )
+      return
+    }
     const jsonStr = JSON.stringify(this.secrets)
     this.secretsWriteQueue = this.secretsWriteQueue
       .then(async () => {
+        if (this.secretsLocked) return
         this.ensureDir(this.secretsPath)
-        const tmpPath = `${this.secretsPath}.tmp`
         if (this.encryptionAvailable) {
           const encrypted = await safeStorage.encryptStringAsync(jsonStr)
-          writeFileSync(tmpPath, encrypted)
-          renameSync(tmpPath, this.secretsPath)
+          writeFileAtomicSync(
+            this.secretsPath,
+            Buffer.concat([SECRETS_ENC_PREFIX, encrypted]),
+            { mode: 0o600 }
+          )
+          this.secretsLoadedEncrypted = true
         } else {
+          if (this.secretsLoadedEncrypted) {
+            this.secretsLocked = true
+            console.warn(
+              '[store] Refusing to downgrade previously encrypted secrets.enc to plaintext.'
+            )
+            return
+          }
           if (!this.warnedPlaintextSecrets) {
             this.warnedPlaintextSecrets = true
             console.warn(
               '[store] OS keychain encryption is unavailable; persisting secrets in plaintext with mode 0600.'
             )
           }
-          writeFileSync(tmpPath, jsonStr, { encoding: 'utf-8', mode: 0o600 })
-          renameSync(tmpPath, this.secretsPath)
+          writeFileAtomicSync(
+            this.secretsPath,
+            Buffer.concat([SECRETS_PLAIN_PREFIX, Buffer.from(jsonStr, 'utf-8')]),
+            { mode: 0o600 }
+          )
         }
       })
       .catch((err) => {

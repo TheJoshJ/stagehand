@@ -3,7 +3,7 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
-import { Card, CardHeader } from '@/components/panel'
+import { Card, CardHeader } from '@/components/ui/panel'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { ChatSettings } from '@shared/types'
 
