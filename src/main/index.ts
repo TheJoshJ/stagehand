@@ -435,9 +435,11 @@ if (!gotSingleInstanceLock) {
       },
       onChatSettingsChanged: (settings) =>
         sendToRenderer(IPC.TWITCH_CHAT_SETTINGS_CHANGED, settings),
-      onEventReceived: (evt) => {
+      onEventReceived: (evt, opts) => {
         sendToRenderer(IPC.TWITCH_EVENT_RECEIVED, evt)
-        pluginManager?.dispatchTwitchEvent(evt)
+        if (!opts?.silent) {
+          pluginManager?.dispatchTwitchEvent(evt, opts?.sourcePluginId)
+        }
       },
       onChatReceived: (msg) => {
         sendToRenderer(IPC.TWITCH_CHAT_RECEIVED, msg)

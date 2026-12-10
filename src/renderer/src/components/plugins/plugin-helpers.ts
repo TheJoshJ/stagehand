@@ -207,6 +207,7 @@ export function matchesQuery(item: CatalogItem, q: string): boolean {
 
 export const CAPABILITY_TAGS: Array<[(p: PluginPermission) => boolean, string]> = [
   [(p) => p === 'twitch:events:read', 'Twitch Events'],
+  [(p) => p === 'activity:write', 'Activity Feed'],
   [(p) => p === 'twitch:chat:read' || p === 'twitch:chat:send', 'Twitch Chat'],
   [(p) => p === 'twitch:stream:read' || p === 'twitch:stream:write', 'Stream Controls'],
   [(p) => p === 'twitch:mod', 'Moderation'],

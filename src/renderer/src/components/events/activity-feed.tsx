@@ -13,19 +13,20 @@ import { Column, ColumnHeader } from '@/components/panel'
 import { Button } from '@/components/ui/button'
 import type { StreamEvent, StreamEventType } from '@shared/types'
 
-type FilterKey = 'all' | 'subs' | 'redemptions' | 'bits' | 'follows' | 'raids'
+type FilterKey = 'all' | 'subs' | 'tips' | 'redemptions' | 'bits' | 'follows' | 'raids'
 
 const FILTERS: Array<{ key: FilterKey; label: string; types: StreamEventType[] | null }> = [
   { key: 'all', label: 'All', types: null },
   { key: 'subs', label: 'Subs', types: ['sub', 'resub', 'gift_sub'] },
+  { key: 'tips', label: 'Tips', types: ['tip'] },
   { key: 'redemptions', label: 'Rewards', types: ['redemption'] },
   { key: 'bits', label: 'Bits', types: ['cheer'] },
   { key: 'follows', label: 'Follows', types: ['follow'] },
   { key: 'raids', label: 'Raids', types: ['raid'] }
 ]
 
-/** Anonymous IRC only carries subs, bits and raids. */
-const READONLY_FILTERS: FilterKey[] = ['all', 'subs', 'bits', 'raids']
+/** Anonymous IRC only carries subs, bits and raids (plus any plugin-pushed tips). */
+const READONLY_FILTERS: FilterKey[] = ['all', 'subs', 'tips', 'bits', 'raids']
 
 /** One summary line: the headline plus only the extras it doesn't already say. */
 function summaryLine(evt: StreamEvent): string {
@@ -75,6 +76,9 @@ const EventCard = React.memo(function EventCard({
         <span className="flex min-w-0 items-center gap-1.5">
           <Icon aria-hidden className="size-4 shrink-0 text-[var(--tint-accent)]" />
           <span className="min-w-0 truncate text-[15px] leading-snug font-semibold text-foreground">{name}</span>
+          {evt.meta?.source && (
+            <span className="shrink-0 text-[11px] font-medium text-foreground/45">{evt.meta.source}</span>
+          )}
         </span>
         <span className="ml-auto shrink-0 text-xs text-foreground/55 tabular-nums">
           {formatRelativeShort(evt.timestamp, now)}
@@ -203,7 +207,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
   }, [conn.readOnly, filter])
 
   const counts = React.useMemo(() => {
-    const out: Record<FilterKey, number> = { all: 0, subs: 0, redemptions: 0, bits: 0, follows: 0, raids: 0 }
+    const out: Record<FilterKey, number> = { all: 0, subs: 0, tips: 0, redemptions: 0, bits: 0, follows: 0, raids: 0 }
     for (const e of events) {
       if (e.acknowledged) continue
       out.all += 1

@@ -280,10 +280,13 @@ const ALIASES: Record<string, keyof typeof CHIMES> = {
   giftsub: 'sub',
   cheer: 'cheer',
   bits: 'cheer',
+  tip: 'cheer',
+  donation: 'cheer',
   raid: 'raid',
   redemption: 'redemption',
   channel_points: 'redemption',
-  reward: 'redemption'
+  reward: 'redemption',
+  custom: 'other'
 }
 
 export function chimeKindFor(eventType: string): keyof typeof CHIMES {

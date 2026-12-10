@@ -1,9 +1,11 @@
 import type * as React from 'react'
 import {
+  IconCoin,
   IconDiamond,
   IconGift,
   IconHeart,
   IconRepeat,
+  IconSparkles,
   IconStar,
   IconTicket,
   IconUsersGroup,
@@ -19,7 +21,9 @@ export const EVENT_ICON: Record<StreamEventType, Icon> = {
   raid: IconUsersGroup,
   cheer: IconDiamond,
   redemption: IconTicket,
-  follow: IconHeart
+  follow: IconHeart,
+  tip: IconCoin,
+  custom: IconSparkles
 }
 
 /** Base RGB per event type, used as a transparent wash over the card gray. */
@@ -30,7 +34,9 @@ export const EVENT_RGB: Record<StreamEventType, string> = {
   raid: '200, 50, 50', // #c83232
   cheer: '245, 184, 61', // #f5b83d
   redemption: '56, 189, 248', // #38bdf8
-  follow: '52, 211, 153' // #34d399
+  follow: '52, 211, 153', // #34d399
+  tip: '16, 185, 129', // #10b981
+  custom: '251, 146, 60' // #fb923c
 }
 
 /** CSS custom properties for a tinted event surface (see `.event-tint` usage). */

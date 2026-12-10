@@ -61,7 +61,10 @@ import {
 interface TwitchServiceCallbacks {
   onStreamInfoChanged: (info: StreamInfo) => void
   onChatSettingsChanged: (settings: ChatSettings) => void
-  onEventReceived: (event: StreamEvent) => void
+  onEventReceived: (
+    event: StreamEvent,
+    options?: { silent?: boolean; sourcePluginId?: string }
+  ) => void
   onChatReceived: (message: ChatMessage) => void
   onChatDeleted: (messageId: string) => void
   onChatHistoryUpdated?: (messages: ChatMessage[]) => void
@@ -500,6 +503,24 @@ export class TwitchService {
   private pushEvent(event: StreamEvent): void {
     this.events = [event, ...this.events].slice(0, MAX_EVENTS)
     this.callbacks.onEventReceived(event)
+  }
+
+  /**
+   * Injects an external event (e.g., from a plugin with `activity:write`) into the
+   * native Activity Feed. Deduplicates by event ID and keeps events sorted newest-first.
+   */
+  pushExternalEvent(
+    event: StreamEvent,
+    options?: { silent?: boolean; sourcePluginId?: string }
+  ): { event: StreamEvent; duplicate: boolean } {
+    if (this.events.some((e) => e.id === event.id)) {
+      return { event, duplicate: true }
+    }
+    this.events = [event, ...this.events]
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, MAX_EVENTS)
+    this.callbacks.onEventReceived(event, options)
+    return { event, duplicate: false }
   }
 
   private getActiveChannelKey(): string {

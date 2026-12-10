@@ -1,5 +1,8 @@
 import { EventEmitter } from 'events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({}))
+
 import type { WebContents } from 'electron'
 import { MAX_WS_MESSAGE_BYTES, PluginSocketManager } from './pluginSockets'
 

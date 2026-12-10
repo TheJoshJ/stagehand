@@ -395,6 +395,33 @@ const pluginApi = {
     }
   },
 
+  activity: {
+    /**
+     * Pushes an external event (e.g. a tip/donation or custom milestone) into Stagehand's
+     * native Activity Feed. Requires `activity:write` permission.
+     */
+    push: (input: {
+      id?: string
+      type?: 'tip' | 'custom'
+      user: string
+      userName?: string
+      userId?: string
+      headline: string
+      message?: string
+      timestamp?: number
+      acknowledged?: boolean
+      silent?: boolean
+      meta?: {
+        amount?: number
+        currency?: string
+        provider?: string
+        source?: string
+        isAnonymous?: boolean
+        isTest?: boolean
+      }
+    }) => ipcRenderer.invoke('stagehand-plugin:activity-push', input)
+  },
+
   ui: {
     toast: (options: {
       level?: 'info' | 'success' | 'warn' | 'error'

@@ -19,6 +19,7 @@ const STATIC_PERMISSIONS = new Set<PluginStaticPermission>([
   'twitch:stream:read',
   'twitch:stream:write',
   'twitch:mod',
+  'activity:write',
   'secrets',
   'overlay',
   'hotkeys',

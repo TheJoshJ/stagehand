@@ -175,7 +175,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     if (known.has(evt.id)) return
     known.add(evt.id)
     const now = Date.now()
-    if (now < chimeQuietUntilRef.current || evt.acknowledged) return
+    if (now < chimeQuietUntilRef.current || evt.acknowledged || evt.meta?.silent) return
     if (typeof evt.timestamp === 'number' && now - evt.timestamp > CHIME_MAX_AGE_MS) return
     // Every window receives every event; only the main window makes a sound.
     if (isMainWindow) playActivityChime(evt.type)
@@ -206,7 +206,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       api.twitch.onEvent((evt) => {
         onLiveEventRef.current(evt)
         setEvents((prev) =>
-          prev.some((e) => e.id === evt.id) ? prev : [evt, ...prev].slice(0, MAX_EVENTS)
+          prev.some((e) => e.id === evt.id)
+            ? prev
+            : [evt, ...prev].sort((a, b) => b.timestamp - a.timestamp).slice(0, MAX_EVENTS)
         )
       }),
       api.twitch.onChatMessage((msg) => setChat((prev) => appendUnique(prev, msg))),

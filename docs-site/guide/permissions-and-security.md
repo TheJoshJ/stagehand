@@ -12,6 +12,7 @@ Stagehand plugins are untrusted code running inside a streamer's live production
 | <span class="sh-badge perm">twitch:stream:read</span> | `twitch.getStreamInfo()` and `twitch.onStreamInfoChange()` (title, category, tags, live state, viewers, follower & sub counts), plus `twitch.getChatSettings()` |
 | <span class="sh-badge perm">twitch:stream:write</span> | `twitch.updateStreamInfo()`, `twitch.createMarker()`, `twitch.updateChatSettings()`, `twitch.runCommercial()`, `twitch.shoutout()`, `twitch.updateRedemptionStatus()`, `twitch.updateReward()`, `twitch.createClip()`, `twitch.createPoll()`, `twitch.createPrediction()` |
 | <span class="sh-badge perm">twitch:mod</span> | `twitch.banUser()`, `twitch.unbanUser()`, `twitch.deleteMessage()` |
+| <span class="sh-badge perm">activity:write</span> | `activity.push()` to publish external events (tips/donations or custom milestones) into Stagehand's native Activity Feed |
 | <span class="sh-badge perm">secrets</span> | `secrets.get(key)` to read the plugin's own raw secret values |
 | <span class="sh-badge perm">overlay</span> | `overlay.getBaseUrl()` / `overlay.setState()`, serving `overlay/` + `assets/` on `127.0.0.1`, and serving the plugin's media library at `/p/<id>/media/<assetId>` (populates `StagehandMediaAsset.overlayUrl`) |
 | <span class="sh-badge perm">hotkeys</span> | Activates the [global hotkeys](./hotkeys-and-ui#global-hotkeys) declared in `manifest.hotkeys`, plus `hotkeys.list()`, `hotkeys.onTrigger()`, `hotkeys.onChange()` |

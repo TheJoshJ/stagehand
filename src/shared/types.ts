@@ -145,6 +145,8 @@ export type StreamEventType =
   | 'cheer'
   | 'follow'
   | 'raid'
+  | 'tip'
+  | 'custom'
 
 export interface StreamEvent {
   id: string
@@ -166,6 +168,13 @@ export interface StreamEvent {
     rewardCost?: number
     viewers?: number
     isAnonymous?: boolean
+    amount?: number
+    currency?: string
+    provider?: string
+    source?: string
+    sourcePluginId?: string
+    isTest?: boolean
+    silent?: boolean
   }
 }
 

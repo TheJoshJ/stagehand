@@ -7,6 +7,7 @@ export type PluginStaticPermission =
   | 'twitch:stream:read'
   | 'twitch:stream:write'
   | 'twitch:mod'
+  | 'activity:write'
   | 'secrets'
   | 'overlay'
   | 'hotkeys'
@@ -301,4 +302,36 @@ export interface StagehandMediaPickOptions {
   accept?: StagehandMediaKind | 'all'
   multiple?: boolean
   title?: string
+}
+
+export interface StagehandActivityPushInput {
+  /** Optional stable ID for deduplication (automatically namespaced per plugin). */
+  id?: string
+  /** Event category. Defaults to 'custom'. */
+  type?: 'tip' | 'custom'
+  /** Display name of the viewer or donor. */
+  user: string
+  /** Optional login/handle (defaults to lowercased user). */
+  userName?: string
+  /** Optional external user ID. */
+  userId?: string
+  /** Summary headline shown in the Activity Feed (e.g. "tipped $10.00"). */
+  headline: string
+  /** Optional donor or viewer message. */
+  message?: string
+  /** Optional Unix timestamp in ms (defaults to Date.now()). */
+  timestamp?: number
+  /** Mark as already acknowledged (ideal for startup backfill). */
+  acknowledged?: boolean
+  /** Suppress activity chimes and downstream event fanout (ideal for startup backfill). */
+  silent?: boolean
+  /** Optional structured metadata (amount, currency, provider, source label). */
+  meta?: {
+    amount?: number
+    currency?: string
+    provider?: string
+    source?: string
+    isAnonymous?: boolean
+    isTest?: boolean
+  }
 }

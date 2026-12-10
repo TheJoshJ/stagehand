@@ -17,6 +17,7 @@ const api = window.stagehandPlugin
 | [commands](#commands) | `register` `unregister` `list` `onChange` | `twitch:chat:read` |
 | [hotkeys](#hotkeys) | `list` `onTrigger` `onChange` | `hotkeys` |
 | [bus](#bus) | `expose` `invoke` `listActions` `emit` `on` | `plugins:bus` |
+| [activity](#activity) | `push` | `activity:write` |
 | [ui](#ui) | `toast` `setBadge` `registerPaletteCommand` | — |
 | [settings](#settings) | `getAll` `get` `onChange` | — |
 | [secrets](#secrets) | `has` `get` | `secrets` for `get` |
@@ -680,6 +681,39 @@ bus.on<T = unknown>(topic: string, cb: (event: {
   timestamp: number
 }) => void): () => void
 ```
+
+---
+
+## activity
+
+Requires <span class="sh-badge perm">activity:write</span>. Rate-limited to **30 events per 10 seconds** per plugin.
+
+### `activity.push(input)`
+
+```ts
+activity.push(input: {
+  id?: string             // optional deduplication key (namespaced per plugin)
+  type?: 'tip' | 'custom' // defaults to 'custom'
+  user: string            // required · donor or viewer display name (≤ 80 chars)
+  userName?: string
+  userId?: string
+  headline: string        // required · feed summary line (≤ 200 chars)
+  message?: string        // optional message (≤ 500 chars)
+  timestamp?: number      // Unix ms (defaults to Date.now())
+  acknowledged?: boolean  // mark read on arrival (great for startup backfill)
+  silent?: boolean        // skip chime and downstream plugin event fanout
+  meta?: {
+    amount?: number
+    currency?: string
+    provider?: string
+    source?: string       // subtle source label shown in the feed (defaults to plugin name)
+    isAnonymous?: boolean
+    isTest?: boolean
+  }
+}): Promise<{ event: StagehandStreamEvent; duplicate: boolean }>
+```
+
+Publishes an external event (such as a StreamElements tip/donation or custom milestone) into Stagehand's native Activity Feed. Live calls (`silent: false`) also fan out to other plugins holding `twitch:events:read` (skipping the sending plugin).
 
 ---
 

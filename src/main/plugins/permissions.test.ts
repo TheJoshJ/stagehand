@@ -169,9 +169,10 @@ describe('plugin permissions & manifest validation', () => {
     expect(existsSync(destDir)).toBe(false)
   })
 
-  it('accepts hotkeys and plugins:bus static permissions', () => {
+  it('accepts hotkeys, plugins:bus, and activity:write static permissions', () => {
     expect(isValidPermission('hotkeys')).toBe(true)
     expect(isValidPermission('plugins:bus')).toBe(true)
+    expect(isValidPermission('activity:write')).toBe(true)
     expect(isValidPermission('plugins:unknown')).toBe(false)
 
     const res = validatePluginManifest({
@@ -179,11 +180,11 @@ describe('plugin permissions & manifest validation', () => {
       name: 'Tier 1 Plugin',
       version: '1.0.0',
       entry: 'plugin.js',
-      permissions: ['hotkeys', 'plugins:bus']
+      permissions: ['hotkeys', 'plugins:bus', 'activity:write']
     })
     expect(res.ok).toBe(true)
     if (res.ok) {
-      expect(res.manifest.permissions).toEqual(['hotkeys', 'plugins:bus'])
+      expect(res.manifest.permissions).toEqual(['hotkeys', 'plugins:bus', 'activity:write'])
     }
   })
 

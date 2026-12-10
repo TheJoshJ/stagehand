@@ -258,6 +258,19 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
     const webContentsByKey = new Map<string, WebContents>()
     const broadcastBusEvent = vi.fn()
     const emitPluginToast = vi.fn()
+    const pushPluginActivityEvent = vi.fn((rec, input) => ({
+      event: {
+        id: `plugin:${rec.id}:${input.id ?? 'auto'}`,
+        type: input.type ?? 'custom',
+        timestamp: input.timestamp ?? 1700000000000,
+        userId: `plugin:${rec.id}:user`,
+        userName: String(input.user).toLowerCase(),
+        userDisplayName: String(input.user),
+        headline: String(input.headline),
+        meta: { ...(input.meta ?? {}), sourcePluginId: rec.id }
+      },
+      duplicate: false
+    }))
     const setPluginBadge = vi.fn()
     const registerPaletteCommand = vi.fn()
     const unregisterPaletteCommand = vi.fn()
@@ -320,6 +333,7 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
         webContentsByKey.get(`${pluginId}:${wcId}`) ?? null,
       broadcastBusEvent,
       emitPluginToast,
+      pushPluginActivityEvent,
       setPluginBadge,
       registerPaletteCommand,
       unregisterPaletteCommand,
@@ -355,6 +369,7 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
       twitchService,
       broadcastBusEvent,
       emitPluginToast,
+      pushPluginActivityEvent,
       setPluginBadge,
       registerPaletteCommand,
       unregisterPaletteCommand,
@@ -637,6 +652,46 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
     await expect(invoke('stagehand-plugin:media-list', 999)).rejects.toThrow(/unauthorized/i)
 
     browserWindowMock.fromWebContents.mockReturnValue(null)
+    controller.dispose()
+  })
+
+  it('enforces activity:write permission on stagehand-plugin:activity-push', () => {
+    const allowed = makePluginRecord('se', ['activity:write'])
+    const denied = makePluginRecord('basic', [])
+    const { controller, invoke, pushPluginActivityEvent } = setupIpc(
+      new Map([
+        [10, allowed],
+        [20, denied]
+      ])
+    )
+
+    expect(() =>
+      invoke('stagehand-plugin:activity-push', 20, {
+        type: 'tip',
+        user: 'Donor',
+        headline: 'tipped $5.00'
+      })
+    ).toThrow(/activity:write/)
+    expect(pushPluginActivityEvent).not.toHaveBeenCalled()
+
+    const result = invoke('stagehand-plugin:activity-push', 10, {
+      id: 'tip-1',
+      type: 'tip',
+      user: 'Donor',
+      headline: 'tipped $5.00',
+      meta: { amount: 5, currency: 'USD', source: 'StreamElements' }
+    })
+    expect(pushPluginActivityEvent).toHaveBeenCalledWith(
+      allowed,
+      expect.objectContaining({ id: 'tip-1', type: 'tip', user: 'Donor' })
+    )
+    expect(result).toEqual(
+      expect.objectContaining({
+        duplicate: false,
+        event: expect.objectContaining({ id: 'plugin:se:tip-1', type: 'tip' })
+      })
+    )
+
     controller.dispose()
   })
 })

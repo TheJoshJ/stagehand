@@ -34,6 +34,11 @@ export const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconCompo
   'twitch:stream:read': { label: 'Read stream title, category & live status', Icon: IconBroadcast },
   'twitch:stream:write': { label: 'Edit stream title, category, tags & markers', Icon: IconPencil },
   'twitch:mod': { label: 'Moderate chat (delete, timeout, ban, unban)', Icon: IconGavel },
+  'activity:write': {
+    label: 'Push events to Activity Feed',
+    note: 'Add external events such as donations or custom alerts to Stagehand’s Activity Feed',
+    Icon: IconBolt
+  },
   secrets: { label: 'Access its own encrypted secrets', Icon: IconKey },
   overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconBroadcast },
   hotkeys: {

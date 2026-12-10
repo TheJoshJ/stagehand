@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PluginHotkeyDeclaration } from '@shared/plugin-types'
+
+vi.mock('electron', () => ({
+  globalShortcut: {
+    register: vi.fn(),
+    unregister: vi.fn(),
+    isRegistered: vi.fn(() => false)
+  }
+}))
+
 import {
   PluginHotkeyManager,
   validateAccelerator,

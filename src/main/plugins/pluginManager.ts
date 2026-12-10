@@ -27,6 +27,7 @@ import type {
   PluginsState,
   PluginToastPayload,
   RegisteredChatCommand,
+  StagehandActivityPushInput,
   StagehandMediaAsset,
   StagehandMediaPickOptions
 } from '@shared/plugin-types'
@@ -102,6 +103,8 @@ const MAX_TOAST_TITLE_LENGTH = 120
 const MAX_TOAST_DESCRIPTION_LENGTH = 240
 const TOAST_RATE_LIMIT_MAX = 5
 const TOAST_RATE_LIMIT_WINDOW_MS = 10_000
+const ACTIVITY_PUSH_RATE_LIMIT_MAX = 30
+const ACTIVITY_PUSH_RATE_LIMIT_WINDOW_MS = 10_000
 const AUTO_UPDATE_INTERVAL_MS = 15 * 60_000
 const DEFAULT_OFFICIAL_FEED: PersistedFeedRecord = {
   url: 'https://raw.githubusercontent.com/TheJoshJ/stagehand-plugins/main/plugins.json',
@@ -154,6 +157,7 @@ export class PluginManager {
     Map<string, { command: PluginPaletteCommand; ownerWcId: number }>
   >()
   private pluginToastTimestamps = new Map<string, number[]>()
+  private pluginActivityTimestamps = new Map<string, number[]>()
 
   private lastUpdateCheckAt: number | null = null
   private checkingUpdates = false
@@ -260,6 +264,7 @@ export class PluginManager {
         findPluginWebContents: (pluginId, wcId) => this.findPluginWebContents(pluginId, wcId),
         broadcastBusEvent: (event) => this.broadcastBusEvent(event),
         emitPluginToast: (rec, opts) => this.emitPluginToast(rec, opts),
+        pushPluginActivityEvent: (rec, input) => this.pushPluginActivityEvent(rec, input),
         setPluginBadge: (pluginId, badge) => this.setPluginBadge(pluginId, badge),
         registerPaletteCommand: (rec, ownerWcId, cmd) =>
           this.registerPaletteCommand(rec, ownerWcId, cmd),
@@ -314,6 +319,7 @@ export class PluginManager {
     this.pluginBadges.clear()
     this.pluginPaletteCommands.clear()
     this.pluginToastTimestamps.clear()
+    this.pluginActivityTimestamps.clear()
     for (const [id] of this.setupWindows) {
       this.closeSetupWindow(id)
     }
@@ -451,8 +457,9 @@ export class PluginManager {
 
   // --- Twitch Fan-Out & Tier 1 Plugin APIs ---
 
-  dispatchTwitchEvent(event: StreamEvent): void {
+  dispatchTwitchEvent(event: StreamEvent, excludePluginId?: string): void {
     for (const rec of this.meta.plugins) {
+      if (excludePluginId && rec.id === excludePluginId) continue
       if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'twitch:events:read')) continue
       this.sendToPluginTargets(rec.id, 'stagehand-plugin:twitch-event', event)
     }
@@ -652,6 +659,104 @@ export class PluginManager {
       level,
       title,
       ...(description ? { description } : {})
+    })
+  }
+
+  private pushPluginActivityEvent(
+    rec: SandboxPluginRecord,
+    input: StagehandActivityPushInput
+  ): { event: StreamEvent; duplicate: boolean } {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new Error('Activity event input must be an object.')
+    }
+    const rawUser = typeof input.user === 'string' ? input.user.trim() : ''
+    if (!rawUser) {
+      throw new Error('Activity event user is required.')
+    }
+    const rawHeadline = typeof input.headline === 'string' ? input.headline.trim() : ''
+    if (!rawHeadline) {
+      throw new Error('Activity event headline is required.')
+    }
+
+    const now = Date.now()
+    const windowStart = now - ACTIVITY_PUSH_RATE_LIMIT_WINDOW_MS
+    const recent = (this.pluginActivityTimestamps.get(rec.id) ?? []).filter((t) => t > windowStart)
+    if (recent.length >= ACTIVITY_PUSH_RATE_LIMIT_MAX) {
+      this.pluginActivityTimestamps.set(rec.id, recent)
+      throw new Error(
+        `Activity push rate limit exceeded (max ${ACTIVITY_PUSH_RATE_LIMIT_MAX} events per ${ACTIVITY_PUSH_RATE_LIMIT_WINDOW_MS / 1000}s).`
+      )
+    }
+    recent.push(now)
+    this.pluginActivityTimestamps.set(rec.id, recent)
+
+    const type: 'tip' | 'custom' = input.type === 'tip' ? 'tip' : 'custom'
+    const userDisplayName = rawUser.slice(0, 80)
+    const userName =
+      typeof input.userName === 'string' && input.userName.trim()
+        ? input.userName.trim().toLowerCase().slice(0, 80)
+        : userDisplayName.toLowerCase()
+    const userId =
+      typeof input.userId === 'string' && input.userId.trim()
+        ? input.userId.trim().slice(0, 80)
+        : `plugin:${rec.id}:${userName}`
+    const headline = rawHeadline.slice(0, 200)
+    const rawMessage = typeof input.message === 'string' ? input.message.trim() : ''
+    const message = rawMessage ? rawMessage.slice(0, 500) : undefined
+    const rawId = typeof input.id === 'string' ? input.id.trim().slice(0, 128) : ''
+    const id = rawId ? `plugin:${rec.id}:${rawId}` : `plugin:${rec.id}:${randomUUID()}`
+
+    const rawTimestamp = typeof input.timestamp === 'number' && Number.isFinite(input.timestamp)
+      ? Math.round(input.timestamp)
+      : now
+    // Clamp timestamp to a sensible range (not absurdly in the future or negative)
+    const timestamp = Math.max(0, Math.min(now + 60_000, rawTimestamp))
+    const silent = Boolean(input.silent)
+    const acknowledged = Boolean(input.acknowledged)
+
+    const rawMeta = input.meta && typeof input.meta === 'object' ? input.meta : {}
+    const amount =
+      typeof rawMeta.amount === 'number' && Number.isFinite(rawMeta.amount) && rawMeta.amount >= 0
+        ? Math.round(rawMeta.amount * 100) / 100
+        : undefined
+    const currency =
+      typeof rawMeta.currency === 'string' && rawMeta.currency.trim()
+        ? rawMeta.currency.trim().toUpperCase().slice(0, 12)
+        : undefined
+    const provider =
+      typeof rawMeta.provider === 'string' && rawMeta.provider.trim()
+        ? rawMeta.provider.trim().slice(0, 40)
+        : undefined
+    const source =
+      typeof rawMeta.source === 'string' && rawMeta.source.trim()
+        ? rawMeta.source.trim().slice(0, 40)
+        : rec.manifest.name.slice(0, 40)
+
+    const event: StreamEvent = {
+      id,
+      type,
+      timestamp,
+      userId,
+      userName,
+      userDisplayName,
+      headline,
+      ...(message ? { message } : {}),
+      ...(acknowledged ? { acknowledged: true } : {}),
+      meta: {
+        ...(amount !== undefined ? { amount } : {}),
+        ...(currency ? { currency } : {}),
+        ...(provider ? { provider } : {}),
+        source,
+        sourcePluginId: rec.id,
+        ...(rawMeta.isAnonymous === true ? { isAnonymous: true } : {}),
+        ...(rawMeta.isTest === true ? { isTest: true } : {}),
+        ...(silent ? { silent: true } : {})
+      }
+    }
+
+    return this.twitchService.pushExternalEvent(event, {
+      silent,
+      sourcePluginId: rec.id
     })
   }
 
@@ -1333,6 +1438,7 @@ export class PluginManager {
     this.pendingUpdates.delete(pluginId)
     this.stagedUpdateZips.delete(pluginId)
     this.pluginToastTimestamps.delete(pluginId)
+    this.pluginActivityTimestamps.delete(pluginId)
     this.store.clearPluginSecrets(pluginId)
 
     // Remove extracted files (never delete user's local dev folder!)

@@ -7,7 +7,7 @@ import {
   type WebContents
 } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
-import type { ActionResult, AnnouncementColor, ChatSettings } from '@shared/types'
+import type { ActionResult, AnnouncementColor, ChatSettings, StreamEvent } from '@shared/types'
 import type {
   ChatCommandDefinition,
   PluginBusEvent,
@@ -15,6 +15,7 @@ import type {
   PluginHttpResponse,
   PluginManifest,
   PluginPermission,
+  StagehandActivityPushInput,
   StagehandMediaAsset,
   StagehandMediaPickOptions,
   TwitchPollInput,
@@ -77,6 +78,10 @@ export interface SandboxIpcContext {
     rec: SandboxPluginRecord,
     opts: { level?: 'info' | 'success' | 'warn' | 'error'; title: string; description?: string }
   ) => void
+  pushPluginActivityEvent?: (
+    rec: SandboxPluginRecord,
+    input: StagehandActivityPushInput
+  ) => { event: StreamEvent; duplicate: boolean }
   setPluginBadge: (pluginId: string, badge: string | null) => void
   registerPaletteCommand: (
     rec: SandboxPluginRecord,
@@ -674,6 +679,18 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
       pending.resolve({ ok: Boolean(res.ok), data: res.data, error: res.error })
     }
   )
+
+  // Activity Feed Injection (requires `activity:write`)
+  handle('stagehand-plugin:activity-push', (evt, input: StagehandActivityPushInput) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!hasPermission(rec.grantedPermissions, 'activity:write')) {
+      throw new Error('Missing permission: activity:write')
+    }
+    if (!ctx.pushPluginActivityEvent) {
+      throw new Error('Activity feed publishing is not available.')
+    }
+    return ctx.pushPluginActivityEvent(rec, input)
+  })
 
   // Plugin UI Helpers (bounded & rate-limited, no extra dangerous permission needed)
   handle(
