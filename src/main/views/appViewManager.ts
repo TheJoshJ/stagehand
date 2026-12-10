@@ -9,12 +9,18 @@ import type {
   LeftAppItem,
   RectBounds
 } from '@shared/types'
-import { PLUGIN_SETUP_SLOT_PREFIX, VIEWER_CARD_VIEW_ID } from '@shared/constants'
+import {
+  PLUGIN_SETUP_SLOT_PREFIX,
+  TWITCH_PLAYER_VIEW_ID,
+  VIEWER_CARD_VIEW_ID
+} from '@shared/constants'
 import { PLUGIN_SCHEME } from '../plugins/protocol'
 import { resolveAppIconPath } from '../appIcon'
 import { normalizeAppIcon, type AppStore } from '../store'
 
-export { PLUGIN_SETUP_SLOT_PREFIX, VIEWER_CARD_VIEW_ID }
+export { PLUGIN_SETUP_SLOT_PREFIX, TWITCH_PLAYER_VIEW_ID, VIEWER_CARD_VIEW_ID }
+
+const VALID_TWITCH_LOGIN_RE = /^[a-z0-9_]{1,25}$/
 
 const APPS_PARTITION = 'persist:stagehand-apps'
 const PLUGIN_PANEL_PREFIX = 'plugin:'
@@ -117,6 +123,8 @@ export class AppViewManager {
   private activeAppId: string | null = null
   private windowStates = new Map<number, WindowViewState>()
   private viewerCardUrl: string | null = null
+  private playerUrl: string | null = null
+  private playerMuted = false
   private viewerCardSignedIn = false
   private twitchLoginWin: BrowserWindow | null = null
   private loadingAppId: string | null = null
@@ -321,7 +329,10 @@ export class AppViewManager {
       manifestVersion: this.manifestVersion,
       lastManifestSync: this.lastManifestSync,
       loadedAppIds: Array.from(this.views.keys()).filter(
-        (id) => id !== VIEWER_CARD_VIEW_ID && !id.startsWith(PLUGIN_SETUP_SLOT_PREFIX)
+        (id) =>
+          id !== VIEWER_CARD_VIEW_ID &&
+          id !== TWITCH_PLAYER_VIEW_ID &&
+          !id.startsWith(PLUGIN_SETUP_SLOT_PREFIX)
       ),
       loadingAppId: this.loadingAppId,
       appErrors: { ...this.appErrors },
@@ -878,6 +889,58 @@ export class AppViewManager {
     this.syncVisibility()
   }
 
+  /**
+   * Loads the embedded Twitch Player WebContentsView for a channel login.
+   * Shares `persist:stagehand-apps` so Twitch login cookies (Turbo / Subs) carry over.
+   */
+  loadTwitchPlayer(channelLogin: string): ActionResult {
+    const clean = channelLogin.trim().replace(/^[@#]/, '').toLowerCase()
+    if (!VALID_TWITCH_LOGIN_RE.test(clean)) {
+      return { ok: false, error: 'Enter a valid Twitch channel name.' }
+    }
+    const url = `https://player.twitch.tv/?channel=${encodeURIComponent(clean)}&parent=player.twitch.tv&muted=false`
+    if (this.playerUrl === url) {
+      this.syncVisibility()
+      return { ok: true }
+    }
+    this.playerUrl = url
+    delete this.appErrors[TWITCH_PLAYER_VIEW_ID]
+    const existing = this.views.get(TWITCH_PLAYER_VIEW_ID)
+    if (existing && !existing.webContents.isDestroyed()) {
+      existing.webContents.setAudioMuted(this.playerMuted)
+      this.loadingAppId = TWITCH_PLAYER_VIEW_ID
+      void existing.webContents.loadURL(url)
+      this.emitState()
+    }
+    this.syncVisibility()
+    return { ok: true }
+  }
+
+  clearTwitchPlayer(): void {
+    this.playerUrl = null
+    this.destroyView(TWITCH_PLAYER_VIEW_ID)
+    this.emitState()
+  }
+
+  setTwitchPlayerMuted(muted: boolean): void {
+    this.playerMuted = Boolean(muted)
+    const view = this.views.get(TWITCH_PLAYER_VIEW_ID)
+    if (view && !view.webContents.isDestroyed()) {
+      view.webContents.setAudioMuted(this.playerMuted)
+    }
+  }
+
+  reloadTwitchPlayer(): void {
+    const view = this.views.get(TWITCH_PLAYER_VIEW_ID)
+    if (view && !view.webContents.isDestroyed()) {
+      delete this.appErrors[TWITCH_PLAYER_VIEW_ID]
+      this.loadingAppId = TWITCH_PLAYER_VIEW_ID
+      view.webContents.reloadIgnoringCache()
+      this.emitState()
+      this.syncVisibility()
+    }
+  }
+
   /** Opens Twitch sign-in in the shared `persist:stagehand-apps` session for Viewer Card history. */
   openTwitchWebLogin(): void {
     if (this.twitchLoginWin && !this.twitchLoginWin.isDestroyed()) {
@@ -1024,14 +1087,30 @@ export class AppViewManager {
       }
       view.webContents.on('dom-ready', applyTheme)
       view.webContents.on('did-finish-load', applyTheme)
+    } else if (appItem.id === TWITCH_PLAYER_VIEW_ID) {
+      view.webContents.setAudioMuted(this.playerMuted)
+      // Keep top-level player navigation confined to player.twitch.tv; external clicks
+      // still open in the user's system browser via setWindowOpenHandler above.
+      view.webContents.on('will-navigate', (event, navUrl) => {
+        try {
+          const parsed = new URL(navUrl)
+          if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'player.twitch.tv') {
+            event.preventDefault()
+          }
+        } catch {
+          event.preventDefault()
+        }
+      })
     }
 
-    view.webContents.on('page-favicon-updated', (_event, favicons) => {
-      const best = favicons?.[0]
-      if (best) {
-        this.captureLiveFavicon(appItem.id, best)
-      }
-    })
+    if (appItem.id !== TWITCH_PLAYER_VIEW_ID && appItem.id !== VIEWER_CARD_VIEW_ID) {
+      view.webContents.on('page-favicon-updated', (_event, favicons) => {
+        const best = favicons?.[0]
+        if (best) {
+          this.captureLiveFavicon(appItem.id, best)
+        }
+      })
+    }
 
     view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _url, isMainFrame) => {
       // Ignore aborted navigations (-3)
@@ -1129,6 +1208,15 @@ export class AppViewManager {
           name: 'Viewer Card',
           url: this.viewerCardUrl,
           icon: { type: 'favicon' },
+          keepAlive: true,
+          source: 'custom'
+        }
+      } else if (!appItem && appId === TWITCH_PLAYER_VIEW_ID && this.playerUrl) {
+        appItem = {
+          id: TWITCH_PLAYER_VIEW_ID,
+          name: 'Twitch Player',
+          url: this.playerUrl,
+          icon: { type: 'heroicon', name: 'TvIcon' },
           keepAlive: true,
           source: 'custom'
         }

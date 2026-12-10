@@ -204,6 +204,41 @@ export interface ChannelChatSnapshot {
   emotes: EmoteCatalog
 }
 
+export interface TwitchFollowedChannel {
+  broadcasterId: string
+  broadcasterLogin: string
+  broadcasterName: string
+  profileImageUrl?: string
+  isLive: boolean
+  isSubscribed: boolean
+  subTier?: string
+  isGiftSub?: boolean
+  title?: string
+  categoryName?: string
+  viewerCount?: number
+  thumbnailUrl?: string
+  startedAt?: string
+  followedAt?: string
+}
+
+export interface TwitchFollowedDirectory {
+  channels: TwitchFollowedChannel[]
+  missingFollowsScope: boolean
+  missingSubsScope: boolean
+  fetchedAt: number
+}
+
+export interface TwitchClipPreview {
+  id: string
+  url: string
+  title: string
+  creatorName: string
+  broadcasterName?: string
+  thumbnailUrl?: string
+  durationSeconds?: number
+  viewCount?: number
+}
+
 export interface LinkPreviewData {
   ok: boolean
   kind?: 'image' | 'card'

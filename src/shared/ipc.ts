@@ -26,6 +26,9 @@ import type {
   TwitchAuthState,
   TwitchCategory,
   TwitchClientConfigInput,
+  TwitchClipPreview,
+  TwitchFollowedChannel,
+  TwitchFollowedDirectory,
   UpdateState,
   UpdateStreamInfoInput,
   UserCardData,
@@ -81,6 +84,10 @@ export const IPC = {
   APPS_SET_OVERLAY_ACTIVE: 'apps:set-overlay-active',
   APPS_SET_VIEWER_CARD_URL: 'apps:set-viewer-card-url',
   APPS_POPOUT_VIEWER_CARD: 'apps:popout-viewer-card',
+  APPS_LOAD_PLAYER: 'apps:load-player',
+  APPS_CLEAR_PLAYER: 'apps:clear-player',
+  APPS_SET_PLAYER_MUTED: 'apps:set-player-muted',
+  APPS_RELOAD_PLAYER: 'apps:reload-player',
   APPS_OPEN_TWITCH_WEB_LOGIN: 'apps:open-twitch-web-login',
   APPS_REFRESH_MANIFEST: 'apps:refresh-manifest',
   APPS_SET_MANIFEST_URL: 'apps:set-manifest-url',
@@ -117,6 +124,9 @@ export const IPC = {
   TWITCH_UNBAN_USER: 'twitch:unban-user',
   TWITCH_DELETE_MESSAGE: 'twitch:delete-message',
   TWITCH_GET_USER_CARD: 'twitch:get-user-card',
+  TWITCH_GET_FOLLOWED_CHANNELS: 'twitch:get-followed-channels',
+  TWITCH_SEARCH_CHANNELS: 'twitch:search-channels',
+  TWITCH_GET_CLIP: 'twitch:get-clip',
   TWITCH_STREAM_INFO_CHANGED: 'twitch:stream-info-changed',
   TWITCH_CHAT_SETTINGS_CHANGED: 'twitch:chat-settings-changed',
 
@@ -235,6 +245,10 @@ export interface StagehandApi {
     setOverlayActive: (active: boolean) => Promise<void>
     setViewerCardUrl: (url: string | null) => Promise<void>
     popoutViewerCard: (url: string, title?: string) => Promise<void>
+    loadPlayer: (channelLogin: string) => Promise<ActionResult>
+    clearPlayer: () => Promise<void>
+    setPlayerMuted: (muted: boolean) => Promise<void>
+    reloadPlayer: () => Promise<void>
     openTwitchWebLogin: () => Promise<void>
     refreshManifest: () => Promise<ActionResult<AppsState>>
     setManifestUrl: (url: string) => Promise<ActionResult<AppsState>>
@@ -288,6 +302,9 @@ export interface StagehandApi {
     unbanUser: (userId: string) => Promise<ActionResult>
     deleteMessage: (messageId: string) => Promise<ActionResult>
     getUserCard: (userId: string, userName?: string) => Promise<UserCardData>
+    getFollowedChannels: (forceRefresh?: boolean) => Promise<ActionResult<TwitchFollowedDirectory>>
+    searchChannels: (query: string, liveOnly?: boolean) => Promise<TwitchFollowedChannel[]>
+    getClip: (slug: string) => Promise<TwitchClipPreview | null>
     onStreamInfoChange: (cb: (info: StreamInfo) => void) => Unsubscribe
     onChatSettingsChange: (cb: (settings: ChatSettings) => void) => Unsubscribe
 

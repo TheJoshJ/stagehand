@@ -15,7 +15,8 @@
  * a pane's last tab elsewhere.
  */
 
-export type BuiltinPanelId = 'activity' | 'controls' | 'chat'
+/** `player` is the built-in embedded Twitch Player (opt-in; never part of the default layout). */
+export type BuiltinPanelId = 'activity' | 'controls' | 'chat' | 'player'
 /** A native plugin / website panel, e.g. `app:plugin:nth-tracker`. */
 export type AppPanelId = `app:${string}`
 /** Placeholder launcher shown while no app/plugin is open yet. */
@@ -48,7 +49,7 @@ export interface PaneNode {
 
 export type LayoutNode = SplitNode | PaneNode
 
-export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat']
+export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'player']
 
 /**
  * Tab ids older builds persisted that are no longer dockable. Plugins is a
@@ -570,8 +571,8 @@ function addTabTo(tree: LayoutNode, paneId: string, panelId: DockPanelId): Layou
 /**
  * Focuses `panelId` if it is already docked. Otherwise places it sensibly:
  * into the first empty pane (a slot whose last tab was closed), else apps
- * replace the empty-apps launcher, join a pane that already hosts apps, or
- * open a new column on the left.
+ * (and the Twitch Player) replace the empty-apps launcher, join a pane that
+ * already hosts apps, or open a new column on the left.
  */
 export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): LayoutNode {
   if (panelId === 'viewer') return openViewerPanel(tree)
@@ -598,6 +599,23 @@ export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): Layout
     }
   } else if (panelId === 'apps-empty') {
     next = addColumn(tree, createPane([panelId]), 'start', 40)
+  } else if (panelId === 'player') {
+    // The player takes the main stage: it replaces the empty-apps launcher, joins
+    // a pane that already hosts apps, or opens a new primary column on the left.
+    // It never lands in Chat's pane, so chat tabs opened alongside stay visible.
+    const empty = findPaneWithPanel(tree, 'apps-empty')
+    const host = firstPaneWhere(tree, (p) => p.tabs.some(isAppPanel))
+    if (empty) {
+      next = updatePane(tree, empty.id, (p) => ({
+        ...p,
+        tabs: p.tabs.map((t) => (t === 'apps-empty' ? panelId : t)),
+        activeTab: panelId
+      }))
+    } else if (host) {
+      next = addTabTo(tree, host.id, panelId)
+    } else {
+      next = addColumn(tree, createPane([panelId]), 'start', 40)
+    }
   } else if (panelId === 'activity' || panelId === 'controls') {
     const sibling = findPaneWithPanel(tree, panelId === 'activity' ? 'controls' : 'activity')
     const chatPane = findPaneWithPanel(tree, 'chat')

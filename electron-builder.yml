@@ -21,6 +21,22 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Stagehand
+mac:
+  icon: assets/icon.png
+  category: public.app-category.utilities
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+dmg:
+  title: Stagehand
 publish:
   provider: github
   owner: TheJoshJ

@@ -56,6 +56,10 @@ const api: StagehandApi = {
     setOverlayActive: (active) => ipcRenderer.invoke(IPC.APPS_SET_OVERLAY_ACTIVE, active),
     setViewerCardUrl: (url) => ipcRenderer.invoke(IPC.APPS_SET_VIEWER_CARD_URL, url),
     popoutViewerCard: (url, title) => ipcRenderer.invoke(IPC.APPS_POPOUT_VIEWER_CARD, url, title),
+    loadPlayer: (channelLogin) => ipcRenderer.invoke(IPC.APPS_LOAD_PLAYER, channelLogin),
+    clearPlayer: () => ipcRenderer.invoke(IPC.APPS_CLEAR_PLAYER),
+    setPlayerMuted: (muted) => ipcRenderer.invoke(IPC.APPS_SET_PLAYER_MUTED, muted),
+    reloadPlayer: () => ipcRenderer.invoke(IPC.APPS_RELOAD_PLAYER),
     openTwitchWebLogin: () => ipcRenderer.invoke(IPC.APPS_OPEN_TWITCH_WEB_LOGIN),
     refreshManifest: () => ipcRenderer.invoke(IPC.APPS_REFRESH_MANIFEST),
     setManifestUrl: (url) => ipcRenderer.invoke(IPC.APPS_SET_MANIFEST_URL, url),
@@ -93,6 +97,11 @@ const api: StagehandApi = {
     deleteMessage: (messageId) => ipcRenderer.invoke(IPC.TWITCH_DELETE_MESSAGE, messageId),
     getUserCard: (userId, userName) =>
       ipcRenderer.invoke(IPC.TWITCH_GET_USER_CARD, userId, userName),
+    getFollowedChannels: (forceRefresh) =>
+      ipcRenderer.invoke(IPC.TWITCH_GET_FOLLOWED_CHANNELS, forceRefresh),
+    searchChannels: (query, liveOnly) =>
+      ipcRenderer.invoke(IPC.TWITCH_SEARCH_CHANNELS, query, liveOnly),
+    getClip: (slug) => ipcRenderer.invoke(IPC.TWITCH_GET_CLIP, slug),
     onStreamInfoChange: (cb) => subscribe(IPC.TWITCH_STREAM_INFO_CHANGED, cb),
     onChatSettingsChange: (cb) => subscribe(IPC.TWITCH_CHAT_SETTINGS_CHANGED, cb),
 

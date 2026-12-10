@@ -10,6 +10,7 @@ import {
   findPaneWithPanel,
   isChannelChatPanel,
   isDockPanelId,
+  listPanels,
   listPanes,
   moveOrInsertAtRootEdge,
   moveOrInsertPanel,
@@ -248,6 +249,79 @@ describe('layout-tree', () => {
       tree = closePanel(tree, pane.id, 'chat')
       tree = openOrFocusPanel(tree, 'chat:other_creator')
       expect(findPaneWithPanel(tree, 'chat:other_creator')!.tabs).toEqual(['chat:thersguy', 'chat:other_creator'])
+    })
+  })
+  describe('twitch player panel', () => {
+    it('is a dock panel id but never part of the default layout', () => {
+      expect(isDockPanelId('player')).toBe(true)
+      expect(listPanels(createDefaultLayout(null))).not.toContain('player')
+      expect(listPanels(createDefaultLayout('plugin:nth-tracker'))).not.toContain('player')
+    })
+
+    it('replaces the empty apps launcher when opened, leaving Chat alone', () => {
+      const base = createDefaultLayout(null)
+      const tree = openOrFocusPanel(base, 'player')
+      const pane = findPaneWithPanel(tree, 'player')!
+      expect(pane.tabs).toEqual(['player'])
+      expect(pane.activeTab).toBe('player')
+      expect(listPanes(tree)).toHaveLength(3)
+      expect(findPaneWithPanel(tree, 'chat')!.tabs).toEqual(['chat'])
+      expect(findPaneWithPanel(tree, 'chat')!.activeTab).toBe('chat')
+    })
+
+    it('joins the pane that hosts apps as a focused tab', () => {
+      const tree = openOrFocusPanel(createDefaultLayout('plugin:nth-tracker'), 'player')
+      const pane = findPaneWithPanel(tree, 'player')!
+      expect(pane.tabs).toEqual(['app:plugin:nth-tracker', 'player'])
+      expect(pane.activeTab).toBe('player')
+    })
+
+    it('opens a new primary column when nothing hosts apps', () => {
+      const tree = openOrFocusPanel(createPane(['chat']), 'player')
+      expect(tree.type).toBe('split')
+      const root = tree as SplitNode
+      expect(root.direction).toBe('row')
+      expect(listPanes(root.children[0])[0].tabs).toEqual(['player'])
+      expect(root.sizes[0]).toBeCloseTo(40, 5)
+      expect(findPaneWithPanel(tree, 'chat')!.tabs).toEqual(['chat'])
+    })
+
+    it('fills an empty slot first', () => {
+      let tree = createDefaultLayout(null)
+      const activityPane = findPaneWithPanel(tree, 'activity')!
+      tree = closePanel(tree, activityPane.id, 'activity')
+      tree = closePanel(tree, activityPane.id, 'controls')
+      tree = openOrFocusPanel(tree, 'player')
+      expect(findPaneWithPanel(tree, 'player')!.id).toBe(activityPane.id)
+      expect(findPaneWithPanel(tree, 'apps-empty')).not.toBeNull()
+    })
+
+    it('keeps the player visible when a creator chat is opened alongside it', () => {
+      let tree = openOrFocusPanel(createDefaultLayout(null), 'player')
+      tree = openOrFocusPanel(tree, 'chat:thersguy')
+      const playerPane = findPaneWithPanel(tree, 'player')!
+      const chatPane = findPaneWithPanel(tree, 'chat:thersguy')!
+      expect(chatPane.id).not.toBe(playerPane.id)
+      expect(playerPane.activeTab).toBe('player')
+      expect(chatPane.tabs).toEqual(['chat', 'chat:thersguy'])
+      expect(chatPane.activeTab).toBe('chat:thersguy')
+    })
+
+    it('focuses the existing player tab instead of duplicating it', () => {
+      let tree = openOrFocusPanel(createDefaultLayout('plugin:nth-tracker'), 'player')
+      const pane = findPaneWithPanel(tree, 'player')!
+      tree = moveOrInsertPanel(tree, 'app:plugin:nth-tracker', pane.id, 'center')
+      expect(findPaneWithPanel(tree, 'player')!.activeTab).toBe('app:plugin:nth-tracker')
+      tree = openOrFocusPanel(tree, 'player')
+      expect(listPanels(tree).filter((p) => p === 'player')).toHaveLength(1)
+      expect(findPaneWithPanel(tree, 'player')!.activeTab).toBe('player')
+    })
+
+    it('round-trips through saved layouts', () => {
+      const tree = openOrFocusPanel(createDefaultLayout(null), 'player')
+      const parsed = parseLayout(JSON.parse(JSON.stringify(tree)))!
+      expect(findPaneWithPanel(parsed, 'player')!.activeTab).toBe('player')
+      expect(listPanels(parsed)).toEqual(listPanels(tree))
     })
   })
 })

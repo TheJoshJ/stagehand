@@ -13,6 +13,7 @@ import {
   createDefaultLayout,
   createPane,
   detachPanelForTransfer,
+  findPane,
   findPaneWithPanel,
   isAppPanel,
   isDockPanelId,
@@ -72,6 +73,15 @@ const DRAG_THRESHOLD_PX = 6
 const CROSS_DRAG_UPDATE_MS = 16
 /** How long a dragged-away native app panel lingers in its old window (see `beginPanelDrag`). */
 const HANDOVER_DELAY_MS = 150
+
+/**
+ * Destroys the native Twitch Player view so its audio stops at once. Only for an
+ * explicit close: transfers between windows go through `removePanelFromWindow`
+ * and keep the (keepAlive) view playing while it is re-parented.
+ */
+function stopPlayer(): void {
+  void window.stagehand.apps.clearPlayer?.().catch(() => {})
+}
 
 function sameRecord(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
   const keys = Object.keys(a)
@@ -397,14 +407,21 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
   const openPanel = openOrFocusAcrossWindows
   const openViewerPanel = React.useCallback(() => openOrFocusAcrossWindows('viewer'), [openOrFocusAcrossWindows])
   const closePanel = React.useCallback(
-    (paneId: string, panelId: DockPanelId) => setTree((t) => closePanelIn(t, paneId, panelId)),
+    (paneId: string, panelId: DockPanelId) => {
+      if (panelId === 'player' && findPane(treeRef.current, paneId)?.tabs.includes('player')) stopPlayer()
+      setTree((t) => closePanelIn(t, paneId, panelId))
+    },
     []
   )
-  const closePanelEverywhere = React.useCallback(
-    (panelId: DockPanelId) => setTree((t) => closePanelEverywhereIn(t, panelId)),
-    []
-  )
-  const closePane = React.useCallback((paneId: string) => setTree((t) => closePaneIn(t, paneId)), [])
+  const closePanelEverywhere = React.useCallback((panelId: DockPanelId) => {
+    if (panelId === 'player' && hasPanel('player')) stopPlayer()
+    setTree((t) => closePanelEverywhereIn(t, panelId))
+  }, [hasPanel])
+  const closePane = React.useCallback((paneId: string) => {
+    const t = treeRef.current
+    if (listPanes(t).length > 1 && findPane(t, paneId)?.tabs.includes('player')) stopPlayer()
+    setTree((cur) => closePaneIn(cur, paneId))
+  }, [])
   const movePanel = React.useCallback(
     (panelId: DockPanelId, targetPaneId: string, zone: DropZone, index?: number) => {
       claimIfForeign(panelId)
@@ -421,10 +438,12 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
     const appIds = new Set(apps.apps.map((a) => a.id))
     const current = apps.activeAppId && appIds.has(apps.activeAppId) ? apps.activeAppId : (apps.apps[0]?.id ?? null)
     showDock()
+    // The default layout has no player: silence it when the reset drops it from here.
+    if (hasPanel('player')) stopPlayer()
     setTree(createDefaultLayout(current))
     // A reset means one clean window: popped-out panels come home (or close).
     if (isMainWindow) void window.stagehand.window.closeAllPopouts().catch(() => {})
-  }, [apps.apps, apps.activeAppId, showDock])
+  }, [apps.apps, apps.activeAppId, showDock, hasPanel])
 
   const popoutPanel = React.useCallback(
     (panelId: DockPanelId) => {
@@ -497,6 +516,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
       for (const p of plugins.plugins) valid.add(`plugin:${p.id}`)
       showDock()
       const next = pruneMissingApps(stripViewerPanel(parsed), valid)
+      // The preset drops the player docked here (and it lives in no popout): silence it.
+      if (hasPanel('player') && !listPanels(next).includes('player')) stopPlayer()
       // Panels the preset docks here leave whichever popout window holds them.
       for (const panel of listPanels(next)) {
         if (poppedOutPanelsRef.current[panel] && !hasPanel(panel)) {
@@ -620,7 +641,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
               else if (res.outcome === 'docked') {
                 // Let the receiving window mount a native app view's slot first, so the
                 // main process re-parents the live view instead of destroying and reloading it.
-                if (isAppPanel(panelId) || panelId === 'viewer') {
+                if (isAppPanel(panelId) || panelId === 'viewer' || panelId === 'player') {
                   setTimeout(() => removePanelFromWindow(panelId), HANDOVER_DELAY_MS)
                 } else removePanelFromWindow(panelId)
               }

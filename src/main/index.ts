@@ -1,6 +1,6 @@
-import { app, BrowserWindow, screen, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, screen, session, shell } from 'electron'
 import { join } from 'path'
-import { VIEWER_CARD_VIEW_ID } from '@shared/constants'
+import { TWITCH_PLAYER_VIEW_ID, VIEWER_CARD_VIEW_ID } from '@shared/constants'
 import { IPC } from '@shared/ipc'
 import { resolveAppIconPath } from './appIcon'
 import { AppStore } from './store'
@@ -372,6 +372,37 @@ if (!gotSingleInstanceLock) {
   app.whenReady().then(async () => {
     installRendererCsp()
 
+    if (process.platform === 'darwin') {
+      // Standard macOS menu bar so Cmd+C/V/X/A/Z and Cmd+Q work inside frameless windows.
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' }
+            ]
+          },
+          { role: 'editMenu' },
+          {
+            label: 'View',
+            submenu: [
+              { role: 'reload' },
+              { role: 'forceReload' },
+              { type: 'separator' },
+              { role: 'togglefullscreen' }
+            ]
+          },
+          { role: 'windowMenu' }
+        ])
+      )
+    }
+
     store = new AppStore()
     await store.init()
     windowManager = new WindowManager({
@@ -389,6 +420,8 @@ if (!gotSingleInstanceLock) {
           appViewManager?.preserveDuringTransfer(panelId.slice(4))
         } else if (panelId === 'viewer') {
           appViewManager?.preserveDuringTransfer(VIEWER_CARD_VIEW_ID)
+        } else if (panelId === 'player') {
+          appViewManager?.preserveDuringTransfer(TWITCH_PLAYER_VIEW_ID)
         }
       }
     })
@@ -460,6 +493,17 @@ if (!gotSingleInstanceLock) {
     createWindow()
     await twitchService.start()
     updaterManager.start()
+  })
+
+  app.on('activate', () => {
+    if (isShuttingDown) return
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+      mainWindow.focus()
+    } else if (app.isReady() && store && windowManager && pluginManager) {
+      createWindow()
+    }
   })
 
   app.on('before-quit', () => {

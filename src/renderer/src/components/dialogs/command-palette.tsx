@@ -60,7 +60,8 @@ interface Command {
 const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywords: string }> = [
   { id: 'chat', label: 'Chat', keywords: 'messages twitch' },
   { id: 'activity', label: 'Activity', keywords: 'events feed alerts follows subs' },
-  { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' }
+  { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' },
+  { id: 'player', label: 'Player', keywords: 'twitch player watch stream video embed follows subs live' }
 ]
 
 const ICON = 'size-3.5'

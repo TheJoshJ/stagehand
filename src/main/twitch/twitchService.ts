@@ -2,6 +2,7 @@ import { ApiClient } from '@twurple/api'
 import { RefreshingAuthProvider } from '@twurple/auth'
 import { EventSubWsListener } from '@twurple/eventsub-ws'
 import { EMPTY_STREAM_INFO } from '@shared/constants'
+import { sanitizeTwitchClipThumbnailUrl } from '@shared/twitchClip'
 import type {
   ActionResult,
   AnnouncementColor,
@@ -14,6 +15,9 @@ import type {
   StreamEventType,
   StreamInfo,
   TwitchCategory,
+  TwitchClipPreview,
+  TwitchFollowedChannel,
+  TwitchFollowedDirectory,
   UpdateStreamInfoInput,
   UserCardData
 } from '@shared/types'
@@ -33,6 +37,12 @@ import {
   pickFallbackColor
 } from './chatNormalize'
 import { EmoteManager } from './emoteManager'
+import { fetchLinkPreview } from '../linkPreview'
+import {
+  createDemoFollowedDirectory,
+  FollowedChannelsManager,
+  sanitizeTwitchAvatarUrl
+} from './followedChannels'
 import {
   formatHelixError,
   parseChatSlashCommand,
@@ -89,6 +99,9 @@ export class TwitchService {
   private userStats = new UserStatsStore()
   private emoteManager: EmoteManager
   private badgeManager = new TwitchBadgeManager()
+  private followedChannels = new FollowedChannelsManager()
+  private clipCache = new Map<string, { data: TwitchClipPreview | null; expiresAt: number }>()
+  private clipInFlight = new Map<string, Promise<TwitchClipPreview | null>>()
   private channelChats: ChannelChatManager
 
   constructor(authManager: TwitchAuthManager, callbacks: TwitchServiceCallbacks) {
@@ -158,8 +171,165 @@ export class TwitchService {
   dispose(): void {
     this.disconnectLiveClient()
     this.disconnectAnonChat()
+    this.followedChannels.clear()
     this.channelChats.dispose()
     this.userStats.flush()
+  }
+
+  async getFollowedChannels(forceRefresh = false): Promise<ActionResult<TwitchFollowedDirectory>> {
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      return { ok: true, data: createDemoFollowedDirectory() }
+    }
+    if (!this.apiClient || !this.activeBroadcasterId) {
+      return {
+        ok: true,
+        data: {
+          channels: [],
+          missingFollowsScope: false,
+          missingSubsScope: false,
+          fetchedAt: Date.now()
+        }
+      }
+    }
+    try {
+      const directory = await this.followedChannels.fetchDirectory({
+        apiClient: this.apiClient,
+        userId: this.activeBroadcasterId,
+        grantedScopes: authState.scopes,
+        forceRefresh
+      })
+      return { ok: true, data: directory }
+    } catch (err) {
+      return { ok: false, error: this.formatHelixError(err) }
+    }
+  }
+
+  async searchChannels(query: string, liveOnly = true): Promise<TwitchFollowedChannel[]> {
+    const trimmed = query.trim().replace(/^[@#]/, '')
+    if (!trimmed) return []
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      const q = trimmed.toLowerCase()
+      return createDemoFollowedDirectory().channels.filter(
+        (c) =>
+          (!liveOnly || c.isLive) &&
+          (c.broadcasterLogin.includes(q) ||
+            c.broadcasterName.toLowerCase().includes(q) ||
+            (c.categoryName?.toLowerCase().includes(q) ?? false))
+      )
+    }
+
+    if (!this.apiClient) return []
+    try {
+      const res = await this.apiClient.search.searchChannels(trimmed, {
+        liveOnly,
+        limit: 12
+      })
+      return res.data.map((ch) => ({
+        broadcasterId: ch.id,
+        broadcasterLogin: ch.name.toLowerCase(),
+        broadcasterName: ch.displayName || ch.name,
+        profileImageUrl: sanitizeTwitchAvatarUrl(ch.thumbnailUrl),
+        isLive: ch.isLive,
+        isSubscribed: false,
+        categoryName: ch.gameName || undefined,
+        startedAt: ch.startDate ? ch.startDate.toISOString() : undefined
+      }))
+    } catch {
+      return []
+    }
+  }
+
+  async getClip(rawSlug: string): Promise<TwitchClipPreview | null> {
+    const slug = typeof rawSlug === 'string' ? rawSlug.trim() : ''
+    if (!/^[A-Za-z0-9_-]{4,128}$/.test(slug)) return null
+
+    const authState = this.authManager.getAuthState()
+    if (authState.mode === 'demo') {
+      return {
+        id: slug,
+        url: `https://clips.twitch.tv/${slug}`,
+        title: 'Demo Twitch Clip Highlight!',
+        creatorName: 'stagehand_viewer',
+        broadcasterName: 'Stagehand Demo',
+        durationSeconds: 30
+      }
+    }
+
+    const now = Date.now()
+    const cached = this.clipCache.get(slug)
+    if (cached && cached.expiresAt > now) {
+      return cached.data
+    }
+
+    const existing = this.clipInFlight.get(slug)
+    if (existing) return existing
+
+    const lookup = this.fetchClipMetadata(slug)
+      .then((data) => {
+        const ttl = data ? 30 * 60_000 : 2 * 60_000
+        this.clipCache.set(slug, { data, expiresAt: Date.now() + ttl })
+        if (this.clipCache.size > 200) {
+          const oldest = this.clipCache.keys().next().value
+          if (oldest) this.clipCache.delete(oldest)
+        }
+        return data
+      })
+      .finally(() => {
+        this.clipInFlight.delete(slug)
+      })
+
+    this.clipInFlight.set(slug, lookup)
+    return lookup
+  }
+
+  private async fetchClipMetadata(slug: string): Promise<TwitchClipPreview | null> {
+    // 1. Primary path: Twitch Helix Get Clips (batched, no extra scope required).
+    if (this.apiClient) {
+      try {
+        const clip = await this.apiClient.clips.getClipByIdBatched(slug)
+        if (clip) {
+          return {
+            id: clip.id,
+            url: clip.url || `https://clips.twitch.tv/${slug}`,
+            title: clip.title || 'Twitch Clip',
+            creatorName: clip.creatorDisplayName || 'Twitch viewer',
+            broadcasterName: clip.broadcasterDisplayName || undefined,
+            thumbnailUrl: sanitizeTwitchClipThumbnailUrl(clip.thumbnailUrl),
+            durationSeconds: Number.isFinite(clip.duration) ? Math.round(clip.duration) : undefined,
+            viewCount: Number.isFinite(clip.views) ? clip.views : undefined
+          }
+        }
+      } catch {
+        // Fall through to OG metadata fallback
+      }
+    }
+
+    // 2. Fallback for Watch-Channel (unauthenticated) mode via safe OG link preview.
+    try {
+      const clipUrl = `https://clips.twitch.tv/${encodeURIComponent(slug)}`
+      const preview = await fetchLinkPreview(clipUrl)
+      if (!preview.ok || !preview.title) return null
+      const cleanTitle = preview.title.replace(/\s*[-–|]\s*Twitch\s*$/i, '').trim()
+      if (!cleanTitle || /^twitch$/i.test(cleanTitle)) return null
+
+      const clippedByMatch = preview.description
+        ? /clipped by\s+([^\s·.,!?]+)/i.exec(preview.description)
+        : null
+      const creatorName = clippedByMatch?.[1] || 'Twitch'
+
+      return {
+        id: slug,
+        url: clipUrl,
+        title: cleanTitle,
+        creatorName,
+        thumbnailUrl: sanitizeTwitchClipThumbnailUrl(preview.imageUrl)
+      }
+    } catch {
+      return null
+    }
   }
 
   isStreamLive(): boolean {
@@ -414,6 +584,7 @@ export class TwitchService {
       }
       this.listener = null
     }
+    this.followedChannels.clear()
     this.apiClient = null
     this.activeBroadcasterId = null
   }

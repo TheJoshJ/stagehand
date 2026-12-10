@@ -2,6 +2,7 @@ import * as React from 'react'
 import {
   IconAdjustmentsHorizontal,
   IconBolt,
+  IconDeviceTv,
   IconLayoutGrid,
   IconMessage,
   IconUser
@@ -15,7 +16,8 @@ import { useDashboard, useShell } from '@/state/dashboard'
 export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
   activity: 'Activity',
   controls: 'Controls',
-  chat: 'Chat'
+  chat: 'Chat',
+  player: 'Player'
 }
 
 const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.ComponentType<{ className?: string }>> = {
@@ -23,6 +25,7 @@ const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.Comp
   viewer: IconUser,
   controls: IconAdjustmentsHorizontal,
   chat: IconMessage,
+  player: IconDeviceTv,
   'apps-empty': IconLayoutGrid
 }
 

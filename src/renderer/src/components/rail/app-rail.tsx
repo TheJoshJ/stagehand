@@ -3,6 +3,7 @@ import {
   IconAlertTriangle,
   IconArrowUpCircle,
   IconBrandGithub,
+  IconDeviceTv,
   IconExternalLink,
   IconPlus,
   IconPuzzle,
@@ -299,6 +300,36 @@ function UpdateRailButton() {
   )
 }
 
+/** Built-in Twitch Player: click to open / focus, drag to split or pop out. */
+function PlayerRailButton() {
+  const { pluginsOpen } = useShell()
+  const { visiblePanels, panelsInTree, poppedOutPanels, openPanel, beginPanelDrag } = useLayout()
+  const isActive = !pluginsOpen && visiblePanels.has('player')
+  const isDocked = isActive || panelsInTree.has('player')
+  const isPoppedOut = !isDocked && Boolean(poppedOutPanels.player)
+  return (
+    <div className="relative flex w-full justify-center">
+      {(isDocked || isPoppedOut) && (
+        <span
+          aria-hidden
+          className={cn('absolute top-2 bottom-2 left-0 w-[2px] bg-primary transition-opacity', !isActive && 'opacity-35')}
+        />
+      )}
+      <RailButton
+        label="Twitch Player"
+        description="Watch your follows & subs"
+        hint={isPoppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out'}
+        active={isActive}
+        aria-pressed={isActive}
+        onClick={() => !dragJustEnded() && openPanel('player')}
+        onPointerDown={(e) => beginPanelDrag(e, 'player', 'Player')}
+      >
+        <IconDeviceTv />
+      </RailButton>
+    </div>
+  )
+}
+
 export function AppRail() {
   const { apps, plugins } = useDashboard()
   const {
@@ -447,6 +478,7 @@ export function AppRail() {
       <Separator className="my-2 w-7" />
 
       <div className="flex flex-col items-center gap-1">
+        <PlayerRailButton />
         {apps.manifestUrl && (
           <RailButton
             label="Sync Manifest"

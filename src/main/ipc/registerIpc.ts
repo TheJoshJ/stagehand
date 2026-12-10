@@ -204,6 +204,14 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   handleShell(IPC.APPS_POPOUT_VIEWER_CARD, (_evt, url: string, title?: string) =>
     getAppViewManager()?.popoutViewerCard(url, title)
   )
+  handleShell(IPC.APPS_LOAD_PLAYER, (_evt, channelLogin: string) =>
+    getAppViewManager()?.loadTwitchPlayer(channelLogin) ?? { ok: false, error: 'Player unavailable.' }
+  )
+  handleShell(IPC.APPS_CLEAR_PLAYER, () => getAppViewManager()?.clearTwitchPlayer())
+  handleShell(IPC.APPS_SET_PLAYER_MUTED, (_evt, muted: boolean) =>
+    getAppViewManager()?.setTwitchPlayerMuted(muted)
+  )
+  handleShell(IPC.APPS_RELOAD_PLAYER, () => getAppViewManager()?.reloadTwitchPlayer())
   handleShell(IPC.APPS_OPEN_TWITCH_WEB_LOGIN, () => getAppViewManager()?.openTwitchWebLogin())
   handleShell(IPC.APPS_REFRESH_MANIFEST, () => getAppViewManager()?.refreshManifest())
   handleShell(IPC.APPS_SET_MANIFEST_URL, (_evt, url: string) =>
@@ -416,6 +424,13 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   handleShell(IPC.TWITCH_GET_USER_CARD, (_evt, userId: string, userName?: string) =>
     twitchService.getUserCard(userId, userName)
   )
+  handleShell(IPC.TWITCH_GET_FOLLOWED_CHANNELS, (_evt, forceRefresh?: boolean) =>
+    twitchService.getFollowedChannels(Boolean(forceRefresh))
+  )
+  handleShell(IPC.TWITCH_SEARCH_CHANNELS, (_evt, query: string, liveOnly?: boolean) =>
+    twitchService.searchChannels(query, liveOnly ?? true)
+  )
+  handleShell(IPC.TWITCH_GET_CLIP, (_evt, slug: string) => twitchService.getClip(slug))
 
   // Twitch Events
   handleShell(IPC.TWITCH_GET_EVENTS, () => twitchService.getEvents())

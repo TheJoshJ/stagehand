@@ -29,6 +29,7 @@ import { ActivityFeed, ActivityFeedActions } from '@/components/events/activity-
 import { ControlsStatus, StreamColumn } from '@/components/stream/stream-column'
 import { AppPanelActions, AppPanelView, AppsLauncher } from '@/components/slot/app-slot'
 import { PanelIcon, usePanelLabel } from '@/components/layout/panel-info'
+import { TwitchPlayerPanel } from '@/components/player/twitch-player-panel'
 import { PaneErrorBoundary } from '@/components/layout/pane-error-boundary'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
@@ -140,6 +141,9 @@ function PanelActions({ panelId }: { panelId: DockPanelId }) {
       return <ChatHeaderActions />
     case 'viewer':
       return <ViewerHeaderActions />
+    case 'player':
+      // Player controls live in the panel's own top bar, in sync with its channel & mute state.
+      return null
     default:
       return <EmptyAppsHeaderActions />
   }
@@ -468,6 +472,8 @@ function BuiltinContent({ panelId, active }: { panelId: DockPanelId; active: boo
       return <StreamColumn embedded />
     case 'chat':
       return <ChatPanel />
+    case 'player':
+      return <TwitchPlayerPanel active={active} />
     default:
       return <AppsLauncher />
   }

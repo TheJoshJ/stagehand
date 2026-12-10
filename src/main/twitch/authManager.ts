@@ -21,6 +21,8 @@ export const TWITCH_REDIRECT_URI = `http://localhost:${TWITCH_REDIRECT_PORT}/aut
 export const REQUIRED_TWITCH_SCOPES = [
   'user:read:chat',
   'user:write:chat',
+  'user:read:follows',
+  'user:read:subscriptions',
   'channel:read:subscriptions',
   'channel:read:redemptions',
   'channel:manage:redemptions',

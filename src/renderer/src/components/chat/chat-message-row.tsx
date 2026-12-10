@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { formatClock, readableNameColor } from '@/lib/format'
 import { hexToRgba, type ChatHighlightRule } from '@/lib/chat-highlights'
 import { ChatMessageContent, type ChatLinkHoverHandlers } from '@/components/chat/chat-message-content'
+import { TwitchClipCards } from '@/components/chat/twitch-clip-card'
 import type { ChatBadge, ChatMessage, EmoteInfo } from '@shared/types'
 
 export interface ChatModActions {
@@ -440,6 +441,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
           </span>
         )}
       </div>
+      {!msg.deleted && <TwitchClipCards text={msg.text} safeLinkViewer={safeLinkViewer} />}
 
       {/* Drag-to-moderate handle (left gutter): click = delete, drag right = timeout → ban */}
       {canModerate && (
