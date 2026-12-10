@@ -3,6 +3,7 @@ import {
   IconAdjustmentsHorizontal,
   IconBolt,
   IconDeviceTv,
+  IconGauge,
   IconLayoutGrid,
   IconMessage,
   IconUser
@@ -17,7 +18,8 @@ export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
   activity: 'Activity',
   controls: 'Controls',
   chat: 'Chat',
-  player: 'Player'
+  player: 'Player',
+  stats: 'Stats'
 }
 
 const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.ComponentType<{ className?: string }>> = {
@@ -26,6 +28,7 @@ const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.Comp
   controls: IconAdjustmentsHorizontal,
   chat: IconMessage,
   player: IconDeviceTv,
+  stats: IconGauge,
   'apps-empty': IconLayoutGrid
 }
 

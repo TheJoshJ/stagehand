@@ -184,17 +184,42 @@ export interface ChatEmoteOccurrence {
   url: string
 }
 
+export type ThirdPartyEmoteProvider = '7tv' | 'bttv' | 'ffz'
+
 export interface EmoteInfo {
   id: string
   name: string
   url: string
   zeroWidth?: boolean
-  provider: '7tv' | 'twitch'
+  provider: ThirdPartyEmoteProvider | 'twitch'
 }
 
 export interface EmoteCatalog {
   channelId: string | null
   emotes: Record<string, EmoteInfo>
+  byProvider?: {
+    '7tv': Record<string, EmoteInfo>
+    bttv: Record<string, EmoteInfo>
+    ffz: Record<string, EmoteInfo>
+  }
+}
+
+export interface ObsTelemetry {
+  connected: boolean
+  streaming: boolean
+  recording: boolean
+  recordingPaused: boolean
+  streamTimecode: string
+  recordTimecode: string
+  bitrateKbps: number | null
+  fps: number | null
+  cpuUsage: number | null
+  memoryMb: number | null
+  droppedFrames: number | null
+  totalFrames: number | null
+  renderMissedFrames: number | null
+  outputSkippedFrames: number | null
+  updatedAt: number
 }
 
 export interface ChannelChatSnapshot {

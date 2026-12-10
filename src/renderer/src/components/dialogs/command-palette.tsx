@@ -61,7 +61,12 @@ const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywo
   { id: 'chat', label: 'Chat', keywords: 'messages twitch' },
   { id: 'activity', label: 'Activity', keywords: 'events feed alerts follows subs' },
   { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' },
-  { id: 'player', label: 'Player', keywords: 'twitch player watch stream video embed follows subs live' }
+  { id: 'player', label: 'Player', keywords: 'twitch player watch stream video embed follows subs live' },
+  {
+    id: 'stats',
+    label: 'Stream Stats',
+    keywords: 'stats viewers bitrate fps uptime dropped frames followers subs telemetry obs'
+  }
 ]
 
 const ICON = 'size-3.5'

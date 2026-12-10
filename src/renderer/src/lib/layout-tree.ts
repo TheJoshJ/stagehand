@@ -15,8 +15,11 @@
  * a pane's last tab elsewhere.
  */
 
-/** `player` is the built-in embedded Twitch Player (opt-in; never part of the default layout). */
-export type BuiltinPanelId = 'activity' | 'controls' | 'chat' | 'player'
+/**
+ * `player` is the built-in embedded Twitch Player and `stats` the Stream Stats
+ * telemetry board (both opt-in; never part of the default layout).
+ */
+export type BuiltinPanelId = 'activity' | 'controls' | 'chat' | 'player' | 'stats'
 /** A native plugin / website panel, e.g. `app:plugin:nth-tracker`. */
 export type AppPanelId = `app:${string}`
 /** Placeholder launcher shown while no app/plugin is open yet. */
@@ -49,7 +52,7 @@ export interface PaneNode {
 
 export type LayoutNode = SplitNode | PaneNode
 
-export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'player']
+export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'player', 'stats']
 
 /**
  * Tab ids older builds persisted that are no longer dockable. Plugins is a
@@ -572,7 +575,8 @@ function addTabTo(tree: LayoutNode, paneId: string, panelId: DockPanelId): Layou
  * Focuses `panelId` if it is already docked. Otherwise places it sensibly:
  * into the first empty pane (a slot whose last tab was closed), else apps
  * (and the Twitch Player) replace the empty-apps launcher, join a pane that
- * already hosts apps, or open a new column on the left.
+ * already hosts apps, or open a new column on the left. Stream Stats joins the
+ * Activity / Controls utility pane, else splits off beside Chat (never into it).
  */
 export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): LayoutNode {
   if (panelId === 'viewer') return openViewerPanel(tree)
@@ -622,6 +626,14 @@ export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): Layout
     if (sibling) next = addTabTo(tree, sibling.id, panelId)
     else if (chatPane) next = splitPane(tree, chatPane.id, createPane([panelId]), 'left')
     else next = addColumn(tree, createPane([panelId]), 'end', 30)
+  } else if (panelId === 'stats') {
+    // Stats is a utility board: it joins the Activity / Controls pane when one is
+    // docked, otherwise stacks above Chat in its column (Chat stays visible).
+    const utility = firstPaneWhere(tree, (p) => p.tabs.includes('activity') || p.tabs.includes('controls'))
+    const chatPane = findPaneWithPanel(tree, 'chat')
+    if (utility) next = addTabTo(tree, utility.id, panelId)
+    else if (chatPane) next = splitPane(tree, chatPane.id, createPane([panelId]), 'top')
+    else next = addColumn(tree, createPane([panelId]), 'end', 28)
   } else if (isChannelChatPanel(panelId)) {
     // Creator chats join a pane that already hosts chat (primary or another creator).
     const host =

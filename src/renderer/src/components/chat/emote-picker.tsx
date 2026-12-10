@@ -2,15 +2,25 @@ import * as React from 'react'
 import { IconMoodSmile, IconSearch } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
-import type { EmoteInfo } from '@shared/types'
+import type { EmoteInfo, ThirdPartyEmoteProvider } from '@shared/types'
 
-/** Emotes ordered for browsing: 7TV first, then by case-insensitive name. */
+const PROVIDER_ORDER: Record<EmoteInfo['provider'], number> = { '7tv': 0, bttv: 1, ffz: 2, twitch: 3 }
+
+const PROVIDER_TABS: ReadonlyArray<{ id: ThirdPartyEmoteProvider; label: string }> = [
+  { id: '7tv', label: '7TV' },
+  { id: 'bttv', label: 'BTTV' },
+  { id: 'ffz', label: 'FFZ' }
+]
+
+type PickerFilter = 'all' | ThirdPartyEmoteProvider
+
+/** Emotes ordered for browsing: 7TV, BTTV, FFZ, then by case-insensitive name. */
 export function pickerEmotes(map: Record<string, EmoteInfo>): EmoteInfo[] {
   return Object.values(map).sort(
-      (a, b) =>
-        (a.provider === b.provider ? 0 : a.provider === '7tv' ? -1 : 1) ||
-        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-    )
+    (a, b) =>
+      PROVIDER_ORDER[a.provider] - PROVIDER_ORDER[b.provider] ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  )
 }
 
 function filterEmotes(emotes: readonly EmoteInfo[], query: string): EmoteInfo[] {
@@ -65,12 +75,15 @@ export function EmotePickerButton({
  */
 export function EmotePicker({
   emotes,
+  enabledProviders,
   maxHeight,
   onPick,
   onClose,
   toggleRef
 }: {
   emotes: readonly EmoteInfo[]
+  /** Third-party providers switched on in Chat settings (drives the filter pills). */
+  enabledProviders: readonly ThirdPartyEmoteProvider[]
   /** Space available above the composer inside the chat panel (px). */
   maxHeight: number
   /** `keepOpen` is true while Shift is held. */
@@ -81,7 +94,21 @@ export function EmotePicker({
   const rootRef = React.useRef<HTMLDivElement>(null)
   const searchRef = React.useRef<HTMLInputElement>(null)
   const [query, setQuery] = React.useState('')
-  const results = React.useMemo(() => filterEmotes(emotes, query), [emotes, query])
+  const [filter, setFilter] = React.useState<PickerFilter>('all')
+  const counts = React.useMemo(() => {
+    const c: Record<ThirdPartyEmoteProvider, number> = { '7tv': 0, bttv: 0, ffz: 0 }
+    for (const e of emotes) if (e.provider !== 'twitch') c[e.provider]++
+    return c
+  }, [emotes])
+  const tabs = PROVIDER_TABS.filter((t) => enabledProviders.includes(t.id))
+  // A provider switched off (or emptied) while selected falls back to All.
+  const activeFilter: PickerFilter = filter !== 'all' && !enabledProviders.includes(filter) ? 'all' : filter
+  const scoped = React.useMemo(
+    () => (activeFilter === 'all' ? emotes : emotes.filter((e) => e.provider === activeFilter)),
+    [emotes, activeFilter]
+  )
+  const results = React.useMemo(() => filterEmotes(scoped, query), [scoped, query])
+  const allDisabled = enabledProviders.length === 0
   const searchId = React.useId()
 
   React.useEffect(() => {
@@ -141,9 +168,44 @@ export function EmotePicker({
         />
         <span className="shrink-0 text-[10.5px] text-muted-foreground/60 tabular-nums">{results.length}</span>
       </div>
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label="Emote provider" className="flex shrink-0 items-center gap-1 border-b border-[#2a2a2a] px-1.5 py-1">
+          {([{ id: 'all', label: 'All' }, ...tabs] as ReadonlyArray<{ id: PickerFilter; label: string }>).map(({ id, label }) => {
+            const active = activeFilter === id
+            const count = id === 'all' ? emotes.length : counts[id]
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setFilter(id)
+                  searchRef.current?.focus()
+                }}
+                className={cn(
+                  'flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring/60',
+                  active ? 'bg-[#262624] text-foreground' : 'text-muted-foreground hover:bg-[#1c1c1a] hover:text-foreground'
+                )}
+              >
+                {label}
+                <span className={cn('tabular-nums', active ? 'text-muted-foreground' : 'text-muted-foreground/55')}>{count}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5 [scrollbar-width:thin]">
-        {emotes.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">No emotes loaded yet.</p>
+        {allDisabled && emotes.length === 0 ? (
+          <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">
+            Third-party emotes disabled in Chat settings
+          </p>
+        ) : scoped.length === 0 ? (
+          <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">
+            No {activeFilter === 'all' ? '7TV / BTTV / FFZ' : PROVIDER_TABS.find((t) => t.id === activeFilter)?.label}{' '}
+            emotes loaded yet.
+          </p>
         ) : results.length === 0 ? (
           <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">No emotes match “{query.trim()}”.</p>
         ) : (

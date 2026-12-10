@@ -15,6 +15,7 @@ import type {
   EmoteCatalog,
   LinkPreviewData,
   MainWindowAction,
+  ObsTelemetry,
   PopoutPanelInput,
   PopoutSummary,
   RectBounds,
@@ -194,7 +195,11 @@ export const IPC = {
   PLUGINS_SET_HOTKEY: 'plugins:set-hotkey',
   PLUGINS_INVOKE_PALETTE_COMMAND: 'plugins:invoke-palette-command',
   PLUGINS_TOAST: 'plugins:toast',
-  PLUGINS_STATE_CHANGED: 'plugins:state-changed'
+  PLUGINS_STATE_CHANGED: 'plugins:state-changed',
+
+  // Live OBS telemetry forwarded from OBS Studio plugin bus
+  OBS_GET_TELEMETRY: 'obs:get-telemetry',
+  OBS_TELEMETRY_CHANGED: 'obs:telemetry-changed'
 } as const
 
 export type Unsubscribe = () => void
@@ -395,5 +400,9 @@ export interface StagehandApi {
     invokePaletteCommand: (pluginId: string, commandId: string) => Promise<ActionResult>
     onToast: (cb: (payload: PluginToastPayload) => void) => Unsubscribe
     onStateChange: (cb: (state: PluginsState) => void) => Unsubscribe
+  }
+  obs: {
+    getTelemetry: () => Promise<ObsTelemetry | null>
+    onTelemetryChange: (cb: (telemetry: ObsTelemetry | null) => void) => Unsubscribe
   }
 }

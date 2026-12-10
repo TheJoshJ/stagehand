@@ -541,4 +541,6 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
     (_evt, pluginId: string, commandId: string) =>
       pluginManager.invokePaletteCommand(pluginId, commandId)
   )
+
+  handleShell(IPC.OBS_GET_TELEMETRY, () => pluginManager.getObsTelemetry())
 }

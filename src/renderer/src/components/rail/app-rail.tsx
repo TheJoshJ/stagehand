@@ -5,6 +5,7 @@ import {
   IconBrandGithub,
   IconDeviceTv,
   IconExternalLink,
+  IconGauge,
   IconPlus,
   IconPuzzle,
   IconRefresh,
@@ -16,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
 import { hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
-import { appPanelId } from '@/lib/layout-tree'
+import { appPanelId, type BuiltinPanelId } from '@/lib/layout-tree'
 import { useDashboard, useShell } from '@/state/dashboard'
 import { dragJustEnded, useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
@@ -300,13 +301,26 @@ function UpdateRailButton() {
   )
 }
 
-/** Built-in Twitch Player: click to open / focus, drag to split or pop out. */
-function PlayerRailButton() {
+/** Opt-in built-in panel (Player, Stats): click to open / focus, drag to split or pop out. */
+function BuiltinPanelRailButton({
+  panelId,
+  label,
+  dragLabel,
+  description,
+  children
+}: {
+  panelId: BuiltinPanelId
+  label: string
+  /** Label shown on the drag ghost / tab. */
+  dragLabel: string
+  description: string
+  children: React.ReactNode
+}) {
   const { pluginsOpen } = useShell()
   const { visiblePanels, panelsInTree, poppedOutPanels, openPanel, beginPanelDrag } = useLayout()
-  const isActive = !pluginsOpen && visiblePanels.has('player')
-  const isDocked = isActive || panelsInTree.has('player')
-  const isPoppedOut = !isDocked && Boolean(poppedOutPanels.player)
+  const isActive = !pluginsOpen && visiblePanels.has(panelId)
+  const isDocked = isActive || panelsInTree.has(panelId)
+  const isPoppedOut = !isDocked && Boolean(poppedOutPanels[panelId])
   return (
     <div className="relative flex w-full justify-center">
       {(isDocked || isPoppedOut) && (
@@ -316,15 +330,15 @@ function PlayerRailButton() {
         />
       )}
       <RailButton
-        label="Twitch Player"
-        description="Watch your follows & subs"
+        label={label}
+        description={description}
         hint={isPoppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out'}
         active={isActive}
         aria-pressed={isActive}
-        onClick={() => !dragJustEnded() && openPanel('player')}
-        onPointerDown={(e) => beginPanelDrag(e, 'player', 'Player')}
+        onClick={() => !dragJustEnded() && openPanel(panelId)}
+        onPointerDown={(e) => beginPanelDrag(e, panelId, dragLabel)}
       >
-        <IconDeviceTv />
+        {children}
       </RailButton>
     </div>
   )
@@ -478,7 +492,22 @@ export function AppRail() {
       <Separator className="my-2 w-7" />
 
       <div className="flex flex-col items-center gap-1">
-        <PlayerRailButton />
+        <BuiltinPanelRailButton
+          panelId="player"
+          label="Twitch Player"
+          dragLabel="Player"
+          description="Watch your follows & subs"
+        >
+          <IconDeviceTv />
+        </BuiltinPanelRailButton>
+        <BuiltinPanelRailButton
+          panelId="stats"
+          label="Stream Stats"
+          dragLabel="Stats"
+          description="Viewers, bitrate, FPS & dropped frames"
+        >
+          <IconGauge />
+        </BuiltinPanelRailButton>
         {apps.manifestUrl && (
           <RailButton
             label="Sync Manifest"

@@ -3,7 +3,14 @@ import { app, BrowserWindow, dialog, session, type FileFilter, type WebContents 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { resolveAppIconPath } from '../appIcon'
-import type { ActionResult, ChatMessage, LeftAppItem, StreamEvent, StreamInfo } from '@shared/types'
+import type {
+  ActionResult,
+  ChatMessage,
+  LeftAppItem,
+  ObsTelemetry,
+  StreamEvent,
+  StreamInfo
+} from '@shared/types'
 import type {
   InstalledPluginView,
   PendingPluginUpdate,
@@ -109,6 +116,9 @@ export class PluginManager {
   private onStateChanged: (state: PluginsState) => void
   private onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
   private onPluginToast?: (payload: PluginToastPayload) => void
+  private onObsTelemetryChanged?: (telemetry: ObsTelemetry | null) => void
+  private obsTelemetry: ObsTelemetry | null = null
+  private obsTelemetryPluginId: string | null = null
 
   private pluginsDir: string
   private pluginDataDir: string
@@ -158,6 +168,7 @@ export class PluginManager {
     onStateChanged: (state: PluginsState) => void
     onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
     onPluginToast?: (payload: PluginToastPayload) => void
+    onObsTelemetryChanged?: (telemetry: ObsTelemetry | null) => void
   }) {
     this.store = options.store
     this.twitchService = options.twitchService
@@ -166,6 +177,7 @@ export class PluginManager {
     this.onStateChanged = options.onStateChanged
     this.onRailItemsChanged = options.onRailItemsChanged
     this.onPluginToast = options.onPluginToast
+    this.onObsTelemetryChanged = options.onObsTelemetryChanged
 
     const userData = app.getPath('userData')
     this.pluginsDir = join(userData, 'plugins')
@@ -559,7 +571,43 @@ export class PluginManager {
     }
   }
 
+  getObsTelemetry(): ObsTelemetry | null {
+    return this.obsTelemetry
+  }
+
+  private sanitizeObsTelemetry(raw: unknown): ObsTelemetry | null {
+    if (!raw || typeof raw !== 'object') return null
+    const obj = raw as Record<string, unknown>
+    const finiteOrNull = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null
+    return {
+      connected: Boolean(obj.connected),
+      streaming: Boolean(obj.streaming),
+      recording: Boolean(obj.recording),
+      recordingPaused: Boolean(obj.recordingPaused),
+      streamTimecode: typeof obj.streamTimecode === 'string' ? obj.streamTimecode.slice(0, 32) : '',
+      recordTimecode: typeof obj.recordTimecode === 'string' ? obj.recordTimecode.slice(0, 32) : '',
+      bitrateKbps: finiteOrNull(obj.bitrateKbps),
+      fps: finiteOrNull(obj.fps),
+      cpuUsage: finiteOrNull(obj.cpuUsage),
+      memoryMb: finiteOrNull(obj.memoryMb),
+      droppedFrames: finiteOrNull(obj.droppedFrames),
+      totalFrames: finiteOrNull(obj.totalFrames),
+      renderMissedFrames: finiteOrNull(obj.renderMissedFrames),
+      outputSkippedFrames: finiteOrNull(obj.outputSkippedFrames),
+      updatedAt: Date.now()
+    }
+  }
+
   private broadcastBusEvent(event: PluginBusEvent): void {
+    if (event.topic === 'obs:telemetry') {
+      const sanitized = this.sanitizeObsTelemetry(event.payload)
+      if (sanitized) {
+        this.obsTelemetry = sanitized
+        this.obsTelemetryPluginId = event.fromPluginId
+        this.onObsTelemetryChanged?.(sanitized)
+      }
+    }
     for (const rec of this.meta.plugins) {
       if (rec.id === event.fromPluginId) continue
       if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'plugins:bus')) continue
@@ -937,6 +985,11 @@ export class PluginManager {
     this.commandRegistry.clearForPlugin(pluginId)
     this.hotkeyManager.unregisterPlugin(pluginId)
     this.pluginBus.clearForPlugin(pluginId)
+    if (this.obsTelemetryPluginId === pluginId) {
+      this.obsTelemetry = null
+      this.obsTelemetryPluginId = null
+      this.onObsTelemetryChanged?.(null)
+    }
     this.pluginBadges.delete(pluginId)
     this.pluginPaletteCommands.delete(pluginId)
     const pendingReady = this.workerReady.get(pluginId)

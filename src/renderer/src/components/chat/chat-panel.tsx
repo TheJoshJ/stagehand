@@ -26,6 +26,12 @@ import {
   useShell
 } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
+import {
+  DEFAULT_EMOTE_PROVIDERS,
+  EMOTE_PROVIDER_PREF,
+  resolveEnabledEmotes,
+  type EmoteProviderPrefs
+} from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
@@ -50,7 +56,15 @@ import {
   type ComposerToken,
   type Suggestion
 } from '@/components/chat/chat-autocomplete'
-import type { ActionResult, ChatConnectionStatus, ChatMessage, EmoteCatalog, EmoteInfo } from '@shared/types'
+import { CHAT_SLASH_COMMANDS, type SlashCommandSpec } from '@shared/slashCommands'
+import type {
+  ActionResult,
+  ChatConnectionStatus,
+  ChatMessage,
+  EmoteCatalog,
+  EmoteInfo,
+  ThirdPartyEmoteProvider
+} from '@shared/types'
 
 const STICK_THRESHOLD_PX = 48
 /** Estimated row height before a message is measured (px). */
@@ -75,14 +89,44 @@ const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTab; label: string }> = [
   { id: 'links', label: 'Links' }
 ]
 
-function DisplaySettings() {
-  const { chatFontSize, setChatFontSize, showChatTimestamps, setShowChatTimestamps } = useShell()
+const EMOTE_PROVIDER_ROWS: ReadonlyArray<{ id: ThirdPartyEmoteProvider; label: string }> = [
+  { id: '7tv', label: '7TV' },
+  { id: 'bttv', label: 'BTTV' },
+  { id: 'ffz', label: 'FFZ' }
+]
+
+/** Loaded emotes per provider (per-provider maps when present, else the merged map). */
+function providerCount(catalog: EmoteCatalog | undefined, provider: ThirdPartyEmoteProvider): number {
+  if (!catalog) return 0
+  const own = catalog.byProvider?.[provider]
+  if (own) return Object.keys(own).length
+  let n = 0
+  for (const e of Object.values(catalog.emotes)) if (e.provider === provider) n++
+  return n
+}
+
+/** Enabled third-party providers, in picker order. */
+function enabledProviderList(prefs: EmoteProviderPrefs): ThirdPartyEmoteProvider[] {
+  return EMOTE_PROVIDER_ROWS.map((r) => r.id).filter((id) => prefs[EMOTE_PROVIDER_PREF[id]])
+}
+
+function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
+  const {
+    chatFontSize,
+    setChatFontSize,
+    showChatTimestamps,
+    setShowChatTimestamps,
+    emoteProviders,
+    setEmoteProvider
+  } = useShell()
   const sizes = CHAT_FONT_SIZES as readonly number[]
   const idx = Math.max(0, sizes.indexOf(chatFontSize))
   const step = (d: number) => setChatFontSize(sizes[Math.min(sizes.length - 1, Math.max(0, idx + d))])
+  const providerKeys = Object.keys(DEFAULT_EMOTE_PROVIDERS) as (keyof EmoteProviderPrefs)[]
   const isDefault =
     chatFontSize === DEFAULT_CHAT_FONT_SIZE &&
-    showChatTimestamps === DEFAULT_SHOW_CHAT_TIMESTAMPS
+    showChatTimestamps === DEFAULT_SHOW_CHAT_TIMESTAMPS &&
+    providerKeys.every((k) => emoteProviders[k] === DEFAULT_EMOTE_PROVIDERS[k])
 
   return (
     <div className="space-y-2.5 p-3">
@@ -121,6 +165,27 @@ function DisplaySettings() {
           aria-label="Show chat timestamps"
         />
       </label>
+      <div role="group" aria-label="Emotes" className="-mx-3 space-y-2 border-t border-[#2e2e2c] px-3 pt-2.5">
+        <span className="block text-[11px] font-medium text-foreground/85 select-none">Emotes</span>
+        {EMOTE_PROVIDER_ROWS.map(({ id, label }) => {
+          const key = EMOTE_PROVIDER_PREF[id]
+          const count = providerCount(catalog, id)
+          return (
+            <label key={id} className="flex cursor-pointer items-center justify-between gap-2 select-none">
+              <span className="flex items-baseline gap-1.5 text-[11px] text-muted-foreground">
+                {label}
+                {count > 0 && <span className="text-[10.5px] text-muted-foreground/55 tabular-nums">{count}</span>}
+              </span>
+              <Switch
+                size="sm"
+                checked={emoteProviders[key]}
+                onCheckedChange={(v) => setEmoteProvider(key, v)}
+                aria-label={`Show ${label} emotes`}
+              />
+            </label>
+          )
+        })}
+      </div>
       <div className="flex justify-end">
         <button
           type="button"
@@ -128,6 +193,7 @@ function DisplaySettings() {
           onClick={() => {
             setChatFontSize(DEFAULT_CHAT_FONT_SIZE)
             setShowChatTimestamps(DEFAULT_SHOW_CHAT_TIMESTAMPS)
+            for (const k of providerKeys) setEmoteProvider(k, DEFAULT_EMOTE_PROVIDERS[k])
           }}
           className="rounded-[4px] px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
@@ -138,7 +204,8 @@ function DisplaySettings() {
   )
 }
 
-export function ChatSettingsControl() {
+/** `catalog`: the emote catalog of the chat this control belongs to (drives the loaded counts). */
+export function ChatSettingsControl({ catalog }: { catalog?: EmoteCatalog } = {}) {
   const [tab, setTab] = React.useState<SettingsTab>('display')
   return (
     <Popover>
@@ -171,7 +238,7 @@ export function ChatSettingsControl() {
             </button>
           ))}
         </div>
-        {tab === 'display' ? <DisplaySettings /> : tab === 'highlights' ? <ChatHighlightSettings /> : <ChatLinkSettings />}
+        {tab === 'display' ? <DisplaySettings catalog={catalog} /> : tab === 'highlights' ? <ChatHighlightSettings /> : <ChatLinkSettings />}
       </PopoverContent>
     </Popover>
   )
@@ -230,6 +297,32 @@ const channelStatusStore = (() => {
 
 function useChannelStatus(channel: string): ChatConnectionStatus | undefined {
   return React.useSyncExternalStore(channelStatusStore.subscribe, () => channelStatusStore.get(channel))
+}
+
+/** Emote catalog of every mounted creator chat tab, so its header settings can show loaded counts. */
+const channelEmoteStore = (() => {
+  const catalogs = new Map<string, EmoteCatalog>()
+  const listeners = new Set<() => void>()
+  return {
+    get: (channel: string) => catalogs.get(channel),
+    set(channel: string, catalog: EmoteCatalog | null) {
+      if (catalog === null) {
+        if (!catalogs.delete(channel)) return
+      } else if (catalogs.get(channel) !== catalog) catalogs.set(channel, catalog)
+      else return
+      for (const l of listeners) l()
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  }
+})()
+
+function useChannelEmotes(channel: string): EmoteCatalog | undefined {
+  return React.useSyncExternalStore(channelEmoteStore.subscribe, () => channelEmoteStore.get(channel))
 }
 
 /* ------------------------------------------------------------------ */
@@ -323,7 +416,7 @@ export function AddCreatorChatButton() {
 
 /** Right-side dock header controls for Chat: connection status + creator chat + settings. */
 export function ChatHeaderActions() {
-  const { auth } = useDashboard()
+  const { auth, emotes } = useDashboard()
   const conn = connectionView(auth)
   return (
     <>
@@ -332,7 +425,7 @@ export function ChatHeaderActions() {
         <span className="truncate">{statusLabel(conn.tone, conn.channel)}</span>
       </span>
       <AddCreatorChatButton />
-      <ChatSettingsControl />
+      <ChatSettingsControl catalog={emotes} />
     </>
   )
 }
@@ -340,6 +433,7 @@ export function ChatHeaderActions() {
 /** Header controls for a `#creator` chat tab. */
 export function ChannelChatHeaderActions({ channel }: { channel: string }) {
   const tone = toneOf(useChannelStatus(channel))
+  const emotes = useChannelEmotes(channel)
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5 pr-1 text-[11px] text-muted-foreground">
@@ -347,7 +441,7 @@ export function ChannelChatHeaderActions({ channel }: { channel: string }) {
         <span className="truncate">{statusLabel(tone, channel)}</span>
       </span>
       <AddCreatorChatButton />
-      <ChatSettingsControl />
+      <ChatSettingsControl catalog={emotes} />
     </>
   )
 }
@@ -411,6 +505,90 @@ function ChatNotice({ children }: { children: React.ReactNode }) {
 /* Shared chat view                                                    */
 /* ------------------------------------------------------------------ */
 
+const MAX_SLASH_SUGGESTIONS = 8
+
+/** `/sh` → the slash command query `sh`; null when the draft is not a bare `/command` token. */
+function slashCommandQuery(draft: string): string | null {
+  return /^\/\S*$/.test(draft) ? draft.slice(1).toLowerCase() : null
+}
+
+/** Prefix matches first (list order), then substring matches. */
+function suggestSlashCommands(
+  query: string,
+  commands: readonly SlashCommandSpec[] = CHAT_SLASH_COMMANDS,
+  limit = MAX_SLASH_SUGGESTIONS
+): SlashCommandSpec[] {
+  const q = query.toLowerCase()
+  const prefix = commands.filter((c) => c.name.startsWith(q))
+  const contains = q ? commands.filter((c) => !c.name.startsWith(q) && c.name.includes(q)) : []
+  return [...prefix, ...contains].slice(0, limit)
+}
+
+function SlashCommandList({
+  id,
+  commands,
+  activeIndex,
+  onHover,
+  onPick
+}: {
+  id: string
+  commands: readonly SlashCommandSpec[]
+  activeIndex: number
+  onHover: (index: number) => void
+  onPick: (cmd: SlashCommandSpec) => void
+}) {
+  const listRef = React.useRef<HTMLDivElement>(null)
+
+  React.useEffect(() => {
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex])
+
+  return (
+    <div
+      ref={listRef}
+      id={id}
+      role="listbox"
+      aria-label="Chat commands"
+      className="absolute right-2 bottom-full left-2 z-30 mb-1 max-h-60 overflow-y-auto rounded-md border border-[#3a3a38] bg-[#161615] p-1 shadow-2xl select-none animate-in fade-in-0 slide-in-from-bottom-1"
+    >
+      {commands.map((cmd, i) => (
+        <div
+          key={cmd.name}
+          id={`${id}-${i}`}
+          data-index={i}
+          role="option"
+          aria-selected={i === activeIndex}
+          onMouseDown={(e) => {
+            // Keep focus (and the caret) in the composer.
+            e.preventDefault()
+            onPick(cmd)
+          }}
+          onMouseMove={() => i !== activeIndex && onHover(i)}
+          className={cn(
+            'flex h-7 cursor-pointer items-center gap-2 rounded-[5px] px-2 text-[12px]',
+            i === activeIndex ? 'bg-[#2a2927]' : ''
+          )}
+        >
+          <span className="shrink-0 font-semibold text-[#faf9f5]">/{cmd.name}</span>
+          {cmd.usage && (
+            <span className="min-w-0 shrink truncate font-mono text-[10.5px] text-muted-foreground/70">{cmd.usage}</span>
+          )}
+          <span
+            className={cn(
+              'ml-auto min-w-0 shrink-[2] truncate pl-2 text-right text-[11px]',
+              i === activeIndex ? 'text-muted-foreground' : 'text-muted-foreground/60'
+            )}
+          >
+            {cmd.description}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 interface ChatViewProps {
   /** Accessible name of the chat region. */
   label: string
@@ -469,8 +647,10 @@ function ChatView({
     chatHighlightRules,
     safeLinkViewer,
     linkPreviewMode,
-    trustedPreviewHosts
+    trustedPreviewHosts,
+    emoteProviders
   } = useShell()
+  const enabledProviders = React.useMemo(() => enabledProviderList(emoteProviders), [emoteProviders])
   const preview = useLinkHoverPreview(logWrapRef, {
     mode: linkPreviewMode,
     trustedHosts: trustedPreviewHosts,
@@ -507,7 +687,20 @@ function ChatView({
     return []
   }, [tokenKind, tokenStart, tokenQuery, chatters, emoteList, tabWordStart])
 
-  const popupOpen = suggestions.length > 0 && dismissed !== tokenKey
+  /* Slash commands: broadcaster commands only apply in your own room. */
+  const slashQuery = !readOnly && canModerate && focused ? slashCommandQuery(draft) : null
+  const slashMatches = React.useMemo(
+    () => (slashQuery === null ? [] : suggestSlashCommands(slashQuery)),
+    [slashQuery]
+  )
+  /** Draft whose slash popup was dismissed (Escape, or a completed no-arg command). */
+  const [slashDismissed, setSlashDismissed] = React.useState<string | null>(null)
+  const [slashIndex, setSlashIndex] = React.useState(0)
+  const slashOpen = slashMatches.length > 0 && slashDismissed !== draft
+  const slashSig = slashMatches.map((c) => c.name).join(',')
+  React.useEffect(() => setSlashIndex(0), [slashSig])
+
+  const popupOpen = !slashOpen && suggestions.length > 0 && dismissed !== tokenKey
   const suggestionSig = suggestions.map((sg) => sg.key).join(',')
 
   // Fresh query → highlight the top match again.
@@ -537,10 +730,40 @@ function ChatView({
     setDismissed(null)
   }
 
+  const insertSlashCommand = (cmd: SlashCommandSpec) => {
+    const value = `/${cmd.name}${cmd.expectsArgs ? ' ' : ''}`
+    pendingCaretRef.current = value.length
+    setDraft(value)
+    setCaret(value.length)
+    setTabWordStart(null)
+    setDismissed(null)
+    // A complete no-arg command keeps matching itself: close so the next Enter sends.
+    setSlashDismissed(cmd.expectsArgs ? null : value)
+  }
+
   const syncCaret = (el: HTMLInputElement) => setCaret(el.selectionStart ?? el.value.length)
 
   const onComposerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return
+    if (slashOpen) {
+      const n = slashMatches.length
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setSlashIndex((i) => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+        return
+      }
+      if ((e.key === 'Tab' && !e.shiftKey) || e.key === 'Enter') {
+        e.preventDefault()
+        insertSlashCommand(slashMatches[Math.min(slashIndex, n - 1)])
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setSlashDismissed(draft)
+        return
+      }
+    }
     if (popupOpen) {
       const n = suggestions.length
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -888,10 +1111,20 @@ function ChatView({
           {pickerOpen && (
             <EmotePicker
               emotes={pickerList}
+              enabledProviders={enabledProviders}
               maxHeight={pickerMaxHeight}
               onPick={insertEmote}
               onClose={closePicker}
               toggleRef={emoteButtonRef}
+            />
+          )}
+          {slashOpen && !pickerOpen && (
+            <SlashCommandList
+              id={listboxId}
+              commands={slashMatches}
+              activeIndex={Math.min(slashIndex, slashMatches.length - 1)}
+              onHover={setSlashIndex}
+              onPick={insertSlashCommand}
             />
           )}
           {popupOpen && !pickerOpen && (
@@ -939,9 +1172,17 @@ function ChatView({
               onKeyDown={onComposerKeyDown}
               role="combobox"
               aria-autocomplete="list"
-              aria-expanded={popupOpen}
-              aria-controls={popupOpen ? listboxId : undefined}
-              aria-activedescendant={popupOpen ? `${listboxId}-${activeIndex}` : undefined}
+              aria-expanded={(popupOpen || slashOpen) && !pickerOpen}
+              aria-controls={(popupOpen || slashOpen) && !pickerOpen ? listboxId : undefined}
+              aria-activedescendant={
+                pickerOpen
+                  ? undefined
+                  : slashOpen
+                    ? `${listboxId}-${Math.min(slashIndex, slashMatches.length - 1)}`
+                    : popupOpen
+                      ? `${listboxId}-${activeIndex}`
+                      : undefined
+              }
               autoComplete="off"
               placeholder={placeholder}
               aria-label="Chat message"
@@ -978,7 +1219,8 @@ const sendPrimary = (text: string, replyParentMessageId?: string) =>
 /** Your own channel's chat. Rendered inside a dock pane, which supplies the header. */
 export function ChatPanel() {
   const { chat, auth, markChatDeleted, emotes } = useDashboard()
-  const { openUserCard } = useShell()
+  const { openUserCard, emoteProviders } = useShell()
+  const emoteMap = React.useMemo(() => resolveEnabledEmotes(emotes, emoteProviders), [emotes, emoteProviders])
   const conn = connectionView(auth)
   const { isDemo, readOnly } = conn
   const senderName = isDemo ? 'Demo' : (auth.broadcaster?.displayName || 'Broadcaster')
@@ -1012,7 +1254,7 @@ export function ChatPanel() {
     <ChatView
       label="Twitch chat"
       messages={chat}
-      emoteMap={emotes.emotes}
+      emoteMap={emoteMap}
       channel={conn.channel}
       readOnly={readOnly}
       canModerate
@@ -1052,9 +1294,16 @@ function mergeChannelSnapshot(prev: ChatMessage[], snapshot: ChatMessage[]): Cha
  */
 export function ChannelChatPanel({ channel }: { channel: string }) {
   const { auth } = useDashboard()
-  const { openUserCard } = useShell()
+  const { openUserCard, emoteProviders } = useShell()
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [emotes, setEmotes] = React.useState<EmoteCatalog>(EMPTY_EMOTE_CATALOG)
+  const emoteMap = React.useMemo(() => resolveEnabledEmotes(emotes, emoteProviders), [emotes, emoteProviders])
+
+  // Share the catalog with this tab's header (settings popover counts).
+  React.useEffect(() => {
+    channelEmoteStore.set(channel, emotes)
+    return () => channelEmoteStore.set(channel, null)
+  }, [channel, emotes])
   const [joinError, setJoinError] = React.useState<string | null>(null)
   const status = useChannelStatus(channel)
   const tone = toneOf(status)
@@ -1155,7 +1404,7 @@ export function ChannelChatPanel({ channel }: { channel: string }) {
     <ChatView
       label={`Twitch chat · #${channel}`}
       messages={messages}
-      emoteMap={emotes.emotes}
+      emoteMap={emoteMap}
       channel={channel}
       readOnly={!signedIn}
       canModerate={false}

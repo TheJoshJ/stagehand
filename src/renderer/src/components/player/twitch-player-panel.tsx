@@ -405,25 +405,14 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
     toggleRef.current?.focus({ preventScroll: true })
   }, [])
 
-  const liveCount = channels.filter((c) => c.isLive).length
   const activeInfo = channel ? channels.find((c) => loginOf(c) === channel) : undefined
   const isPrimaryActive = channel !== null && primary?.login === channel
   const activeLive = isPrimaryActive ? primaryLive : Boolean(activeInfo?.isLive)
-  const activeCategory = activeInfo?.isLive
-    ? activeInfo.categoryName
-    : isPrimaryActive && streamInfo.isLive
-      ? streamInfo.categoryName
-      : undefined
-  const activeViewers = activeInfo?.isLive
-    ? activeInfo.viewerCount
-    : isPrimaryActive && streamInfo.isLive
-      ? streamInfo.viewerCount
-      : undefined
   const activeLabel = activeInfo?.broadcasterName ?? (isPrimaryActive ? primary?.name : undefined) ?? channel
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#0a0a0a]">
-      <div className="@container flex h-[38px] shrink-0 items-center gap-1 border-b border-[#1f1f1e] bg-[#0c0c0b] pr-1.5 pl-1 select-none">
+      <div className="flex h-[38px] shrink-0 items-center gap-1 border-b border-[#1f1f1e] bg-[#0c0c0b] pr-1.5 pl-1 select-none">
         <button
           ref={toggleRef}
           type="button"
@@ -447,13 +436,6 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
               <span className="min-w-0 truncate font-display text-[13px] font-medium tracking-wide text-foreground">
                 {activeLabel && activeLabel.toLowerCase() !== channel ? activeLabel : `#${channel}`}
               </span>
-              {activeLive && (activeCategory || activeViewers !== undefined) && (
-                <span className="hidden min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground @[440px]:flex">
-                  {activeCategory && <span className="max-w-[18ch] truncate">{activeCategory}</span>}
-                  {activeCategory && activeViewers !== undefined && <span aria-hidden>·</span>}
-                  {activeViewers !== undefined && <span className="tabular-nums">{formatViewers(activeViewers)}</span>}
-                </span>
-              )}
               {showShelf ? (
                 <IconChevronUp className="size-3.5 shrink-0 text-muted-foreground" />
               ) : (
@@ -464,18 +446,6 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
             <span className="font-display text-[13px] tracking-wide text-muted-foreground">Choose a channel</span>
           )}
         </button>
-        {!showShelf && liveCount > 0 && (
-          <button
-            type="button"
-            onClick={openShelf}
-            data-tooltip-title={`${liveCount} followed channel${liveCount === 1 ? '' : 's'} live`}
-            data-tooltip-hint="Click to browse"
-            className="hidden h-5 shrink-0 items-center gap-1.5 rounded-[4px] px-1.5 text-[11px] text-muted-foreground tabular-nums transition-colors outline-none hover:bg-[#1a1a19] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring @[340px]:flex"
-          >
-            <span aria-hidden className="size-1.5 rounded-full bg-[#ff4d4d]/80" />
-            {liveCount} live
-          </button>
-        )}
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {channel && (

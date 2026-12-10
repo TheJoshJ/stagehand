@@ -474,7 +474,8 @@ if (!gotSingleInstanceLock) {
       onStateChanged: (state) => sendToRenderer(IPC.PLUGINS_STATE_CHANGED, state),
       onRailItemsChanged: (items, reloadPluginId) =>
         appViewManager?.setPluginItems(items, reloadPluginId),
-      onPluginToast: (payload) => sendToRenderer(IPC.PLUGINS_TOAST, payload)
+      onPluginToast: (payload) => sendToRenderer(IPC.PLUGINS_TOAST, payload),
+      onObsTelemetryChanged: (telemetry) => sendToRenderer(IPC.OBS_TELEMETRY_CHANGED, telemetry)
     })
 
     registerIpcHandlers({

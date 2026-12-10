@@ -1000,9 +1000,7 @@ export class TwitchService {
     // does not execute natively to their dedicated Helix endpoints.
     const slash = parseChatSlashCommand(trimmed)
     if (slash) {
-      if (slash.type === 'shoutout') return this.shoutout(slash.targetLogin)
-      if (slash.type === 'announcement') return this.sendAnnouncement(slash.message, slash.color)
-      if (slash.type === 'marker') return this.createStreamMarker(slash.description)
+      return this.executeSlashCommand(slash)
     }
 
     const authState = this.authManager.getAuthState()
@@ -1042,6 +1040,102 @@ export class TwitchService {
       return { ok: true }
     } catch (err) {
       return { ok: false, error: this.formatHelixError(err, 'chat') }
+    }
+  }
+
+  private async executeSlashCommand(
+    slash: NonNullable<ReturnType<typeof parseChatSlashCommand>>
+  ): Promise<ActionResult> {
+    switch (slash.type) {
+      case 'shoutout':
+        return this.shoutout(slash.targetLogin)
+      case 'announcement':
+        return this.sendAnnouncement(slash.message, slash.color)
+      case 'marker':
+        return this.createStreamMarker(slash.description)
+      case 'commercial':
+        return this.runCommercial(slash.length)
+      case 'slow': {
+        const res = await this.updateChatSettings({
+          slowMode: slash.enabled,
+          ...(slash.waitTimeSeconds !== undefined ? { slowModeWaitTime: slash.waitTimeSeconds } : {})
+        })
+        return res.ok ? { ok: true } : { ok: false, error: res.error }
+      }
+      case 'followers': {
+        const res = await this.updateChatSettings({
+          followerMode: slash.enabled,
+          ...(slash.durationMinutes !== undefined
+            ? { followerModeDuration: slash.durationMinutes }
+            : {})
+        })
+        return res.ok ? { ok: true } : { ok: false, error: res.error }
+      }
+      case 'emoteonly': {
+        const res = await this.updateChatSettings({ emoteMode: slash.enabled })
+        return res.ok ? { ok: true } : { ok: false, error: res.error }
+      }
+      case 'subscribers': {
+        const res = await this.updateChatSettings({ subscriberMode: slash.enabled })
+        return res.ok ? { ok: true } : { ok: false, error: res.error }
+      }
+      case 'uniquechat': {
+        const res = await this.updateChatSettings({ uniqueChatMode: slash.enabled })
+        return res.ok ? { ok: true } : { ok: false, error: res.error }
+      }
+      case 'clear': {
+        const authState = this.authManager.getAuthState()
+        if (authState.mode === 'demo') {
+          this.chatHistory = []
+          this.callbacks.onChatHistoryUpdated?.([])
+          return { ok: true }
+        }
+        if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+        try {
+          await this.apiClient.moderation.deleteChatMessages(this.activeBroadcasterId)
+          return { ok: true }
+        } catch (err) {
+          return { ok: false, error: this.formatHelixError(err) }
+        }
+      }
+      case 'timeout':
+      case 'ban':
+      case 'unban': {
+        if (!slash.targetLogin) {
+          return { ok: false, error: `Enter a username for /${slash.type}.` }
+        }
+        const authState = this.authManager.getAuthState()
+        if (authState.mode === 'demo') {
+          const matching = this.chatHistory.find(
+            (m) => m.userName.toLowerCase() === slash.targetLogin
+          )
+          if (slash.type === 'unban') return { ok: true }
+          return this.banUser({
+            userId: matching?.userId ?? `demo-${slash.targetLogin}`,
+            userName: slash.targetLogin,
+            durationSeconds: slash.type === 'timeout' ? slash.durationSeconds : undefined,
+            reason: slash.reason
+          })
+        }
+        if (!this.apiClient || !this.activeBroadcasterId) return this.readonlyError()
+        try {
+          const targetUser = await this.apiClient.users.getUserByName(slash.targetLogin)
+          if (!targetUser) {
+            return { ok: false, error: `User "${slash.targetLogin}" not found on Twitch.` }
+          }
+          if (slash.type === 'unban') {
+            return this.unbanUser(targetUser.id)
+          }
+          return this.banUser({
+            userId: targetUser.id,
+            userName: targetUser.name,
+            durationSeconds: slash.type === 'timeout' ? slash.durationSeconds : undefined,
+            reason: slash.reason
+          })
+        } catch (err) {
+          return { ok: false, error: this.formatHelixError(err) }
+        }
+      }
     }
   }
 

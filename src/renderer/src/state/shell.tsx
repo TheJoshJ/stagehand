@@ -1,6 +1,13 @@
 import * as React from 'react'
 
-import type { AppsState, LeftAppItem, MainWindowAction } from '@shared/types'
+import type {
+  AppsState,
+  EmoteCatalog,
+  EmoteInfo,
+  LeftAppItem,
+  MainWindowAction,
+  ThirdPartyEmoteProvider
+} from '@shared/types'
 import {
   DEFAULT_CHAT_HIGHLIGHT_RULES,
   parseHighlightRules,
@@ -73,6 +80,61 @@ export interface ShellUi {
   addTrustedPreviewHost: (host: string) => void
   removeTrustedPreviewHost: (host: string) => void
   resetTrustedPreviewHosts: () => void
+  /** Which third-party emote providers render in chat / autocomplete / picker (persisted). */
+  emoteProviders: EmoteProviderPrefs
+  setEmoteProvider: (provider: keyof EmoteProviderPrefs, enabled: boolean) => void
+}
+
+export interface EmoteProviderPrefs {
+  seventv: boolean
+  bttv: boolean
+  ffz: boolean
+}
+
+export const DEFAULT_EMOTE_PROVIDERS: EmoteProviderPrefs = { seventv: true, bttv: true, ffz: true }
+
+/** Pref key for each catalog provider id. */
+export const EMOTE_PROVIDER_PREF: Record<ThirdPartyEmoteProvider, keyof EmoteProviderPrefs> = {
+  '7tv': 'seventv',
+  bttv: 'bttv',
+  ffz: 'ffz'
+}
+
+/** Lowest → highest precedence: a later provider wins a shared emote name. */
+const PROVIDER_PRECEDENCE: readonly ThirdPartyEmoteProvider[] = ['ffz', 'bttv', '7tv']
+
+/**
+ * The emote map chat should use given the provider toggles. With per-provider
+ * maps, merges only enabled providers (FFZ → BTTV → 7TV) so a name shared by a
+ * disabled provider falls back to the next enabled one instead of vanishing.
+ */
+export function resolveEnabledEmotes(catalog: EmoteCatalog, prefs: EmoteProviderPrefs): Record<string, EmoteInfo> {
+  const all = PROVIDER_PRECEDENCE.every((p) => prefs[EMOTE_PROVIDER_PREF[p]])
+  if (all) return catalog.emotes
+  const by = catalog.byProvider
+  if (by) {
+    const out: Record<string, EmoteInfo> = {}
+    // Twitch emotes in the merged map (if any) are never toggled off.
+    for (const [name, e] of Object.entries(catalog.emotes)) if (e.provider === 'twitch') out[name] = e
+    for (const p of PROVIDER_PRECEDENCE) if (prefs[EMOTE_PROVIDER_PREF[p]]) Object.assign(out, by[p])
+    return out
+  }
+  const out: Record<string, EmoteInfo> = {}
+  for (const [name, e] of Object.entries(catalog.emotes)) {
+    if (e.provider === 'twitch' || prefs[EMOTE_PROVIDER_PREF[e.provider]]) out[name] = e
+  }
+  return out
+}
+
+const parseEmoteProviders = (raw: string): EmoteProviderPrefs | null => {
+  try {
+    const v = JSON.parse(raw) as Record<string, unknown> | null
+    if (!v || typeof v !== 'object') return null
+    const pick = (k: keyof EmoteProviderPrefs) => (typeof v[k] === 'boolean' ? (v[k] as boolean) : DEFAULT_EMOTE_PROVIDERS[k])
+    return { seventv: pick('seventv'), bttv: pick('bttv'), ffz: pick('ffz') }
+  } catch {
+    return null
+  }
 }
 
 export interface SelectedUser {
@@ -276,6 +338,17 @@ export function ShellProvider({
   const [showChatTimestamps, setShowChatTimestamps] = usePersistentBoolean(
     'stagehand.showChatTimestamps',
     DEFAULT_SHOW_CHAT_TIMESTAMPS
+  )
+
+  const [emoteProviders, setEmoteProviders] = usePersistentJson<EmoteProviderPrefs>(
+    'stagehand.emoteProviders',
+    () => ({ ...DEFAULT_EMOTE_PROVIDERS }),
+    parseEmoteProviders
+  )
+  const setEmoteProvider = React.useCallback(
+    (provider: keyof EmoteProviderPrefs, enabled: boolean) =>
+      setEmoteProviders((prev) => (prev[provider] === enabled ? prev : { ...prev, [provider]: enabled })),
+    [setEmoteProviders]
   )
 
   const [selectedUser, setSelectedUser] = useSharedSelectedUser()
@@ -499,7 +572,9 @@ export function ShellProvider({
       setTrustedPreviewHosts,
       addTrustedPreviewHost,
       removeTrustedPreviewHost,
-      resetTrustedPreviewHosts
+      resetTrustedPreviewHosts,
+      emoteProviders,
+      setEmoteProvider
     }),
     [
       settingsOpen,
@@ -534,7 +609,9 @@ export function ShellProvider({
       setTrustedPreviewHosts,
       addTrustedPreviewHost,
       removeTrustedPreviewHost,
-      resetTrustedPreviewHosts
+      resetTrustedPreviewHosts,
+      emoteProviders,
+      setEmoteProvider
     ]
   )
 

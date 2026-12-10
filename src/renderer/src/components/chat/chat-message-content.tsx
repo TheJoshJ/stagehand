@@ -25,8 +25,17 @@ export async function openChatLink(href: string, useSafe: boolean): Promise<void
 
 const EMPTY_EMOTES: Record<string, EmoteInfo> = {}
 
-function providerLabel(emote: EmoteInfo): string {
-  return emote.provider === '7tv' ? '7TV' : 'Twitch'
+function providerLabel(emote: EmoteInfo): '7TV' | 'BTTV' | 'FFZ' | 'Twitch' {
+  switch (emote.provider) {
+    case '7tv':
+      return '7TV'
+    case 'bttv':
+      return 'BTTV'
+    case 'ffz':
+      return 'FFZ'
+    default:
+      return 'Twitch'
+  }
 }
 
 function EmoteOverlay({ emote }: { emote: EmoteInfo }) {

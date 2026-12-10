@@ -173,6 +173,10 @@ const api: StagehandApi = {
       ipcRenderer.invoke(IPC.PLUGINS_INVOKE_PALETTE_COMMAND, pluginId, commandId),
     onToast: (cb) => subscribe(IPC.PLUGINS_TOAST, cb),
     onStateChange: (cb) => subscribe(IPC.PLUGINS_STATE_CHANGED, cb)
+  },
+  obs: {
+    getTelemetry: () => ipcRenderer.invoke(IPC.OBS_GET_TELEMETRY),
+    onTelemetryChange: (cb) => subscribe(IPC.OBS_TELEMETRY_CHANGED, cb)
   }
 }
 

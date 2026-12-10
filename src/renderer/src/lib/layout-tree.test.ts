@@ -324,4 +324,80 @@ describe('layout-tree', () => {
       expect(listPanels(parsed)).toEqual(listPanels(tree))
     })
   })
+  describe('stream stats panel', () => {
+    it('is a dock panel id but never part of the default layout', () => {
+      expect(isDockPanelId('stats')).toBe(true)
+      expect(listPanels(createDefaultLayout(null))).not.toContain('stats')
+      expect(listPanels(createDefaultLayout('plugin:nth-tracker'))).not.toContain('stats')
+    })
+
+    it('joins the Activity / Controls pane as a focused tab, leaving Chat alone', () => {
+      const tree = openOrFocusPanel(createDefaultLayout(null), 'stats')
+      const pane = findPaneWithPanel(tree, 'stats')!
+      expect(pane.tabs).toEqual(['activity', 'controls', 'stats'])
+      expect(pane.activeTab).toBe('stats')
+      expect(listPanes(tree)).toHaveLength(3)
+      expect(findPaneWithPanel(tree, 'chat')!.tabs).toEqual(['chat'])
+      expect(findPaneWithPanel(tree, 'chat')!.activeTab).toBe('chat')
+    })
+
+    it('joins a pane holding only Controls', () => {
+      let tree = createDefaultLayout(null)
+      const utility = findPaneWithPanel(tree, 'activity')!
+      tree = closePanel(tree, utility.id, 'activity')
+      tree = openOrFocusPanel(tree, 'stats')
+      expect(findPaneWithPanel(tree, 'stats')!.tabs).toEqual(['controls', 'stats'])
+    })
+
+    it('stacks above Chat (never inside it) when no utility pane is docked', () => {
+      let tree = createDefaultLayout(null)
+      const utility = findPaneWithPanel(tree, 'activity')!
+      tree = closePane(tree, utility.id)
+      tree = openOrFocusPanel(tree, 'stats')
+      const statsPane = findPaneWithPanel(tree, 'stats')!
+      const chatPane = findPaneWithPanel(tree, 'chat')!
+      expect(statsPane.id).not.toBe(chatPane.id)
+      expect(statsPane.tabs).toEqual(['stats'])
+      expect(chatPane.tabs).toEqual(['chat'])
+      const root = tree as SplitNode
+      const column = root.children[root.children.length - 1] as SplitNode
+      expect(column.type).toBe('split')
+      expect(column.direction).toBe('col')
+      expect(listPanes(column).map((p) => p.tabs)).toEqual([['stats'], ['chat']])
+    })
+
+    it('fills an empty slot first', () => {
+      let tree = createDefaultLayout(null)
+      const utility = findPaneWithPanel(tree, 'activity')!
+      tree = closePanel(tree, utility.id, 'activity')
+      tree = closePanel(tree, utility.id, 'controls')
+      tree = openOrFocusPanel(tree, 'stats')
+      expect(findPaneWithPanel(tree, 'stats')!.id).toBe(utility.id)
+      expect(listPanes(tree)).toHaveLength(3)
+    })
+
+    it('opens a new column when neither a utility pane nor Chat is docked', () => {
+      const tree = openOrFocusPanel(createPane(['apps-empty']), 'stats')
+      const root = tree as SplitNode
+      expect(root.direction).toBe('row')
+      expect(listPanes(root)[1].tabs).toEqual(['stats'])
+      expect(root.sizes[1]).toBeCloseTo(28, 5)
+    })
+
+    it('focuses the existing stats tab instead of duplicating it', () => {
+      let tree = openOrFocusPanel(createDefaultLayout(null), 'stats')
+      tree = openOrFocusPanel(tree, 'activity')
+      expect(findPaneWithPanel(tree, 'stats')!.activeTab).toBe('activity')
+      tree = openOrFocusPanel(tree, 'stats')
+      expect(listPanels(tree).filter((p) => p === 'stats')).toHaveLength(1)
+      expect(findPaneWithPanel(tree, 'stats')!.activeTab).toBe('stats')
+    })
+
+    it('round-trips through saved layouts', () => {
+      const tree = openOrFocusPanel(createDefaultLayout(null), 'stats')
+      const parsed = parseLayout(JSON.parse(JSON.stringify(tree)))!
+      expect(findPaneWithPanel(parsed, 'stats')!.activeTab).toBe('stats')
+      expect(listPanels(parsed)).toEqual(listPanels(tree))
+    })
+  })
 })
