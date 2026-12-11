@@ -14,6 +14,7 @@ import { AppRail } from '@/components/rail/app-rail'
 import { DockWorkspace } from '@/components/layout/dock-workspace'
 import { AppErrorBoundary } from '@/components/layout/pane-error-boundary'
 import { PluginsView } from '@/components/plugins/plugins-view'
+import { LayoutPicker } from '@/components/dialogs/layout-picker'
 import { SettingsDialog } from '@/components/dialogs/settings-dialog'
 import { AddAppDialog } from '@/components/dialogs/add-app-dialog'
 import { CommandPalette } from '@/components/dialogs/command-palette'
@@ -58,6 +59,7 @@ function Shell() {
           <TitleBar />
           <Workspace />
         </div>
+        <LayoutPicker />
         <SettingsDialog />
         <AddAppDialog />
         <CommandPalette />

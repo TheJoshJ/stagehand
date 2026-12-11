@@ -141,6 +141,29 @@ function createSplit(direction: SplitDirection, children: LayoutNode[], sizes?: 
   }
 }
 
+export type StarterLayout = 'stream' | 'watch' | 'compact' | 'empty'
+
+export function createStarterLayout(layout: StarterLayout): LayoutNode {
+  switch (layout) {
+    case 'stream':
+      return createSplit('row', [
+        createPane(['controls']),
+        createSplit('col', [createPane(['stats']), createPane(['activity'])], [38, 62]),
+        createPane(['chat'])
+      ], [38, 30, 32])
+    case 'watch':
+      return createSplit('row', [createPane(['player']), createPane(['chat'])], [68, 32])
+    case 'compact':
+      return createSplit('col', [
+        createPane(['player']),
+        createPane(['activity', 'controls', 'stats'], 'activity'),
+        createPane(['chat'])
+      ], [35, 23, 42])
+    case 'empty':
+      return createPane([])
+  }
+}
+
 export function createDefaultLayout(initialAppId?: string | null): LayoutNode {
   return createSplit(
     'row',

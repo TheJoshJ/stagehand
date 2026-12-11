@@ -132,6 +132,8 @@ function hitTestRoot(x: number, y: number, panelId: DockPanelId, tree: LayoutNod
 
 /** Finds the drop target under the pointer (outer workspace edge first, then pane / zone), or null for a no-op drop. */
 export function hitTest(x: number, y: number, panelId: DockPanelId, tree: LayoutNode): DockDropTarget | null {
+  // The first panel fills a blank workspace even if dropped against an edge.
+  if (tree.type === 'pane' && !tree.tabs.length) return hitTestPane(x, y, panelId, tree)
   return hitTestRoot(x, y, panelId, tree) ?? hitTestPane(x, y, panelId, tree)
 }
 
@@ -178,7 +180,7 @@ function hitTestPane(x: number, y: number, panelId: DockPanelId, tree: LayoutNod
     const fy = (y - r.top) / r.height
     let zone: DropZone = 'center'
     const inCenter = fx >= EDGE_FRACTION && fx <= 1 - EDGE_FRACTION && fy >= EDGE_FRACTION && fy <= 1 - EDGE_FRACTION
-    if (!inCenter) {
+    if (!inCenter && !(tree.type === 'pane' && !pane.tabs.length)) {
       const edges: Array<[DropZone, number]> = [
         ['left', fx],
         ['right', 1 - fx],

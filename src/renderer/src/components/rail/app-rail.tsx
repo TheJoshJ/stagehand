@@ -3,9 +3,7 @@ import {
   IconAlertTriangle,
   IconArrowUpCircle,
   IconBrandGithub,
-  IconDeviceTv,
   IconExternalLink,
-  IconGauge,
   IconPlus,
   IconPuzzle,
   IconRefresh,
@@ -17,7 +15,8 @@ import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
 import { hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
-import { appPanelId, type BuiltinPanelId } from '@/lib/layout-tree'
+import { PanelIcon } from '@/components/layout/panel-info'
+import { appPanelId, BUILTIN_PANEL_LABELS, BUILTIN_PANELS, type BuiltinPanelId } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
@@ -59,7 +58,7 @@ function RailButton({
       data-tooltip-hint={hint || undefined}
       data-tooltip-side="right"
       className={cn(
-        'relative flex size-9 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors outline-none',
+        'relative flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors outline-none',
         'hover:bg-[#2a2927] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
         active && 'bg-[#2c2b29] text-foreground',
         '[&_svg]:size-[18px]',
@@ -297,7 +296,13 @@ function UpdateRailButton() {
   )
 }
 
-/** Opt-in built-in panel (Player, Stats): click to open / focus, drag to split or pop out. */
+const descriptions: Record<BuiltinPanelId, string> = {
+  activity: 'Follows, subs, raids and rewards',
+  controls: 'Stream information and controls',
+  chat: 'Your Twitch chat',
+  player: 'Watch your follows and subscriptions',
+  stats: 'Viewers, bitrate, FPS and dropped frames'
+}
 function BuiltinPanelRailButton({
   panelId,
   label,
@@ -318,7 +323,7 @@ function BuiltinPanelRailButton({
   const isDocked = isActive || panelsInTree.has(panelId)
   const isPoppedOut = !isDocked && Boolean(poppedOutPanels[panelId])
   return (
-    <div className="relative flex w-full justify-center">
+    <div className="relative flex w-full shrink-0 justify-center">
       {(isDocked || isPoppedOut) && (
         <span
           aria-hidden
@@ -410,10 +415,22 @@ export function AppRail() {
 
   return (
     <nav
-      aria-label="Apps"
+      aria-label="Panels and apps"
       className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-sidebar py-2"
     >
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
+        {BUILTIN_PANELS.map(id => (
+          <BuiltinPanelRailButton
+            key={id}
+            panelId={id}
+            label={id === 'player' ? 'Twitch Player' : id === 'stats' ? 'Stream Stats' : BUILTIN_PANEL_LABELS[id]}
+            dragLabel={BUILTIN_PANEL_LABELS[id]}
+            description={descriptions[id]}
+          >
+            <PanelIcon panelId={id} />
+          </BuiltinPanelRailButton>
+        ))}
+        <Separator className="my-1 w-7 shrink-0" />
         {apps.apps.map((app) => {
           const panelId = appPanelId(app.id)
           // The Plugins browser covers the dock, so nothing in it reads as "on screen".
@@ -424,7 +441,7 @@ export function AppRail() {
           const hasError = Boolean(apps.appErrors[app.id])
           const badge = app.pluginId ? pluginBadges.get(app.pluginId) : undefined
           return (
-            <div key={app.id} className="relative flex w-full justify-center">
+            <div key={app.id} className="relative flex w-full shrink-0 justify-center">
               {(isDocked || isPoppedOut) && (
                 <span
                   aria-hidden
@@ -488,22 +505,6 @@ export function AppRail() {
       <Separator className="my-2 w-7" />
 
       <div className="flex flex-col items-center gap-1">
-        <BuiltinPanelRailButton
-          panelId="player"
-          label="Twitch Player"
-          dragLabel="Player"
-          description="Watch your follows & subs"
-        >
-          <IconDeviceTv />
-        </BuiltinPanelRailButton>
-        <BuiltinPanelRailButton
-          panelId="stats"
-          label="Stream Stats"
-          dragLabel="Stats"
-          description="Viewers, bitrate, FPS & dropped frames"
-        >
-          <IconGauge />
-        </BuiltinPanelRailButton>
         {apps.manifestUrl && (
           <RailButton
             label="Sync Manifest"
@@ -514,7 +515,7 @@ export function AppRail() {
             <IconRefresh className={cn(manifestSyncing && 'animate-spin')} />
           </RailButton>
         )}
-        <div className="relative flex w-full justify-center">
+        <div className="relative flex w-full shrink-0 justify-center">
           {pluginsOpen && (
             <span aria-hidden className="absolute top-2 bottom-2 left-0 w-[2px] bg-primary" />
           )}

@@ -357,7 +357,9 @@ export function PluginsView() {
   const listLabel = tab === 'installed' ? 'Installed' : tab === 'updates' ? 'Updates' : 'Browse'
   const updatesLabel = `${updateCount} update${updateCount === 1 ? '' : 's'} available`
   // Escape only leaves for the workspace from the top level; deeper in, it steps back first.
-  const escExits = !reviewData && !showDetail
+  const nested = Boolean(reviewData || showDetail)
+  const back = reviewData ? cancelReview : showDetail ? backToList : closePlugins
+  const parent = reviewData && detailItem ? detailItem.name : nested ? (tab === 'sources' ? 'Sources' : listLabel) : 'Workspace'
 
   return (
     <section
@@ -369,30 +371,54 @@ export function PluginsView() {
       <header className="@container flex h-11 shrink-0 items-stretch border-b border-[#282826] bg-[#0d0d0c] pr-3">
         <button
           type="button"
-          onClick={closePlugins}
+          onClick={back}
           disabled={confirming}
-          title="Back to Workspace"
+          title={`Back to ${parent} (Esc)`}
           className="group/exit flex shrink-0 items-center gap-2 border-r border-[#282826] px-3 text-[12px] font-medium text-muted-foreground transition-colors outline-none hover:bg-[#161615] hover:text-foreground focus-visible:bg-[#161615] focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-45"
         >
           <IconArrowLeft className="size-3.5 transition-transform duration-150 group-hover/exit:-translate-x-0.5" />
-          Workspace
-          {escExits && (
-            <kbd className="rounded-[4px] border border-[#2f2f2d] px-1 font-mono text-[10px] leading-[15px] font-normal text-muted-foreground/75">
-              Esc
-            </kbd>
-          )}
+          {nested ? 'Back' : 'Workspace'}
+          <kbd className="rounded-[4px] border border-[#2f2f2d] px-1 font-mono text-[10px] leading-[15px] font-normal text-muted-foreground/75">
+            Esc
+          </kbd>
         </button>
         <h1 className="flex shrink-0 items-center pr-5 pl-4 font-display text-[13px] font-medium tracking-wide text-[#faf9f5]">
           Plugins
         </h1>
 
-        {reviewData ? (
-          <div className="flex min-w-0 items-center gap-2 text-[12.5px]">
+        {nested ? (
+          <nav aria-label="Plugin path" className="flex min-w-0 items-center gap-2 text-[12.5px]">
             <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
-            <span className="truncate font-medium text-foreground/90">
-              {reviewData.alreadyInstalledVersion ? 'Review Update' : 'Review Permissions'}
-            </span>
-          </div>
+            <button
+              type="button"
+              disabled={confirming}
+              className="shrink-0 text-muted-foreground hover:text-foreground hover:underline"
+              onClick={() => {
+                if (reviewData) cancelReview()
+                backToList()
+              }}
+            >
+              {tab === 'sources' ? 'Sources' : listLabel}
+            </button>
+            {detailItem && (
+              <>
+                <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
+                {reviewData ? (
+                  <button disabled={confirming} className="truncate text-muted-foreground hover:underline" onClick={cancelReview}>{detailItem.name}</button>
+                ) : (
+                  <span aria-current="page" className="truncate font-medium">{detailItem.name}</span>
+                )}
+              </>
+            )}
+            {reviewData && (
+              <>
+                <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
+                <span aria-current="page" className="truncate font-medium text-foreground/90">
+                  {reviewData.alreadyInstalledVersion ? 'Review Update' : 'Review Permissions'}
+                </span>
+              </>
+            )}
+          </nav>
         ) : (
           <>
             <div role="tablist" aria-label="Plugins" className="flex shrink-0 items-stretch gap-5">
@@ -490,17 +516,7 @@ export function PluginsView() {
             {tab === 'sources' ? (
               <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
             ) : showDetail && detailItem ? (
-              <div className="flex flex-col gap-3">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={backToList}
-                  title={`Back to ${listLabel} (Esc)`}
-                  className="-ml-2 self-start"
-                >
-                  <IconArrowLeft />
-                  {listLabel}
-                </Button>
+              <div className="mx-auto max-w-[1172px]">
                 <PluginDetail
                   key={detailItem.id}
                   item={detailItem}

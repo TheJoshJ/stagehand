@@ -288,6 +288,8 @@ const pluginApi = {
       }
     ) => ipcRenderer.invoke('stagehand-plugin:twitch-update-reward', rewardId, patch),
     createClip: () => ipcRenderer.invoke('stagehand-plugin:twitch-create-clip'),
+    getVotingResults: (kind: 'poll' | 'prediction', id: string) =>
+      ipcRenderer.invoke('stagehand-plugin:twitch-voting-results', kind, id),
     createPoll: (input: {
       title: string
       choices: string[]

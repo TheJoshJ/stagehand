@@ -120,7 +120,7 @@ export function openCommandPalette(): void {
 function useCommands(close: () => void): Command[] {
   const { apps, plugins, windowState, setPlugins } = useDashboard()
   const { openSettings, openPlugins, pluginsOpen } = useShell()
-  const { panelsInTree, poppedOutPanels, openPanel, popoutPanel, presets, applyPreset, locked, setLocked, resetLayout } =
+  const { panelsInTree, poppedOutPanels, openPanel, popoutPanel, presets, applyPreset, locked, setLocked, setLayoutPicker } =
     useLayout()
   const { enabled: soundOn, toggle: toggleSound } = useActivitySoundSettings()
 
@@ -316,13 +316,10 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:reset-layout',
         group: 'actions',
-        label: 'Reset Layout to Default',
-        keywords: 'restore default workspace panes',
+        label: 'Empty Layout…',
+        keywords: 'reset clear scratch workspace panes',
         icon: <IconRestore className={ICON} />,
-        run: () => {
-          resetLayout()
-          toast.info('Layout reset')
-        }
+        run: () => setLayoutPicker('empty')
       }
     )
 
@@ -375,7 +372,7 @@ function useCommands(close: () => void): Command[] {
     applyPreset,
     locked,
     setLocked,
-    resetLayout,
+    setLayoutPicker,
     soundOn,
     toggleSound,
     close

@@ -472,6 +472,11 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     ctx.twitchService.createClip()
   )
   handlePermitted(
+    'stagehand-plugin:twitch-voting-results',
+    'twitch:stream:write',
+    (_rec, _evt, kind: 'poll' | 'prediction', id: string) => ctx.twitchService.getVotingResults(kind, id)
+  )
+  handlePermitted(
     'stagehand-plugin:twitch-create-poll',
     'twitch:stream:write',
     (_rec, _evt, input: TwitchPollInput) => ctx.twitchService.createPoll(input)

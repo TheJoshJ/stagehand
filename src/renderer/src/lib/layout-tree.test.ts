@@ -5,6 +5,7 @@ import {
   closePane,
   closePanel,
   createDefaultLayout,
+  createStarterLayout,
   createPane,
   detachPanelForTransfer,
   findPaneWithPanel,
@@ -22,6 +23,37 @@ import {
 } from './layout-tree'
 
 describe('layout-tree', () => {
+  it('preserves every starter, including an intentionally blank workspace', () => {
+    for (const id of ['stream', 'watch', 'compact', 'empty'] as const) {
+      const tree = createStarterLayout(id)
+      expect(parseLayout(JSON.parse(JSON.stringify(tree)))).toEqual(tree)
+      expect(new Set(listPanels(tree)).size).toBe(listPanels(tree).length)
+    }
+    expect(listPanels(createStarterLayout('stream'))).toEqual(['controls', 'stats', 'activity', 'chat'])
+    expect(listPanels(createStarterLayout('watch'))).toEqual(['player', 'chat'])
+    expect(createStarterLayout('compact')).toMatchObject({
+      type: 'split',
+      direction: 'col',
+      sizes: [35, 23, 42],
+      children: [
+        { tabs: ['player'], activeTab: 'player' },
+        { tabs: ['activity', 'controls', 'stats'], activeTab: 'activity' },
+        { tabs: ['chat'], activeTab: 'chat' }
+      ]
+    })
+    expect(listPanels(createStarterLayout('empty'))).toEqual([])
+  })
+
+  it('fills the workspace on first click and focuses an existing panel on repeated clicks', () => {
+    const empty = createStarterLayout('empty')
+    const chat = openOrFocusPanel(empty, 'chat')
+    expect(listPanes(chat)).toHaveLength(1)
+    expect(listPanels(chat)).toEqual(['chat'])
+    const split = openOrFocusPanel(chat, 'activity')
+    expect(listPanes(split)).toHaveLength(2)
+    expect(listPanels(openOrFocusPanel(split, 'chat'))).toEqual(['activity', 'chat'])
+  })
+
   it('preserves split proportions when closing the last tab of a pane', () => {
     let tree = createDefaultLayout('plugin:nth-tracker')
     const leftPane = findPaneWithPanel(tree, 'app:plugin:nth-tracker')!

@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   shell,
@@ -37,6 +38,7 @@ import type { PluginManager } from '../plugins/pluginManager'
 import { fetchLinkPreview } from '../net/linkPreview'
 
 export interface RegisterIpcDeps {
+  resetProfile: () => Promise<void>
   store: AppStore
   windowManager: WindowManager
   getMainWindow: () => BrowserWindow | null
@@ -101,6 +103,30 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   }
 
   // Window (scoped per sender BrowserWindow so popout windows have independent controls)
+  let confirmingReset = false
+  handleShell(IPC.WINDOW_RESET_PROFILE, async (evt) => {
+    const win = getMainWindow()
+    if (!win || evt.sender !== win.webContents || evt.senderFrame !== win.webContents.mainFrame) {
+      throw new Error('Only the main window can reset Stagehand.')
+    }
+    if (confirmingReset) return
+    confirmingReset = true
+    try {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        title: 'Reset Stagehand',
+        message: 'Erase all local Stagehand data and restart?',
+        detail: 'This signs you out and deletes settings, layouts, website sessions, viewer history, installed plugins, plugin data and imported media. External source folders are kept. This cannot be undone.',
+        buttons: ['Cancel', 'Erase data and restart'],
+        cancelId: 0,
+        defaultId: 0,
+        noLink: true
+      })
+      if (response === 1 && !win.isDestroyed()) await deps.resetProfile()
+    } finally {
+      confirmingReset = false
+    }
+  })
   handleShell(IPC.WINDOW_GET_STATE, (evt) =>
     windowManager.getWindowState(windowFromSender(evt.sender))
   )

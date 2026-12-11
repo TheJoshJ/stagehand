@@ -1016,6 +1016,10 @@ export class TwitchService {
     return this.helixActions.createClip()
   }
 
+  getVotingResults(kind: 'poll' | 'prediction', id: string) {
+    return this.helixActions.getVotingResults(kind, id)
+  }
+
   createPoll(input: TwitchPollInput): Promise<ActionResult<{ id: string; title: string }>> {
     return this.helixActions.createPoll(input)
   }

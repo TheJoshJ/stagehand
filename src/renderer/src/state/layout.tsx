@@ -11,7 +11,8 @@ import {
   closePanel as closePanelIn,
   closePanelEverywhere as closePanelEverywhereIn,
   closePane as closePaneIn,
-  createDefaultLayout,
+  createStarterLayout,
+  type StarterLayout,
   createPane,
   detachPanelForTransfer,
   findPane,
@@ -116,7 +117,9 @@ export interface LayoutApi {
   paneCount: number
   movePanel: (panelId: DockPanelId, targetPaneId: string, zone: DropZone, index?: number) => void
   resize: (splitId: string, dividerIndex: number, sizes: number[]) => void
-  resetLayout: () => void
+  layoutPicker: 'welcome' | 'choose' | 'empty' | null
+  setLayoutPicker: (mode: 'choose' | 'empty' | null) => void
+  startLayout: (layout: StarterLayout) => void
   /** Saved named layouts (viewer tab stripped). */
   presets: readonly LayoutPreset[]
   /** Saves the current layout under `name`, overwriting a same-named preset. False if the limit is reached. */
@@ -143,17 +146,18 @@ const LayoutContext = React.createContext<LayoutApi | null>(null)
 
 export function LayoutProvider({ children }: { children: React.ReactNode }) {
   const { ready, apps, plugins } = useDashboard()
-  const restoredRef = React.useRef(false)
+  const [saved] = React.useState(() => isMainWindow ? loadLayout() : null)
+  const [layoutPicker, setLayoutPicker] = React.useState<LayoutApi['layoutPicker']>(
+    isMainWindow && !saved ? 'welcome' : null
+  )
+  const choosingFirstLayout = layoutPicker === 'welcome'
   const [tree, setTree] = React.useState<LayoutNode>(() => {
     // Popout windows never touch the main window's saved layout: they start from
     // the torn-off panel (or the tree the main process restores, see below).
     if (!isMainWindow) {
-      restoredRef.current = true
       return createPane(initialPanelParam ? [initialPanelParam] : [])
     }
-    const saved = loadLayout()
-    restoredRef.current = saved !== null
-    return saved ?? createDefaultLayout(null)
+    return saved ?? createPane([])
   })
   /** Popouts hold off reporting / self-closing until their restored tree (if any) has arrived. */
   const [bootstrapped, setBootstrapped] = React.useState(isMainWindow)
@@ -182,16 +186,16 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
 
   // Persist (debounced: splitter drags update the tree at pointer rate). Main window only.
   React.useEffect(() => {
-    if (!isMainWindow) return
+    if (!isMainWindow || choosingFirstLayout) return
     const timer = setTimeout(() => saveLayout(tree), 250)
     return () => clearTimeout(timer)
-  }, [tree])
+  }, [tree, choosingFirstLayout])
   React.useEffect(() => {
-    if (!isMainWindow) return
+    if (!isMainWindow || choosingFirstLayout) return
     const flush = () => saveLayout(treeRef.current)
     window.addEventListener('beforeunload', flush)
     return () => window.removeEventListener('beforeunload', flush)
-  }, [])
+  }, [choosingFirstLayout])
 
   // Popout windows restored from the last session get their whole tree from the main process.
   React.useEffect(() => {
@@ -336,16 +340,6 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
     return BUILTIN_PANEL_LABELS[panelId as BuiltinPanelId] ?? panelId
   }, [])
 
-  // First run: seed the left pane with the app that was active last session.
-  const seededRef = React.useRef(false)
-  React.useEffect(() => {
-    if (!ready || seededRef.current) return
-    seededRef.current = true
-    if (restoredRef.current) return
-    const id = apps.activeAppId
-    if (id && apps.apps.some((a) => a.id === id)) setTree((t) => openOrFocusPanel(t, appPanelId(id)))
-  }, [ready, apps.activeAppId, apps.apps])
-
   // Drop panels for apps that were removed / uninstalled. Plugins register after
   // the initial app snapshot, so only prune apps we have actually seen disappear
   // (plus plugins that are no longer installed at all).
@@ -429,16 +423,18 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
       setTree((t) => resizeSplit(t, splitId, dividerIndex, sizes)),
     []
   )
-  const resetLayout = React.useCallback(() => {
-    const appIds = new Set(apps.apps.map((a) => a.id))
-    const current = apps.activeAppId && appIds.has(apps.activeAppId) ? apps.activeAppId : (apps.apps[0]?.id ?? null)
+  const startLayout = React.useCallback((layout: StarterLayout) => {
+    const next = createStarterLayout(layout)
+    if (!listPanels(next).includes('player')) stopPlayer()
+    if (isMainWindow) {
+      if (!choosingFirstLayout) void window.stagehand.window.closeAllPopouts().catch(() => {})
+      saveLayout(next)
+    }
+    setLocked(false)
     showDock()
-    // The default layout has no player: silence it when the reset drops it from here.
-    if (hasPanel('player')) stopPlayer()
-    setTree(createDefaultLayout(current))
-    // A reset means one clean window: popped-out panels come home (or close).
-    if (isMainWindow) void window.stagehand.window.closeAllPopouts().catch(() => {})
-  }, [apps.apps, apps.activeAppId, showDock, hasPanel])
+    setTree(next)
+    setLayoutPicker(null)
+  }, [choosingFirstLayout, setLocked, showDock])
 
   const popoutPanel = React.useCallback(
     (panelId: DockPanelId) => {
@@ -761,7 +757,9 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
       paneCount,
       movePanel,
       resize,
-      resetLayout,
+      layoutPicker,
+      setLayoutPicker,
+      startLayout,
       presets,
       savePreset,
       applyPreset,
@@ -788,7 +786,9 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
       paneCount,
       movePanel,
       resize,
-      resetLayout,
+      layoutPicker,
+      setLayoutPicker,
+      startLayout,
       presets,
       savePreset,
       applyPreset,

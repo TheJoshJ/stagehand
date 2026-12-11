@@ -496,6 +496,30 @@ export class TwitchHelixActions {
     }
   }
 
+  async getVotingResults(kind: 'poll' | 'prediction', id: string): Promise<ActionResult<{
+    status: string
+    options: { title: string; count: number }[]
+  }>> {
+    if ((kind !== 'poll' && kind !== 'prediction') || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id)) {
+      return { ok: false, error: 'Invalid vote reference.' }
+    }
+    const client = this.host.getApiClient()
+    const channel = this.host.getActiveBroadcasterId()
+    if (!client || !channel || this.host.isDemoMode()) return this.readonlyError()
+    try {
+      if (kind === 'poll') {
+        const poll = await client.polls.getPollById(channel, id)
+        if (poll) return { ok: true, data: { status: poll.status, options: poll.choices.map(c => ({ title: c.title, count: c.totalVotes })) } }
+      } else {
+        const prediction = await client.predictions.getPredictionById(channel, id)
+        if (prediction) return { ok: true, data: { status: prediction.status, options: prediction.outcomes.map(o => ({ title: o.title, count: o.users })) } }
+      }
+      return { ok: false, error: 'Vote unavailable.' }
+    } catch (err) {
+      return { ok: false, error: this.formatError(err) }
+    }
+  }
+
   async createPoll(
     input: TwitchPollInput
   ): Promise<ActionResult<{ id: string; title: string }>> {

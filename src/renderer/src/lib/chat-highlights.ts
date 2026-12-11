@@ -32,7 +32,7 @@ export const HIGHLIGHT_CONDITIONS: Array<{ value: HighlightConditionType; label:
   { value: 'first_message', label: 'First message' },
   { value: 'messages_under', label: 'First N messages' },
   { value: 'returning_chatter', label: 'Returning chatter' },
-  { value: 'mentions_broadcaster', label: 'Mentions channel' },
+  { value: 'mentions_broadcaster', label: 'Mentions me' },
   { value: 'keyword', label: 'Keyword' },
   { value: 'role_vip', label: 'VIP' },
   { value: 'role_mod', label: 'Moderator' },
@@ -63,7 +63,7 @@ export const DEFAULT_CHAT_HIGHLIGHT_RULES: ChatHighlightRule[] = [
   },
   {
     id: 'default-mention',
-    label: 'Mentions channel',
+    label: 'Mentions me',
     enabled: true,
     condition: 'mentions_broadcaster',
     color: '#c83232',
@@ -119,7 +119,9 @@ export function parseHighlightRules(raw: string): ChatHighlightRule[] | null {
       if (typeof rule.id !== 'string' || !rule.condition || !CONDITION_SET.has(rule.condition)) continue
       out.push({
         id: rule.id,
-        label: typeof rule.label === 'string' ? rule.label : ruleLabel(rule.condition),
+        label: rule.condition === 'mentions_broadcaster' && rule.label === 'Mentions channel'
+          ? 'Mentions me'
+          : typeof rule.label === 'string' ? rule.label : ruleLabel(rule.condition),
         enabled: rule.enabled !== false,
         condition: rule.condition,
         threshold:
@@ -191,21 +193,25 @@ function matches(rule: ChatHighlightRule, msg: ChatMessage, channelLogin: string
 const SKIP_FOR_BROADCASTER = new Set<HighlightConditionType>([
   'first_message',
   'messages_under',
-  'role_non_sub',
-  'mentions_broadcaster'
+  'role_non_sub'
 ])
 
 /** First enabled rule (top-to-bottom priority) that matches the message. */
 export function matchChatHighlight(
   msg: ChatMessage,
   rules: readonly ChatHighlightRule[],
-  channelLogin: string
+  channelLogin: string,
+  viewerLogin?: string
 ): ChatHighlightRule | null {
   if (msg.deleted) return null
   for (const rule of rules) {
     if (!rule.enabled) continue
     if (msg.isBroadcaster && SKIP_FOR_BROADCASTER.has(rule.condition)) continue
-    if (matches(rule, msg, channelLogin)) return rule
+    if (rule.condition === 'mentions_broadcaster') {
+      // A guest room's broadcaster can mention the viewer, just like any other chatter.
+      if (viewerLogin ? normalizeTwitchLogin(msg.userName) === normalizeTwitchLogin(viewerLogin) : msg.isBroadcaster) continue
+    }
+    if (matches(rule, msg, viewerLogin || channelLogin)) return rule
   }
   return null
 }

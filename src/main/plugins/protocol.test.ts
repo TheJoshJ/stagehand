@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
+  app: { getAppPath: () => process.cwd() },
   protocol: {
     handle: vi.fn()
   }
@@ -37,6 +38,27 @@ describe('plugin protocol handler & staticAssets containment', () => {
     writeFileSync(join(base, 'secret.txt'), 'top-secret-parent')
     return { base, pluginDir, outsideDir }
   }
+
+  it('serves only the public UI kit to installed plugins', async () => {
+    const { pluginDir } = setupFixture()
+    const handler = createPluginProtocolHandler({
+      getPluginDir: id => id === 'demo-plugin' ? pluginDir : null,
+      getPluginEntry: () => null
+    })
+    const get = (file: string, id = 'demo-plugin') =>
+      handler({ url: `stagehand-plugin://${id}/__ui__/v1/${file}` })
+    for (const file of ['stagehand.css', 'plugins.css', 'icons.js', 'stagehand.js', 'figtree.woff2']) {
+      const response = await get(file)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Content-Type')).toBe(
+        file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'font/woff2'
+      )
+      expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0)
+    }
+    expect((await get('stagehand.css', 'absent')).status).toBe(404)
+    expect((await get('..%2fdemo%2findex.html')).status).toBe(404)
+    expect((await get('panel.html')).status).toBe(404)
+  })
 
   it('blocks path traversal with 403 and sets X-Content-Type-Options: nosniff', async () => {
     const { pluginDir } = setupFixture()

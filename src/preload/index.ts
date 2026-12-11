@@ -11,6 +11,7 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
 
 const api: StagehandApi = {
   window: {
+    resetProfile: () => ipcRenderer.invoke(IPC.WINDOW_RESET_PROFILE),
     getState: () => ipcRenderer.invoke(IPC.WINDOW_GET_STATE),
     minimize: () => ipcRenderer.invoke(IPC.WINDOW_MINIMIZE),
     toggleMaximize: () => ipcRenderer.invoke(IPC.WINDOW_TOGGLE_MAXIMIZE),

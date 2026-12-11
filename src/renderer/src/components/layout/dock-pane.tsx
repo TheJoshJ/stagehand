@@ -558,7 +558,8 @@ function usePaneLabel(node: PaneNode): string {
 }
 
 export function DockPane({ node }: { node: PaneNode }) {
-  const { closePanel } = useLayout()
+  const { closePanel, paneCount, isMainWindow } = useLayout()
+  const blank = isMainWindow && paneCount === 1 && !node.tabs.length
   const paneLabel = usePaneLabel(node)
 
   return (
@@ -567,10 +568,14 @@ export function DockPane({ node }: { node: PaneNode }) {
       aria-label={paneLabel}
       className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-background"
     >
-      <PaneHeader node={node} />
+      {!blank && <PaneHeader node={node} />}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {node.tabs.length === 0 ? (
-          <EmptyPaneBody />
+          blank ? (
+            <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
+              Click or drag a panel from the sidebar to begin.
+            </div>
+          ) : <EmptyPaneBody />
         ) : (
           node.tabs.map((tab) => (
             <PaneBody key={tab} paneId={node.id} panelId={tab} active={tab === node.activeTab} closePanel={closePanel} />

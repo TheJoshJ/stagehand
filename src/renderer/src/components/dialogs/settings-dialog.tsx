@@ -9,7 +9,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { GeneralSection } from '@/components/dialogs/settings/general-section'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/lib/toast'
+import { GeneralSection, Section, errMsg } from '@/components/dialogs/settings/general-section'
 import { RailAppsSection } from '@/components/dialogs/settings/rail-apps-section'
 import { TwitchAccountSection } from '@/components/dialogs/settings/twitch-account-section'
 import { ManualUpdateNotice, UpdateButton } from '@/components/dialogs/settings/updates-section'
@@ -29,6 +31,20 @@ export function SettingsDialog() {
           <RailAppsSection />
           <GeneralSection />
           <ManualUpdateNotice />
+          <Section title="Danger zone">
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                Sign out, erase local settings, layouts, plugins and media, then restart at first-time setup.
+              </p>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => void window.stagehand.window.resetProfile().catch(err => toast.error('Reset failed', errMsg(err)))}
+              >
+                Reset Stagehand…
+              </Button>
+            </div>
+          </Section>
         </DialogBody>
         <DialogFooter className="justify-between py-2">
           <span className="flex min-w-0 items-baseline gap-1.5 text-[11px] text-muted-foreground">

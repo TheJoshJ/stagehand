@@ -3,8 +3,7 @@ import {
   IconCheck,
   IconCloudDownload,
   IconCopy,
-  IconExternalLink,
-  IconLayoutGridAdd,
+  IconLayoutDashboard,
   IconLock,
   IconLockOpen,
   IconMinus,
@@ -12,7 +11,7 @@ import {
   IconPinFilled,
   IconPlus,
   IconRefresh,
-  IconRestore,
+  IconSquareDashed,
   IconSearch,
   IconSquare,
   IconX
@@ -20,13 +19,12 @@ import {
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { BUILTIN_PANEL_LABELS, BUILTIN_PANELS, MAX_LAYOUT_PRESETS, MAX_PRESET_NAME } from '@/lib/layout-tree'
+import { MAX_LAYOUT_PRESETS, MAX_PRESET_NAME } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { PanelIcon } from '@/components/layout/panel-info'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
 function TitleIconButton({
@@ -161,7 +159,7 @@ function LayoutPresets() {
 
   return (
     <>
-      <div className={SECTION_LABEL}>Layouts</div>
+      <div className={SECTION_LABEL}>Saved layouts</div>
       {presets.map((p) => (
         <div key={p.id} className="group/preset relative">
           <button
@@ -235,83 +233,36 @@ function LayoutPresets() {
   )
 }
 
-/** Re-open / hide built-in panels, saved layouts, and reset the workspace layout. */
-function PanelsMenu() {
-  const { panelsInTree, poppedOutPanels, openPanel, closePanelEverywhere, resetLayout } = useLayout()
-  const [resetArmed, setResetArmed] = React.useState(false)
-  const [menuKey, setMenuKey] = React.useState(0)
+function LayoutMenu() {
+  const { setLayoutPicker } = useLayout()
+  const [open, setOpen] = React.useState(false)
 
-  React.useEffect(() => {
-    if (!resetArmed) return
-    const timer = setTimeout(() => setResetArmed(false), 3000)
-    return () => clearTimeout(timer)
-  }, [resetArmed])
+  const choose = (mode: 'choose' | 'empty') => {
+    setOpen(false)
+    setLayoutPicker(mode)
+  }
 
   return (
-    <Popover
-      onOpenChange={(open) => {
-        if (open) return
-        setResetArmed(false)
-        // Remount the presets section so a half-typed name never lingers.
-        setMenuKey((k) => k + 1)
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        aria-label="Panels"
-        data-tooltip-title="Panels & layout"
+        aria-label="Layouts"
+        data-tooltip-title="Layouts"
         data-tooltip-side="bottom"
         className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-[#1e1e1c] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1e1e1c] data-popup-open:text-foreground [&_svg]:size-4"
       >
-        <IconLayoutGridAdd />
+        <IconLayoutDashboard />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-56 rounded-md p-1 select-none">
-        <div className={SECTION_LABEL}>Panels</div>
-        {BUILTIN_PANELS.map((id) => {
-          const docked = panelsInTree.has(id)
-          // Open in a popout window: the row focuses that window (`openPanel` routes there).
-          const poppedOut = !docked && Boolean(poppedOutPanels[id])
-          return (
-            <button
-              key={id}
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={docked || poppedOut}
-              data-tooltip-title={poppedOut ? 'Open in popout window' : undefined}
-              data-tooltip-hint={poppedOut ? 'Click to focus' : undefined}
-              data-tooltip-side="left"
-              onClick={() => (docked ? closePanelEverywhere(id) : openPanel(id))}
-              className={cn(MENU_ROW, 'text-foreground/90 hover:bg-[#2a2927]')}
-            >
-              <PanelIcon panelId={id} className="text-muted-foreground" />
-              <span className="flex-1">{BUILTIN_PANEL_LABELS[id]}</span>
-              {docked && <IconCheck className="size-3.5 text-primary" />}
-              {poppedOut && <IconExternalLink aria-label="Popped out" className="size-3.5 text-muted-foreground" />}
-            </button>
-          )
-        })}
-        <div className="my-1 h-px bg-[#2e2e2c]" />
-        <LayoutPresets key={menuKey} />
-        <div className="my-1 h-px bg-[#2e2e2c]" />
-        <button
-          type="button"
-          onClick={() => {
-            if (!resetArmed) {
-              setResetArmed(true)
-              return
-            }
-            setResetArmed(false)
-            resetLayout()
-          }}
-          className={cn(
-            MENU_ROW,
-            resetArmed
-              ? 'bg-destructive/15 text-[#ff7a70] hover:bg-destructive/25'
-              : 'text-muted-foreground hover:bg-[#2a2927] hover:text-foreground'
-          )}
-        >
-          <IconRestore className="size-3.5" />
-          {resetArmed ? 'Click again to reset' : 'Reset layout'}
+        <button type="button" className={cn(MENU_ROW, 'hover:bg-[#2a2927]')} onClick={() => choose('choose')}>
+          <IconLayoutDashboard className="size-3.5" />
+          Starter layouts…
         </button>
+        <button type="button" className={cn(MENU_ROW, 'hover:bg-[#2a2927]')} onClick={() => choose('empty')}>
+          <IconSquareDashed className="size-3.5" />
+          Empty layout…
+        </button>
+        <div className="my-1 h-px bg-[#2e2e2c]" />
+        <LayoutPresets />
       </PopoverContent>
     </Popover>
   )
@@ -333,7 +284,7 @@ export function TitleBar() {
       <div className="ml-auto flex h-full items-center gap-1">
         <UpdatePill />
         <CommandTrigger />
-        <PanelsMenu />
+        <LayoutMenu />
         <TitleIconButton
           label={locked ? 'Unlock layout' : 'Lock layout'}
           active={locked}

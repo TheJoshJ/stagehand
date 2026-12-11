@@ -1,6 +1,6 @@
-import { protocol, type Session } from 'electron'
+import { app, protocol, type Session } from 'electron'
 import { createReadStream, readFileSync, statSync } from 'fs'
-import { extname } from 'path'
+import { extname, join } from 'path'
 import { Readable } from 'stream'
 import { isValidMediaAssetId } from './mediaManager'
 import { isSafeRelativePath } from './permissions'
@@ -144,6 +144,21 @@ export function createPluginProtocolHandler(
         rawPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, '')
       } catch {
         return textResponse('Bad Request', 400)
+      }
+
+      // Only published SDK files belong to the host. Keep the demo and app files private.
+      if (rawPath.startsWith('__ui__/')) {
+        const match = /^__ui__\/v1\/(stagehand\.css|plugins\.css|icons\.js|stagehand\.js|figtree\.woff2)$/.exec(rawPath)
+        if (!match) return textResponse('Unknown UI asset', 404)
+        const file = match[1]
+        const mime = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'font/woff2'
+        return new Response(readFileSync(join(app.getAppPath(), 'plugin-ui', 'v1', file)), {
+          headers: {
+            'Content-Type': mime,
+            'Cache-Control': 'no-cache',
+            'X-Content-Type-Options': 'nosniff'
+          }
+        })
       }
 
       // Per-plugin sandboxed media asset library (/ __media__ / <assetId>)

@@ -44,6 +44,7 @@ import type {
 
 export const IPC = {
   // Window
+  WINDOW_RESET_PROFILE: 'window:reset-profile',
   WINDOW_GET_STATE: 'window:get-state',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
@@ -206,6 +207,7 @@ export type Unsubscribe = () => void
 
 export interface StagehandApi {
   window: {
+    resetProfile: () => Promise<void>
     getState: () => Promise<WindowState>
     minimize: () => Promise<void>
     toggleMaximize: () => Promise<void>

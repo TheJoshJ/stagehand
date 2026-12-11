@@ -391,6 +391,7 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
         ok: true,
         data: { id: 'c1', url: 'https://clips.twitch.tv/c1', editUrl: 'https://clips.twitch.tv/c1/edit' }
       })),
+      getVotingResults: vi.fn(async () => ({ ok: true, data: { status: 'ACTIVE', options: [] } })),
       createPoll: vi.fn(async () => ({ ok: true, data: { id: 'p1', title: 'Test Poll' } })),
       createPrediction: vi.fn(async () => ({ ok: true, data: { id: 'pr1', title: 'Test Pred' } }))
     } as unknown as TwitchService
@@ -653,6 +654,7 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
     expect(() => invoke('stagehand-plugin:twitch-update-reward', 1, 'r1', { cost: 100 })).toThrow(
       /twitch:stream:write/
     )
+    expect(() => invoke('stagehand-plugin:twitch-voting-results', 1, 'poll', 'p1')).toThrow(/twitch:stream:write/)
     expect(() => invoke('stagehand-plugin:twitch-create-clip', 1)).toThrow(/twitch:stream:write/)
     expect(() =>
       invoke('stagehand-plugin:twitch-create-poll', 1, {
@@ -675,6 +677,8 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
     await invoke('stagehand-plugin:twitch-update-redemption', 2, 'r1', 'red1', 'FULFILLED')
     await invoke('stagehand-plugin:twitch-update-reward', 2, 'r1', { isPaused: true })
     await invoke('stagehand-plugin:twitch-create-clip', 2)
+    await invoke('stagehand-plugin:twitch-voting-results', 2, 'poll', 'p1')
+    expect(twitchService.getVotingResults).toHaveBeenCalledWith('poll', 'p1')
     await invoke('stagehand-plugin:twitch-create-poll', 2, {
       title: 'Q',
       choices: ['A', 'B'],

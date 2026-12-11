@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stagehand UI</title>
+<link rel="stylesheet" href="../v1/stagehand.css">
+<link rel="stylesheet" href="gallery.css">
+<script defer src="../v1/icons.js"></script>
+<script defer src="../v1/stagehand.js"></script>
+<script defer src="gallery.js"></script>
+<body class="sh">
+<header><img src="../../assets/icon.svg" width="28" alt="">Stagehand <span>UI</span></header>
+<div class="layout">
+  <nav aria-label="Examples"></nav>
+  <main>
+    <h1></h1>
+    <p id="intro" class="sh-muted"></p>
+    <div class="tools sh-toolbar">
+      <div class="sh-actions">
+        <button class="tab" id="preview" aria-pressed="true">Preview</button>
+        <button class="tab" id="code" aria-pressed="false">Code</button>
+      </div>
+      <div class="sh-actions" id="widths">
+        <button class="tab" data-width="320">320</button>
+        <button class="tab" data-width="480">480</button>
+        <button class="tab" data-width="100%" aria-pressed="true">Full</button>
+        <button class="sh-btn" data-variant="ghost" data-size="icon" title="Reset demo" aria-label="Reset demo" id="reset"><sh-icon name="Refresh"></sh-icon></button>
+      </div>
+    </div>
+    <section id="stage"></section>
+    <pre hidden></pre>
+    <p id="note" class="sh-muted"></p>
+  </main>
+</div>
+</body>
+</html>

@@ -1,9 +1,10 @@
-import { app, BrowserWindow, Menu, screen, session } from 'electron'
+import { app, BrowserWindow, dialog, Menu, screen, session } from 'electron'
 import { join } from 'path'
 import { TWITCH_PLAYER_VIEW_ID, VIEWER_CARD_VIEW_ID } from '@shared/constants'
 import { IPC } from '@shared/ipc'
 import { resolveAppIconPath } from './appIcon'
 import { openSafeExternal } from './net/safeExternal'
+import { prepareReset, resetOnStartup } from './profileReset'
 import { AppStore } from './store'
 import { AppViewManager } from './views/appViewManager'
 import { SafeLinkViewerManager } from './views/safeLinkViewer'
@@ -377,6 +378,17 @@ if (!gotSingleInstanceLock) {
   })
 
   app.whenReady().then(async () => {
+    try {
+      const reset = await resetOnStartup(app.getPath('userData'), app.getPath('sessionData'), process.argv, async () => {
+        await session.defaultSession.clearStorageData()
+        await session.defaultSession.clearCache()
+      })
+      if (reset && app.isPackaged) app.setLoginItemSettings({ openAtLogin: false })
+    } catch (err) {
+      dialog.showErrorBox('Stagehand reset incomplete', String(err))
+      app.exit(1)
+      return
+    }
     installDefaultSessionPermissions()
     installRendererCsp()
 
@@ -490,6 +502,12 @@ if (!gotSingleInstanceLock) {
 
     registerIpcHandlers({
       store,
+      resetProfile: async () => {
+        if (isShuttingDown) return
+        const args = await prepareReset(app.getPath('userData'), process.argv.slice(1))
+        app.relaunch({ args })
+        shutdownAndQuit()
+      },
       windowManager,
       getMainWindow: () => mainWindow,
       getAppViewManager: () => appViewManager,

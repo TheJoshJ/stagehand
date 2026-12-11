@@ -52,7 +52,7 @@ interface ChatViewProps {
   label: string
   messages: ChatMessage[]
   emoteMap: Record<string, EmoteInfo>
-  /** Room login: drives "Mentions channel" highlights and the read-only footer. */
+  viewerLogin?: string
   channel: string
   /** No composer, reply or moderation tools (anonymous / demo watching). */
   readOnly: boolean
@@ -73,6 +73,7 @@ function ChatView({
   messages: chat,
   emoteMap,
   channel,
+  viewerLogin,
   readOnly,
   canModerate,
   placeholder,
@@ -509,7 +510,7 @@ function ChatView({
                       isReplyTarget={replyTo?.id === msg.id}
                       readOnly={readOnly}
                       showTimestamp={showChatTimestamps}
-                      highlight={matchChatHighlight(msg, chatHighlightRules, channel)}
+                      highlight={matchChatHighlight(msg, chatHighlightRules, channel, viewerLogin)}
                       emoteMap={emoteMap}
                       safeLinkViewer={safeLinkViewer}
                       linkHover={preview.hover}
@@ -702,6 +703,7 @@ export function ChatPanel() {
       messages={chat}
       emoteMap={emoteMap}
       channel={conn.channel}
+      viewerLogin={auth.mode === 'live' && auth.status === 'connected' ? auth.broadcaster?.login : undefined}
       readOnly={readOnly}
       canModerate
       placeholder={`Message as ${senderName}…`}
@@ -848,6 +850,7 @@ export function ChannelChatPanel({ channel }: { channel: string }) {
       messages={messages}
       emoteMap={emoteMap}
       channel={channel}
+      viewerLogin={auth.mode === 'live' && auth.status === 'connected' ? auth.broadcaster?.login : undefined}
       readOnly={!signedIn}
       canModerate={false}
       placeholder={`Chat in #${channel}…`}
