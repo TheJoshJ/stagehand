@@ -1,3 +1,4 @@
+import { IconVideo, IconAdjustments, IconBroadcast } from '@tabler/icons-react'
 import * as React from 'react'
 import {
   IconAdjustmentsHorizontal,
@@ -22,6 +23,7 @@ const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.Comp
   chat: IconMessage,
   player: IconDeviceTv,
   stats: IconGauge,
+  obs: IconVideo, 'obs-scenes': IconLayoutGrid, 'obs-audio': IconAdjustments, 'obs-outputs': IconBroadcast,
   'apps-empty': IconLayoutGrid
 }
 

@@ -301,6 +301,10 @@ const descriptions: Record<BuiltinPanelId, string> = {
   controls: 'Stream information and controls',
   chat: 'Your Twitch chat',
   player: 'Watch your follows and subscriptions',
+  obs: 'Scenes, audio and outputs together',
+  'obs-scenes': 'Switch scenes and transitions',
+  'obs-audio': 'Mix and mute OBS inputs',
+  'obs-outputs': 'Stream, record, save replays and control the virtual camera',
   stats: 'Viewers, bitrate, FPS and dropped frames'
 }
 function BuiltinPanelRailButton({
@@ -346,7 +350,7 @@ function BuiltinPanelRailButton({
 }
 
 export function AppRail() {
-  const { apps, plugins } = useDashboard()
+  const { apps, plugins, obs } = useDashboard()
   const {
     openAddApp,
     openEditApp,
@@ -419,7 +423,7 @@ export function AppRail() {
       className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-sidebar py-2"
     >
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
-        {BUILTIN_PANELS.map(id => (
+        {BUILTIN_PANELS.filter(id => !id.startsWith('obs') || obs?.configured).map(id => (
           <BuiltinPanelRailButton
             key={id}
             panelId={id}

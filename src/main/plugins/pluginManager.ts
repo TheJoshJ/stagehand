@@ -1,3 +1,6 @@
+import { OBS_OVERLAYS, type ObsEvent } from '@shared/obs'
+import type { ObsService } from '../obsService'
+import { importObsRules } from '../obsMigration'
 import { app, BrowserWindow, dialog, session, type FileFilter, type WebContents } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
@@ -7,7 +10,6 @@ import type {
   ActionResult,
   ChatMessage,
   LeftAppItem,
-  ObsTelemetry,
   StreamEvent,
   StreamInfo
 } from '@shared/types'
@@ -68,6 +70,7 @@ const FORBIDDEN_PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype
 
 export class PluginManager {
   private store: AppStore
+  private obs: ObsService
   private twitchService: TwitchService
   private pluginSandboxPreloadPath: string
   private getMainWindow: () => BrowserWindow | null
@@ -104,15 +107,16 @@ export class PluginManager {
 
   constructor(options: {
     store: AppStore
+    obs: ObsService
     twitchService: TwitchService
     pluginSandboxPreloadPath: string
     getMainWindow: () => BrowserWindow | null
     onStateChanged: (state: PluginsState) => void
     onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
     onPluginToast?: (payload: PluginToastPayload) => void
-    onObsTelemetryChanged?: (telemetry: ObsTelemetry | null) => void
   }) {
     this.store = options.store
+    this.obs = options.obs
     this.twitchService = options.twitchService
     this.pluginSandboxPreloadPath = options.pluginSandboxPreloadPath
     this.getMainWindow = options.getMainWindow
@@ -128,6 +132,7 @@ export class PluginManager {
     if (!existsSync(this.pluginDataDir)) mkdirSync(this.pluginDataDir, { recursive: true })
 
     this.meta = this.loadMeta()
+    this.meta.plugins = this.meta.plugins.filter(p => p.id !== 'obs-controls')
     this.mediaManager = new PluginMediaManager(join(userData, 'plugins-media'))
     this.overlayServer = new PluginOverlayServer({
       getOverlayPluginDir: (pluginId) => {
@@ -154,7 +159,6 @@ export class PluginManager {
     this.uiBridge = new PluginUiBridge({
       onStateChanged: () => this.emitState(),
       onPluginToast: options.onPluginToast,
-      onObsTelemetryChanged: options.onObsTelemetryChanged,
       pushExternalEvent: (event, pushOpts) =>
         this.twitchService.pushExternalEvent(event, pushOpts)
     })
@@ -232,6 +236,7 @@ export class PluginManager {
         getPluginStoragePath: (pluginId) => join(this.pluginDataDir, `${pluginId}.json`),
         socketManager: this.socketManager,
         overlayServer: this.overlayServer,
+        obs: this.obs,
         twitchService: this.twitchService,
         commandRegistry: this.commandRegistry,
         hotkeyManager: this.hotkeyManager,
@@ -394,7 +399,7 @@ export class PluginManager {
 
     return {
       plugins,
-      feeds: this.updater.getFeedsView(),
+      feeds: this.updater.getFeedsView().map(f => ({...f, entries: f.entries.filter(e => e.id !== 'obs-controls')})),
       autoUpdateEnabled: this.meta.autoUpdateEnabled,
       lastUpdateCheckAt: this.updater.getLastUpdateCheckAt(),
       checkingUpdates: this.updater.isCheckingUpdates()
@@ -530,14 +535,7 @@ export class PluginManager {
     }
   }
 
-  getObsTelemetry(): ObsTelemetry | null {
-    return this.uiBridge.getObsTelemetry()
-  }
-
   private broadcastBusEvent(event: PluginBusEvent): void {
-    if (event.topic === 'obs:telemetry') {
-      this.uiBridge.handleObsTelemetry(event.fromPluginId, event.payload)
-    }
     for (const rec of this.meta.plugins) {
       if (rec.id === event.fromPluginId) continue
       if (!rec.enabled || !hasPermission(rec.grantedPermissions, 'plugins:bus')) continue
@@ -597,6 +595,22 @@ export class PluginManager {
       { name: 'Audio', extensions: audioExts },
       { name: 'Video', extensions: videoExts }
     ]
+  }
+
+  sendObsEvent(event: ObsEvent) {
+    for (const rec of this.meta.plugins) {
+      if (rec.enabled && hasPermission(rec.grantedPermissions, 'obs:read')) {
+        this.sendToPluginTargets(rec.id, 'stagehand-plugin:obs-event', event)
+      }
+    }
+  }
+
+  async addObsOverlay(id: string, page: string) {
+    const rec = this.meta.plugins.find(p => p.id === id && p.enabled)
+    const spec = Object.hasOwn(OBS_OVERLAYS, id) && OBS_OVERLAYS[id].find(p => p.page === page)
+    const base = rec && await this.resolveOverlayBaseUrl(rec)
+    if (!base || !spec) throw new Error('Overlay unavailable')
+    return this.obs.addBrowserSource('Stagehand · ' + spec.label, base + '/' + page, spec.width, spec.height)
   }
 
   private async resolveOverlayBaseUrl(rec: PersistedPluginRecord): Promise<string | null> {
@@ -688,6 +702,16 @@ export class PluginManager {
       return
     }
 
+    if (rec.id === 'automations' && rec.source.type === 'feed' && rec.source.feedUrl === DEFAULT_OFFICIAL_FEED.url &&
+        hasPermission(rec.grantedPermissions, 'obs:audio') && hasPermission(rec.grantedPermissions, 'obs:scenes') &&
+        hasPermission(rec.grantedPermissions, 'obs:outputs') && this.obs.snapshot().rules.length) {
+      try {
+        importObsRules(join(this.pluginDataDir, 'automations.json'), this.obs.snapshot().rules)
+        this.obs.setRules([])
+      } catch {
+        this.appendLog(pluginId, 'warn', 'OBS reward rules remain in Settings. Could not import them.')
+      }
+    }
     const partition = this.ensurePartitionLocked(pluginId)
     this.runtimeStatus.set(pluginId, { status: 'starting' })
     this.emitState()

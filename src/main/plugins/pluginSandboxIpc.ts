@@ -1,3 +1,5 @@
+import { obsPermissions, type ObsCommand } from '@shared/obs'
+import type { ObsService } from '../obsService'
 import { randomUUID } from 'crypto'
 import {
   BrowserWindow,
@@ -71,6 +73,7 @@ export interface SandboxIpcContext {
   resolveEffectiveSettings: (rec: SandboxPluginRecord) => Record<string, string | number | boolean>
   getPluginStoragePath: (pluginId: string) => string
   socketManager: PluginSocketManager
+  obs: ObsService
   overlayServer: PluginOverlayServer
   twitchService: TwitchService
   commandRegistry: PluginCommandRegistry
@@ -364,6 +367,22 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     registeredListeners.push({ channel, listener })
     ipcMain.on(channel, listener)
   }
+
+  handlePermitted('stagehand-plugin:obs-state', 'obs:read', () => ctx.obs.publicState())
+  handle('stagehand-plugin:obs-command', (evt, cmd: ObsCommand) => {
+    const rec = ctx.requireCaller(evt.sender.id)
+    if (!cmd || typeof cmd.action !== 'string' || !Object.hasOwn(obsPermissions, cmd.action)) throw new Error('Invalid OBS action')
+    const perm = obsPermissions[cmd.action]
+    if (!hasPermission(rec.grantedPermissions, perm)) throw new Error('Missing permission: ' + perm)
+    return ctx.obs.command(cmd)
+  })
+  handlePermitted('stagehand-plugin:obs-overlay', 'obs:sources', async (rec, _, page = '', width = 800, height = 600) => {
+    if (!hasPermission(rec.grantedPermissions, 'overlay')) throw new Error('Missing permission: overlay')
+    if (typeof page !== 'string' || !/^[a-zA-Z0-9_-]{0,64}$/.test(page) ||
+        ![width,height].every(n => Number.isInteger(n) && n > 0 && n <= 4096)) throw new Error('Invalid overlay')
+    const base = await ctx.overlayServer.getBaseUrl(rec.id)
+    return ctx.obs.addBrowserSource('Stagehand · ' + rec.id + '/' + page, base + '/' + page, width, height)
+  })
 
   handle('stagehand-plugin:get-info', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)

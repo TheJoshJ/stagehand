@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PluginManifest } from '@shared/plugin-types'
 import type { StreamEvent } from '@shared/types'
 import type { SandboxPluginRecord } from './pluginSandboxIpc'
-import { PluginUiBridge, sanitizeObsTelemetry } from './pluginUiBridge'
+import { PluginUiBridge } from './pluginUiBridge'
 
 function makePlugin(id = 'test-plugin', name = 'Test Plugin'): SandboxPluginRecord {
   return {
@@ -22,30 +22,6 @@ function makePlugin(id = 'test-plugin', name = 'Test Plugin'): SandboxPluginReco
 }
 
 describe('PluginUiBridge', () => {
-  it('sanitizes OBS telemetry payloads and rejects non-objects', () => {
-    expect(sanitizeObsTelemetry(null)).toBeNull()
-    expect(sanitizeObsTelemetry('bad')).toBeNull()
-
-    const out = sanitizeObsTelemetry({
-      connected: 1,
-      streaming: true,
-      recording: false,
-      streamTimecode: '01:23:45'.repeat(10),
-      bitrateKbps: 6000,
-      fps: Number.NaN,
-      cpuUsage: Infinity,
-      droppedFrames: 2
-    })
-    expect(out).not.toBeNull()
-    expect(out?.connected).toBe(true)
-    expect(out?.streaming).toBe(true)
-    expect(out?.streamTimecode.length).toBe(32)
-    expect(out?.bitrateKbps).toBe(6000)
-    expect(out?.fps).toBeNull()
-    expect(out?.cpuUsage).toBeNull()
-    expect(out?.droppedFrames).toBe(2)
-  })
-
   it('enforces toast validation and rate limits', () => {
     const onPluginToast = vi.fn()
     const bridge = new PluginUiBridge({

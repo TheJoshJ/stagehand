@@ -22,6 +22,7 @@ const STATIC_PERMISSIONS = new Set<PluginStaticPermission>([
   'secrets',
   'overlay',
   'hotkeys',
+  'obs:read', 'obs:scenes', 'obs:audio', 'obs:outputs', 'obs:sources',
   'plugins:bus'
 ])
 

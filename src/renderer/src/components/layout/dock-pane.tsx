@@ -1,3 +1,4 @@
+import { ObsPanel, ObsSettingsButton } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
   IconAlertTriangle,
@@ -138,6 +139,8 @@ function PanelActions({ panelId }: { panelId: DockPanelId }) {
       return <ChatHeaderActions />
     case 'viewer':
       return <ViewerHeaderActions />
+    case 'obs': case 'obs-scenes': case 'obs-audio': case 'obs-outputs':
+      return <ObsSettingsButton />
     case 'player':
     case 'stats':
       // Player & Stats controls live in each panel's own top bar (channel / mute, viewers toggle / Customize).
@@ -466,6 +469,8 @@ function BuiltinContent({ panelId, active }: { panelId: DockPanelId; active: boo
       return <TwitchPlayerPanel active={active} />
     case 'stats':
       return <StatsPanel />
+    case 'obs': case 'obs-scenes': case 'obs-audio': case 'obs-outputs':
+      return <ObsPanel panelId={panelId} />
     default:
       return <AppsLauncher />
   }

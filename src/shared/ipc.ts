@@ -1,3 +1,4 @@
+import type { ObsCommand, ObsState, ObsConnection, ObsPrefs, ObsRule } from './obs'
 import type {
   ActionResult,
   AnnouncementColor,
@@ -198,7 +199,17 @@ export const IPC = {
   PLUGINS_TOAST: 'plugins:toast',
   PLUGINS_STATE_CHANGED: 'plugins:state-changed',
 
-  // Live OBS telemetry forwarded from OBS Studio plugin bus
+  OBS_STATE: 'obs:state',
+  OBS_METERS: 'obs:meters',
+  OBS_TEST: 'obs:test',
+  OBS_DETECT: 'obs:detect',
+  OBS_CONNECT: 'obs:connect',
+  OBS_DISCONNECT: 'obs:disconnect',
+  OBS_FORGET: 'obs:forget',
+  OBS_COMMAND: 'obs:command',
+  OBS_PREFS: 'obs:prefs',
+  OBS_RULES: 'obs:rules',
+  OBS_OVERLAY: 'obs:overlay',
   OBS_GET_TELEMETRY: 'obs:get-telemetry',
   OBS_TELEMETRY_CHANGED: 'obs:telemetry-changed'
 } as const
@@ -404,6 +415,18 @@ export interface StagehandApi {
     onStateChange: (cb: (state: PluginsState) => void) => Unsubscribe
   }
   obs: {
+    getState: () => Promise<ObsState>
+    onState: (cb: (state: ObsState) => void) => Unsubscribe
+    onMeters: (cb: (levels: Record<string, number>) => void) => Unsubscribe
+    test: (config: ObsConnection) => Promise<void>
+    detect: () => Promise<boolean>
+    connect: (config?: ObsConnection) => Promise<void>
+    disconnect: () => Promise<void>
+    forget: () => Promise<void>
+    command: (cmd: ObsCommand) => Promise<void>
+    preferences: (prefs: Partial<ObsPrefs>) => Promise<void>
+    setRules: (rules: ObsRule[]) => Promise<void>
+    addOverlay: (id: string, page: string) => Promise<string>
     getTelemetry: () => Promise<ObsTelemetry | null>
     onTelemetryChange: (cb: (telemetry: ObsTelemetry | null) => void) => Unsubscribe
   }

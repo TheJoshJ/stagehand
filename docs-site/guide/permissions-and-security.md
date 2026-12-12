@@ -16,6 +16,11 @@ Stagehand plugins are untrusted code running inside a streamer's live production
 | <span class="sh-badge perm">secrets</span> | `secrets.get(key)` to read the plugin's own raw secret values |
 | <span class="sh-badge perm">overlay</span> | `overlay.getBaseUrl()` / `overlay.setState()`, serving `overlay/` + `assets/` on `127.0.0.1`, and serving the plugin's media library at `/p/<id>/media/<assetId>` (populates `StagehandMediaAsset.overlayUrl`) |
 | <span class="sh-badge perm">hotkeys</span> | Activates the [global hotkeys](./hotkeys-and-ui#global-hotkeys) declared in `manifest.hotkeys`, plus `hotkeys.list()`, `hotkeys.onTrigger()`, `hotkeys.onChange()` |
+| **obs:read** | Read [native OBS state and events](../reference/sdk#obs). |
+| **obs:scenes** | Change the live scene and transition. |
+| **obs:audio** | Mute and adjust inputs. |
+| **obs:sources** | Show or hide a source, or add the plugin’s browser overlay with overlay permission. |
+| **obs:outputs** | Start and stop streaming, recording, replay buffers and the virtual camera. |
 | <span class="sh-badge perm">plugins:bus</span> | The [cross-plugin bus](./plugin-bus): `bus.expose()`, `bus.invoke()`, `bus.listActions()`, `bus.emit()`, `bus.on()`. Both sides of a bus interaction need it. |
 | <span class="sh-badge perm">network:&lt;pattern&gt;</span> | `http.fetch()` (`http(s)://` patterns) or `ws.connect()` (`ws(s)://` patterns) to matching URLs |
 

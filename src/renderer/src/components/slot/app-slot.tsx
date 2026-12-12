@@ -1,3 +1,4 @@
+import { ObsOverlayButtons } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
   IconAdjustmentsHorizontal,
@@ -138,7 +139,8 @@ export function AppPanelActions({ appId }: { appId: string }) {
 
   return (
     <>
-      {/* The spinning icon is the only loading indicator in the header. */}
+      {pluginId && <ObsOverlayButtons id={pluginId} />}
+              {/* The spinning icon is the only loading indicator in the header. */}
       <PaneIconButton
         label={loading ? `Loading ${app.name}…` : `Reload ${app.name}`}
         onClick={() => reloadApp(app)}

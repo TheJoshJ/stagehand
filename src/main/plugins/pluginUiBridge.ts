@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import type { ObsTelemetry, StreamEvent } from '@shared/types'
+import type { StreamEvent } from '@shared/types'
 import type {
   PluginPaletteCommand,
   PluginToastPayload,
@@ -23,7 +23,6 @@ const ACTIVITY_PUSH_RATE_LIMIT_WINDOW_MS = 10_000
 export interface PluginUiBridgeDeps {
   onStateChanged: () => void
   onPluginToast?: (payload: PluginToastPayload) => void
-  onObsTelemetryChanged?: (telemetry: ObsTelemetry | null) => void
   pushExternalEvent: (
     event: StreamEvent,
     options?: { silent?: boolean; sourcePluginId?: string }
@@ -35,34 +34,8 @@ export interface RegisteredPaletteEntry {
   ownerWcId: number
 }
 
-export function sanitizeObsTelemetry(raw: unknown): ObsTelemetry | null {
-  if (!raw || typeof raw !== 'object') return null
-  const obj = raw as Record<string, unknown>
-  const finiteOrNull = (v: unknown): number | null =>
-    typeof v === 'number' && Number.isFinite(v) ? v : null
-  return {
-    connected: Boolean(obj.connected),
-    streaming: Boolean(obj.streaming),
-    recording: Boolean(obj.recording),
-    recordingPaused: Boolean(obj.recordingPaused),
-    streamTimecode: typeof obj.streamTimecode === 'string' ? obj.streamTimecode.slice(0, 32) : '',
-    recordTimecode: typeof obj.recordTimecode === 'string' ? obj.recordTimecode.slice(0, 32) : '',
-    bitrateKbps: finiteOrNull(obj.bitrateKbps),
-    fps: finiteOrNull(obj.fps),
-    cpuUsage: finiteOrNull(obj.cpuUsage),
-    memoryMb: finiteOrNull(obj.memoryMb),
-    droppedFrames: finiteOrNull(obj.droppedFrames),
-    totalFrames: finiteOrNull(obj.totalFrames),
-    renderMissedFrames: finiteOrNull(obj.renderMissedFrames),
-    outputSkippedFrames: finiteOrNull(obj.outputSkippedFrames),
-    updatedAt: Date.now()
-  }
-}
-
 export class PluginUiBridge {
   private deps: PluginUiBridgeDeps
-  private obsTelemetry: ObsTelemetry | null = null
-  private obsTelemetryPluginId: string | null = null
   private pluginBadges = new Map<string, string | null>()
   private pluginPaletteCommands = new Map<string, Map<string, RegisteredPaletteEntry>>()
   private pluginToastTimestamps = new Map<string, number[]>()
@@ -70,19 +43,6 @@ export class PluginUiBridge {
 
   constructor(deps: PluginUiBridgeDeps) {
     this.deps = deps
-  }
-
-  getObsTelemetry(): ObsTelemetry | null {
-    return this.obsTelemetry
-  }
-
-  handleObsTelemetry(fromPluginId: string, payload: unknown): void {
-    const sanitized = sanitizeObsTelemetry(payload)
-    if (sanitized) {
-      this.obsTelemetry = sanitized
-      this.obsTelemetryPluginId = fromPluginId
-      this.deps.onObsTelemetryChanged?.(sanitized)
-    }
   }
 
   getBadge(pluginId: string): string | null {
@@ -334,11 +294,6 @@ export class PluginUiBridge {
   }
 
   clearForStoppedPlugin(pluginId: string): void {
-    if (this.obsTelemetryPluginId === pluginId) {
-      this.obsTelemetry = null
-      this.obsTelemetryPluginId = null
-      this.deps.onObsTelemetryChanged?.(null)
-    }
     this.pluginBadges.delete(pluginId)
     this.pluginPaletteCommands.delete(pluginId)
   }

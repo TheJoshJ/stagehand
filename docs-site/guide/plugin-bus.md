@@ -1,6 +1,6 @@
 # Cross-Plugin Automation (Bus)
 
-The plugin bus lets plugins work together. A tracker plugin can announce that a life was lost, and a lights plugin and an OBS plugin can react, without knowing each other's internals and without leaving the sandbox.
+The plugin bus lets plugins work together. A tracker plugin can announce that a life was lost, and a lights plugin and Automations can react, without knowing each other's internals and without leaving the sandbox.
 
 <span class="sh-badge perm">plugins:bus</span> Every `bus.*` method needs this permission, on **both** sides: the plugin that exposes or emits, and the plugin that invokes or listens.
 
@@ -8,7 +8,7 @@ The bus has two patterns:
 
 | Pattern | API | Use it when |
 |---|---|---|
-| **Actions** (request → response) | `bus.expose` / `bus.invoke` / `bus.listActions` | One plugin asks a specific plugin to do something and wants a result, such as "OBS Controls, save the replay buffer". |
+| **Actions** (request → response) | `bus.expose` / `bus.invoke` / `bus.listActions` | One plugin asks a specific plugin to do something and wants a result, such as "Lights, report the current color". |
 | **Events** (publish → subscribe) | `bus.emit` / `bus.on` | A plugin announces that something happened and doesn't care who reacts, such as "Boss Tracker: life lost". |
 
 ## Actions
@@ -26,29 +26,11 @@ bus.expose(
 ): Promise<() => void>
 ```
 
-```js [obs-controls/plugin.js]
+```js [lights/plugin.js]
 const api = window.stagehandPlugin
-
-await api.bus.expose(
-  'save-replay',
-  async (_payload, { fromPluginName }) => {
-    await obsRequest('SaveReplayBuffer')
-    api.log.info(`Replay saved for ${fromPluginName}`)
-    return { savedAt: Date.now() }
-  },
-  'Save the OBS replay buffer'
-)
-
-await api.bus.expose(
-  'switch-scene',
-  async (payload) => {
-    const scene = typeof payload?.scene === 'string' ? payload.scene : null
-    if (!scene) throw new Error('payload.scene is required')
-    await obsRequest('SetCurrentProgramScene', { sceneName: scene })
-    return { scene }
-  },
-  'Switch the program scene. Payload: { scene: string }'
-)
+await api.bus.expose('current-color', async () => {
+  return { color: await api.storage.get('color') }
+}, 'Read the current light color')
 ```
 
 - **The return value becomes `data`** in the caller's result, so return something JSON-serializable.
@@ -70,8 +52,8 @@ bus.invoke<T = unknown>(
 ```
 
 ```js
-const res = await api.bus.invoke('obs-controls', 'save-replay')
-if (!res.ok) api.log.warn('Replay failed:', res.error)
+const res = await api.bus.invoke('lights', 'current-color')
+if (!res.ok) api.log.warn('Color lookup failed:', res.error)
 ```
 
 The call is delivered to the surface of the target plugin that exposed the action, and waits up to **15 s** for a response. The payload follows the same rules as events: JSON-serializable and ≤ **256 KB**.
@@ -102,7 +84,7 @@ Returns every action currently exposed by every running plugin, sorted by plugin
 
 ```js
 const actions = await api.bus.listActions()
-const hasObs = actions.some((a) => a.pluginId === 'obs-controls' && a.action === 'save-replay')
+const hasLights = actions.some((a) => a.pluginId === 'lights' && a.action === 'current-color')
 ```
 
 ## Events
@@ -154,11 +136,11 @@ Action names and topics must match `^[a-z0-9][a-z0-9_.:-]{0,63}$` (case-insensit
 Invalid bus action name "<name>". Must be 1–64 characters matching /^[a-z0-9][a-z0-9_.:-]{0,63}$/i.
 ```
 
-Actions are already scoped to your plugin because callers pass your plugin ID. Topics are global, so **prefix topics with your plugin ID**, as in `boss-tracker:life-lost` or `obs-controls:scene-changed`. This avoids collisions and tells listeners where the event came from.
+Actions are already scoped to your plugin because callers pass your plugin ID. Topics are global, so **prefix topics with your plugin ID**, as in `boss-tracker:life-lost` or `lights:color-changed`. This avoids collisions and tells listeners where the event came from.
 
 ## Worked example: tracker → lights + OBS
 
-A boss tracker emits an event, a smart-lights plugin flashes crimson, and an OBS plugin saves a replay. Each plugin is a separate install with its own permissions.
+A boss tracker emits an event, a smart-lights plugin flashes crimson, and Automations saves a replay. Each plugin is a separate install with its own permissions.
 
 **1. Boss Tracker emits events:**
 
@@ -213,14 +195,9 @@ await api.bus.expose(
 )
 ```
 
-**3. OBS Controls listens for events and saves a replay:**
+**3. Save a replay through Automations**
 
-```js [obs-controls/plugin.js]
-api.bus.on('boss-tracker:life-lost', async () => {
-  await obsRequest('SaveReplayBuffer')
-  await api.ui.toast({ level: 'success', title: 'Death clipped', description: 'Replay buffer saved' })
-})
-```
+After approving OBS output access, choose the plugin event trigger in Automations. Set the topic to `boss-tracker:life-lost` and the sender to `boss-tracker`. Select the OBS Studio action `saveReplay`. The replay buffer must be running.
 
 **4. Any other plugin can call the lights directly:**
 
@@ -232,7 +209,7 @@ await api.commands.register({ trigger: 'flash', minRole: 'vip', cooldownSec: 30 
 })
 ```
 
-Because Boss Tracker emits instead of invoking, it doesn't need to know that Smart Lights or OBS Controls exist. The streamer can install, remove, or swap reacting plugins without updating the tracker.
+Because Boss Tracker emits instead of invoking, it doesn't need to know that Smart Lights or Automations exist. The streamer can install, remove, or swap reacting plugins without updating the tracker.
 
 ## Lifetime & limits
 

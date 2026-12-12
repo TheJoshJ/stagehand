@@ -5,7 +5,7 @@ Three architectural patterns taken from real Stagehand plugins. Each one shows t
 | Pattern | Surfaces | Key APIs |
 |---|---|---|
 | [Smart Light Controller](#smart-light-controller) | worker · panel | `http.fetch` + `{{secret:…}}`, `twitch.onEvent`, `twitch.getRewards`, `storage` |
-| [OBS Live Deck](#obs-live-deck) | worker · panel · setup | `ws`, Channel Point redemptions, `ipc`, `openSetup` |
+| [OBS Live Deck](#obs-live-deck) | panel | obs:read, obs:scenes |
 | [Boss / Kill Tracker](#boss-kill-tracker) | worker · panel · setup · overlay | `overlay.setState`, SSE, `storage`, query-param variants |
 
 ---
@@ -106,71 +106,29 @@ api.ipc.handle('test', ({ color, devices }) => setColor(color, devices))
 
 ## OBS Live Deck
 
-*Pattern from the official **OBS Studio** controls plugin.* A persistent OBS WebSocket v5 connection lives in the worker. The panel is a grid of scene buttons, Channel Point rewards trigger scene switches, and the mapping UI lives in a dedicated setup window.
+Use [the native OBS API](../reference/sdk#obs) to switch scenes from a plugin. Declare `obs:read` and `obs:scenes` in plugin.json. This example adds buttons to a panel with a main element.
 
-```json [plugin.json]
-{
-  "id": "obs-live-deck",
-  "name": "OBS Live Deck",
-  "version": "1.0.0",
-  "icon": { "type": "heroicon", "name": "VideoCameraIcon" },
-  "entry": "plugin.js",
-  "ui": "panel.html",
-  "setupUi": "setup.html",
-  "permissions": ["network:ws://127.0.0.1:4455/*", "twitch:events:read", "secrets"],
-  "settings": [
-    { "key": "wsUrl", "label": "OBS WebSocket URL", "type": "text", "default": "ws://127.0.0.1:4455" },
-    { "key": "password", "label": "OBS WebSocket password", "type": "secret" }
-  ]
-}
-```
-
-`secrets` is required here because OBS authentication hashes the raw password. See the full [OBS WebSocket v5 client](../guide/websockets-and-http#pattern-obs-websocket-v5-client). On top of that client, the worker adds Channel Point triggers and RPC for the UIs:
-
-```js [plugin.js]
-// …OBS client from the WebSockets guide: connect(), request(), identified…
-
-let mappings = [] // [{ rewardId, sceneName, returnAfterSec }]
-
-api.twitch.onEvent(async (event) => {
-  if (event.type !== 'redemption') return
-  const rewards = await api.twitch.getRewards()
-  const reward = rewards.find((r) => r.title === event.meta?.rewardTitle)
-  const map = reward && mappings.find((m) => m.rewardId === reward.id)
-  if (!map) return
-
-  const { currentProgramSceneName: previous } = await request('GetCurrentProgramScene')
-  await request('SetCurrentProgramScene', { sceneName: map.sceneName })
-  if (map.returnAfterSec > 0) {
-    setTimeout(() => request('SetCurrentProgramScene', { sceneName: previous }), map.returnAfterSec * 1000)
+```js
+const api = window.stagehandPlugin
+const main = document.querySelector('main')
+async function render() {
+  const { status, scene, scenes } = await api.obs.getState()
+  main.replaceChildren()
+  if (status !== 'connected') {
+    main.textContent = 'Connect OBS in Stagehand Settings.'
+    return
   }
-})
-
-api.ipc.handle('get-state', async () => ({
-  connected: identified,
-  scenes: identified ? (await request('GetSceneList')).scenes.map((s) => s.sceneName) : [],
-  mappings
-}))
-api.ipc.handle('switch-scene', ({ name }) => request('SetCurrentProgramScene', { sceneName: name }))
-api.ipc.handle('save-mappings', async (next) => {
-  mappings = next
-  await api.storage.set('mappings', mappings)
-  api.ipc.emit('mappings', mappings)
-})
-
-;(async () => {
-  mappings = (await api.storage.get('mappings')) ?? []
-  if (!(await api.secrets.has('password'))) api.log.info('No OBS password set: assuming auth is disabled')
-})()
+  for (const name of scenes) {
+    const button = document.createElement('button')
+    button.textContent = name
+    button.disabled = name === scene
+    button.onclick = () => api.obs.command({ action: 'scene', name }).catch(err => api.log.error(String(err)))
+    main.append(button)
+  }
+}
+api.obs.onEvent(event => { if (event.topic === 'obs:scene') void render() })
+void render()
 ```
-
-**How the surfaces split the work**
-
-- **Worker:** the OBS socket (it must outlive the UIs), reconnection, and reward → scene triggers.
-- **Panel:** a connection dot, scene buttons, and a small **Configure** button that calls `stagehandPlugin.openSetup()`.
-- **Setup window:** a two-column table of Twitch rewards (`twitch.getRewards()`) mapped to OBS scenes (`invoke('get-state')`), plus a return-after timer per row and a **Test** button.
-
----
 
 ## Boss / Kill Tracker
 

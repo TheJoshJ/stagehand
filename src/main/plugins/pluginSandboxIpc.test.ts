@@ -401,7 +401,9 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
       pluginsById.set(rec.id, rec)
     }
 
+    const obsCommand = vi.fn()
     const ctx: SandboxIpcContext = {
+      obs: { command: obsCommand, publicState: () => ({scene: 'Game'}) } as unknown as import('../obsService').ObsService,
       requireCaller: (senderId) => {
         const rec = pluginsBySender.get(senderId)
         if (!rec) throw new Error('Unauthorized caller')
@@ -457,6 +459,7 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
 
     return {
       controller,
+      obsCommand,
       invoke,
       emit,
       commandRegistry,
@@ -475,6 +478,24 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
       deletePluginMedia
     }
   }
+
+  it('limits OBS actions by caller and rejects unknown commands and arbitrary overlay paths', async () => {
+    const { controller, invoke, obsCommand } = setupIpc(new Map([
+      [10, makePluginRecord('read', ['obs:read'])],
+      [20, makePluginRecord('mix', ['obs:audio'])],
+      [30, makePluginRecord('pages', ['obs:sources', 'overlay'])]
+    ]))
+    expect(invoke('stagehand-plugin:obs-state', 10)).toEqual({ scene: 'Game' })
+    expect(() => invoke('stagehand-plugin:obs-state', 20)).toThrow(/obs:read/)
+    expect(() => invoke('stagehand-plugin:obs-command', 10, { action: 'startStream' })).toThrow(/obs:outputs/)
+    expect(() => invoke('stagehand-plugin:obs-command', 20, { action: 'constructor' })).toThrow(/Invalid/)
+    expect(() => invoke('stagehand-plugin:obs-command', 20, { action: 'scene' })).toThrow(/obs:scenes/)
+    await expect(invoke('stagehand-plugin:obs-overlay', 30, '../other')).rejects.toThrow(/Invalid/)
+    const cmd = { action: 'mute', name: 'Mic', value: true }
+    invoke('stagehand-plugin:obs-command', 20, cmd)
+    expect(obsCommand).toHaveBeenCalledExactlyOnceWith(cmd)
+    controller.dispose()
+  })
 
   it('enforces twitch:chat:read on commands handlers and registers/unregisters commands', () => {
     const allowed = makePluginRecord('alpha', ['twitch:chat:read'])

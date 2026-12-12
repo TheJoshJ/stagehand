@@ -38,7 +38,7 @@ features:
     linkText: Overlays
   - icon: <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4c4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg>
     title: Permission-gated HTTP & WebSockets
-    details: Main-process http.fetch with {{secret:key}} header injection and brokered WebSockets for OBS WebSocket v5, smart lights, and local bridges.
+    details: Main-process http.fetch with {{secret:key}} header injection and brokered WebSockets for smart lights, and local bridges.
     link: /guide/websockets-and-http
     linkText: Network APIs
   - icon: <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4c4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v11H9l-5 4V4z"/><path d="M9 9h6"/></svg>
@@ -93,7 +93,7 @@ features:
 
 <div class="sh-cards">
   <a class="sh-card" href="./guide/overlays"><strong>OBS overlays</strong><span>Localhost pages, state.json, and SSE push for Browser Sources.</span></a>
-  <a class="sh-card" href="./guide/websockets-and-http"><strong>HTTP & WebSockets</strong><span>Secret-injected requests and an OBS WebSocket v5 client.</span></a>
+  <a class="sh-card" href="./guide/websockets-and-http"><strong>HTTP & WebSockets</strong><span>Secret-injected requests and external connections.</span></a>
   <a class="sh-card" href="./guide/publishing"><strong>Publishing</strong><span>Collection feeds, GitHub Releases, and Actions automation.</span></a>
   <a class="sh-card" href="./examples/"><strong>Examples</strong><span>Patterns from Smart Lights, OBS Live Deck, and Boss Tracker.</span></a>
 </div>

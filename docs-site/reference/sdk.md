@@ -626,6 +626,38 @@ Fires with the full binding list whenever your plugin's bindings are re-synced, 
 
 ---
 
+## obs
+
+Stagehand manages one connection to OBS Studio across all windows. Users can connect from Settings or first-time setup. Check for `api.obs` on older hosts. Request only the permissions your plugin uses.
+
+| Permission | Operations |
+| --- | --- |
+| obs:read | getState() and onEvent(callback) |
+| obs:scenes | scene and transition by name |
+| obs:audio | mute with a boolean value, toggleMute, volume from −100 to 0 dB |
+| obs:sources | source visibility in the current scene, addOverlay with overlay permission |
+| obs:outputs | startStream, stopStream, startRecord, stopRecord, pauseRecord, resumeRecord, startReplay, stopReplay, saveReplay, startCamera, stopCamera |
+
+```js
+const api = window.stagehandPlugin
+const state = await api.obs.getState()
+if (state.status === 'connected') api.log.info(state.scene)
+const unsubscribe = api.obs.onEvent(({topic, value}) => {
+  if (topic === 'obs:scene') api.log.info('Program scene', value)
+})
+```
+
+State includes the scene, scenes, sources, transition, transitions, inputs, replay, camera and telemetry. Connection credentials and personal preferences stay in Stagehand. Events include obs:scene with a scene name and obs:stream, obs:record, obs:camera or obs:replay with the OBS output state. Call the returned function to unsubscribe.
+
+```js
+// Example button handlers. Ask the user before changing a live output.
+const switchScene = name => api.obs.command({ action: 'scene', name, revertAfterSec: 15 })
+const muteMic = name => api.obs.command({ action: 'mute', name, value: true })
+const addGoal = () => api.obs.addOverlay('goal', 600, 100)
+```
+
+Scene and mute commands accept an optional revertAfterSec up to 3600 seconds. A subsequent manual change takes precedence. addOverlay returns the current scene name, uses your own overlay folder and accepts an empty page for index.html. Dimensions default to 800 × 600 and each must be 1–4096 pixels. Commands reject on missing permissions, connection errors or OBS request failures.
+
 ## bus
 
 <span class="sh-badge perm">plugins:bus</span>

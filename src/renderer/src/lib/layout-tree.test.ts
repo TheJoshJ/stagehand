@@ -23,6 +23,11 @@ import {
 } from './layout-tree'
 
 describe('layout-tree', () => {
+  it('migrates docked OBS tabs without losing focus', () => {
+    const old = 'app:plugin:obs-controls'
+    expect(parseLayout({type:'pane',id:'p',tabs:['chat',old],activeTab:old})).toMatchObject({tabs:['chat','obs'],activeTab:'obs'})
+  })
+
   it('preserves every starter, including an intentionally blank workspace', () => {
     for (const id of ['stream', 'watch', 'compact', 'empty'] as const) {
       const tree = createStarterLayout(id)

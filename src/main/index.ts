@@ -1,3 +1,5 @@
+import { ObsService } from './obsService'
+import { migrateObs } from './obsMigration'
 import { app, BrowserWindow, dialog, Menu, screen, session } from 'electron'
 import { join } from 'path'
 import { TWITCH_PLAYER_VIEW_ID, VIEWER_CARD_VIEW_ID } from '@shared/constants'
@@ -42,6 +44,7 @@ let tooltipOverlay: TooltipOverlayManager | null = null
 let authManager: TwitchAuthManager
 let twitchService: TwitchService
 let updaterManager: UpdaterManager
+let obs: ObsService
 let pluginManager: PluginManager
 let safeLinkViewer: SafeLinkViewerManager
 
@@ -338,6 +341,7 @@ function disposeRuntimeServices(): void {
   appViewManager?.dispose()
   appViewManager = null
   windowManager?.dispose()
+  obs?.disconnect()
   pluginManager?.dispose()
   safeLinkViewer?.dispose()
   twitchService?.dispose()
@@ -425,6 +429,11 @@ if (!gotSingleInstanceLock) {
 
     store = new AppStore()
     await store.init()
+    await migrateObs(store, app.getPath('userData'))
+    obs = new ObsService(store, state => {
+      sendToRenderer(IPC.OBS_STATE, state)
+      sendToRenderer(IPC.OBS_TELEMETRY_CHANGED, state.telemetry)
+    }, levels => sendToRenderer(IPC.OBS_METERS, levels), event => pluginManager?.sendObsEvent(event))
     windowManager = new WindowManager({
       store,
       preloadPath: join(__dirname, '../preload/index.js'),
@@ -458,6 +467,7 @@ if (!gotSingleInstanceLock) {
       onEventReceived: (evt, opts) => {
         sendToRenderer(IPC.TWITCH_EVENT_RECEIVED, evt)
         if (!opts?.silent) {
+          if (!opts?.sourcePluginId) obs.redemption(evt)
           pluginManager?.dispatchTwitchEvent(evt, opts?.sourcePluginId)
         }
       },
@@ -486,9 +496,10 @@ if (!gotSingleInstanceLock) {
     safeLinkViewer = new SafeLinkViewerManager(join(__dirname, '../preload/safeLinkToolbar.js'))
     updaterManager = new UpdaterManager({
       onStateChanged: (state) => sendToRenderer(IPC.UPDATER_STATE_CHANGED, state),
-      isStreamLive: () => twitchService.isStreamLive()
+      isStreamLive: () => twitchService.isStreamLive() || Boolean(obs.snapshot().telemetry?.streaming || obs.snapshot().telemetry?.recording)
     })
     pluginManager = new PluginManager({
+      obs,
       store,
       twitchService,
       pluginSandboxPreloadPath: join(__dirname, '../preload/pluginSandbox.js'),
@@ -496,11 +507,11 @@ if (!gotSingleInstanceLock) {
       onStateChanged: (state) => sendToRenderer(IPC.PLUGINS_STATE_CHANGED, state),
       onRailItemsChanged: (items, reloadPluginId) =>
         appViewManager?.setPluginItems(items, reloadPluginId),
-      onPluginToast: (payload) => sendToRenderer(IPC.PLUGINS_TOAST, payload),
-      onObsTelemetryChanged: (telemetry) => sendToRenderer(IPC.OBS_TELEMETRY_CHANGED, telemetry)
+      onPluginToast: (payload) => sendToRenderer(IPC.PLUGINS_TOAST, payload)
     })
 
     registerIpcHandlers({
+      obs,
       store,
       resetProfile: async () => {
         if (isShuttingDown) return
@@ -519,6 +530,7 @@ if (!gotSingleInstanceLock) {
       pluginManager
     })
     pluginManager.start()
+    obs.start()
     createWindow()
     await twitchService.start()
     updaterManager.start()
@@ -540,6 +552,7 @@ if (!gotSingleInstanceLock) {
     // close hidden plugin workers and auxiliary windows so mainWindow can close
     // and trigger clean exit without hanging.
     if (isShuttingDown) return
+    obs?.disconnect()
     pluginManager?.dispose()
     safeLinkViewer?.dispose()
     twitchService?.dispose()

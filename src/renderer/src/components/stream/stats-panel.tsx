@@ -25,7 +25,7 @@ interface StatDef {
   label: string
   /** Shown by default (before the user customizes). */
   defaultVisible: boolean
-  /** Backed by the OBS Studio plugin's telemetry. */
+  /** Backed by native OBS telemetry. */
   obs?: boolean
 }
 
@@ -295,7 +295,7 @@ export function StatsPanel() {
   const clock = useNow(1000, ticking)
   const slowClock = useNow(2000)
 
-  const telemetry = isDemo ? demoTelemetry(slowClock) : obsTelemetry
+  const telemetry = obsTelemetry ?? (isDemo ? demoTelemetry(slowClock) : null)
   const obsUp = Boolean(telemetry?.connected)
   const obsStreaming = obsUp && Boolean(telemetry?.streaming)
 
@@ -402,7 +402,7 @@ export function StatsPanel() {
 
       {needsObsHint && (
         <div className="shrink-0 truncate border-t border-[#1f1f1e] px-3 py-1.5 text-[11px] text-muted-foreground/75">
-          Connect the OBS Studio plugin for bitrate, FPS &amp; dropped frames.
+          Connect OBS in Settings for bitrate, FPS &amp; dropped frames.
         </div>
       )}
     </div>

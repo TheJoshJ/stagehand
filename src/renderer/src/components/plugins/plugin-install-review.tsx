@@ -42,6 +42,11 @@ const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; n
     note: 'Register system-wide hotkeys that trigger plugin actions while other apps are focused',
     Icon: IconKeyboard
   },
+  'obs:read': { label: 'Read OBS scenes, audio, outputs and events', Icon: IconBroadcast },
+  'obs:scenes': { label: 'Change the live OBS scene and transition', Icon: IconBroadcast },
+  'obs:audio': { label: 'Mute and adjust OBS audio inputs', Icon: IconBroadcast },
+  'obs:outputs': { label: 'Start or stop broadcasts, recordings, replays and virtual camera', Icon: IconBroadcast },
+  'obs:sources': { label: 'Add browser overlays and change OBS source visibility', Icon: IconBroadcast },
   'plugins:bus': {
     label: 'Cross-plugin automation',
     note: 'Listen for events from other plugins and invoke their exposed actions',

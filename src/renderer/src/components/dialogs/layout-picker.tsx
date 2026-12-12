@@ -1,3 +1,5 @@
+import { ObsConnection } from './settings/obs-connection'
+import { useDashboard } from '@/state/dashboard'
 import * as React from 'react'
 import { IconCheck, IconPlus } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
@@ -10,6 +12,7 @@ const choices = [
   { id: 'stream', name: 'Stream desk', hint: 'Manage your stream and follow chat.' },
   { id: 'watch', name: 'Watch along', hint: 'Keep chat beside the Twitch player.' },
   { id: 'compact', name: 'Portrait', hint: 'Keep the player and chat visible as you switch tools.' },
+  { id: 'studio', name: 'OBS Studio', hint: 'Mix audio and switch scenes alongside chat and activity.' },
   { id: 'empty', name: 'Start from scratch', hint: 'Click or drag panels from the sidebar.' }
 ] as const
 
@@ -53,6 +56,8 @@ function PickerContent({ mode, cancel, apply }: {
   cancel: () => void
   apply: (layout: StarterLayout) => void
 }) {
+  const { obs } = useDashboard()
+  const [setup, setSetup] = React.useState(false)
   const welcome = mode === 'welcome'
   const clearing = mode === 'empty'
   const [selected, select] = React.useState<StarterLayout>(clearing ? 'empty' : 'stream')
@@ -69,7 +74,11 @@ function PickerContent({ mode, cancel, apply }: {
         </DialogHeader>
         {!clearing && (
           <DialogBody className="grid gap-3 sm:grid-cols-2">
-            {previews.map(({ id, name, hint, tree }) => (
+            {welcome && <details className="sm:col-span-2 text-xs" onToggle={e => setSetup(e.currentTarget.open)}>
+              <summary className="cursor-pointer py-1">{obs?.status === 'connected' ? 'OBS Studio connected' : 'Connect OBS Studio (optional)'}</summary>
+              {setup && <ObsConnection onboarding />}
+            </details>}
+            {previews.filter(p => p.id !== 'studio' || obs?.configured || selected === 'studio').map(({ id, name, hint, tree }) => (
               <button
                 type="button"
                 key={id}

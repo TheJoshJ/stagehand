@@ -1,3 +1,4 @@
+import type { ObsState } from '@shared/obs'
 import * as React from 'react'
 
 import type {
@@ -93,7 +94,8 @@ interface DashboardData {
   emotes: EmoteCatalog
   update: UpdateState
   plugins: PluginsState
-  /** Live OBS output / system stats from the OBS Studio plugin (`null` until it reports). */
+  /** Live OBS output / system stats from OBS (`null` until it reports). */
+  obs: ObsState | null
   obsTelemetry: ObsTelemetry | null
   /** True when the real broadcast is live (never true in demo mode). */
   isBroadcastLive: boolean
@@ -146,7 +148,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [emotes, setEmotes] = React.useState<EmoteCatalog>(EMPTY_EMOTE_CATALOG)
   const [update, setUpdate] = React.useState<UpdateState>(EMPTY_UPDATE)
   const [plugins, setPlugins] = React.useState<PluginsState>(EMPTY_PLUGINS_STATE)
-  const [obsTelemetry, setObsTelemetry] = React.useState<ObsTelemetry | null>(null)
+  const [obsState, setObsState] = React.useState<ObsState | null>(null)
 
   // Activity chimes: only for genuinely new live events — never for snapshot
   // loads, backlog replays, or events we already hold.
@@ -223,15 +225,15 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     if (!obs) return
     let cancelled = false
     let pushed = false
-    const off = obs.onTelemetryChange((t) => {
+    const off = obs.onState((t) => {
       pushed = true
-      setObsTelemetry(t)
+      setObsState(t)
     })
     void obs
-      .getTelemetry()
+      .getState()
       .then((t) => {
         // A push that already arrived is newer than this snapshot.
-        if (!cancelled && !pushed) setObsTelemetry(t)
+        if (!cancelled && !pushed) setObsState(t)
       })
       .catch(() => {})
     return () => {
@@ -358,7 +360,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       emotes,
       update,
       plugins,
-      obsTelemetry,
+      obs: obsState,
+      obsTelemetry: obsState?.telemetry ?? null,
       isBroadcastLive,
       setApps,
       setAuth,
@@ -369,7 +372,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       setUpdate,
       setPlugins
     }),
-    [ready, windowState, apps, auth, streamInfo, chatSettings, events, chat, emotes, update, plugins, obsTelemetry, isBroadcastLive, markChatDeleted]
+    [ready, windowState, apps, auth, streamInfo, chatSettings, events, chat, emotes, update, plugins, obsState, isBroadcastLive, markChatDeleted]
   )
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>

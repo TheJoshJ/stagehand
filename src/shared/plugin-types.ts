@@ -11,6 +11,11 @@ export type PluginStaticPermission =
   | 'secrets'
   | 'overlay'
   | 'hotkeys'
+  | 'obs:read'
+  | 'obs:scenes'
+  | 'obs:audio'
+  | 'obs:outputs'
+  | 'obs:sources'
   | 'plugins:bus'
 
 export type PluginPermission = PluginStaticPermission | `network:${string}`

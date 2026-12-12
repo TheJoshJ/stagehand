@@ -1,3 +1,5 @@
+import type { ObsConnection, ObsCommand, ObsPrefs, ObsRule } from '@shared/obs'
+import type { ObsService } from '../obsService'
 import {
   app,
   BrowserWindow,
@@ -38,6 +40,7 @@ import type { PluginManager } from '../plugins/pluginManager'
 import { fetchLinkPreview } from '../net/linkPreview'
 
 export interface RegisterIpcDeps {
+  obs: ObsService
   resetProfile: () => Promise<void>
   store: AppStore
   windowManager: WindowManager
@@ -557,5 +560,16 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
       pluginManager.invokePaletteCommand(pluginId, commandId)
   )
 
-  handleShell(IPC.OBS_GET_TELEMETRY, () => pluginManager.getObsTelemetry())
+  const { obs } = deps
+  handleShell(IPC.OBS_GET_TELEMETRY, () => obs.snapshot().telemetry)
+  handleShell(IPC.OBS_STATE, () => obs.snapshot())
+  handleShell(IPC.OBS_TEST, (_, config: ObsConnection) => obs.test(config))
+  handleShell(IPC.OBS_DETECT, () => obs.detect())
+  handleShell(IPC.OBS_CONNECT, (_, config?: ObsConnection) => obs.connect(config))
+  handleShell(IPC.OBS_DISCONNECT, () => obs.disconnect())
+  handleShell(IPC.OBS_FORGET, () => obs.forget())
+  handleShell(IPC.OBS_COMMAND, (_, cmd: ObsCommand) => obs.command(cmd))
+  handleShell(IPC.OBS_PREFS, (_, prefs: Partial<ObsPrefs>) => obs.preferences(prefs))
+  handleShell(IPC.OBS_RULES, (_, rules: ObsRule[]) => obs.setRules(rules))
+  handleShell(IPC.OBS_OVERLAY, (_, id: string, page: string) => pluginManager.addObsOverlay(id, page))
 }

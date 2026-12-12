@@ -1,3 +1,4 @@
+import type { ObsConfig } from '@shared/obs'
 import { app, safeStorage } from 'electron'
 import { existsSync, mkdirSync, readFileSync } from 'fs'
 import { dirname, join } from 'path'
@@ -21,6 +22,7 @@ export interface PersistedTokenData {
 }
 
 export interface PersistedSecrets {
+  obsPassword?: string
   twitchClientSecret?: string
   twitchToken?: PersistedTokenData
   twitchBroadcaster?: TwitchBroadcasterInfo
@@ -43,6 +45,7 @@ export interface PersistedPopoutWindow {
 }
 
 export interface AppConfig {
+  obs?: ObsConfig
   windowBounds: WindowBoundsConfig
   alwaysOnTop: boolean
   openAtLogin: boolean
@@ -289,7 +292,8 @@ export class AppStore {
       )
       return
     }
-    const jsonStr = JSON.stringify(this.secrets)
+    // The native OBS password is session-only without an OS keychain.
+    const jsonStr = JSON.stringify(this.encryptionAvailable ? this.secrets : { ...this.secrets, obsPassword: undefined })
     this.secretsWriteQueue = this.secretsWriteQueue
       .then(async () => {
         if (this.secretsLocked) return
@@ -336,6 +340,10 @@ export class AppStore {
     this.config = { ...this.config, ...patch }
     this.saveConfig()
     return this.config
+  }
+
+  canSaveObsPassword(): boolean {
+    return this.encryptionAvailable && !this.secretsLocked
   }
 
   getSecrets(): PersistedSecrets {

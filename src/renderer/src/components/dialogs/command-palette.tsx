@@ -60,6 +60,10 @@ interface Command {
 
 const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywords: string }> = [
   { id: 'chat', label: 'Chat', keywords: 'messages twitch' },
+  { id: 'obs', label: 'OBS Studio', keywords: 'obs deck' },
+  { id: 'obs-scenes', label: 'OBS Scenes', keywords: 'obs transition' },
+  { id: 'obs-audio', label: 'OBS Audio Mixer', keywords: 'obs volume mute' },
+  { id: 'obs-outputs', label: 'OBS Outputs', keywords: 'obs record replay camera stream' },
   { id: 'activity', label: 'Activity', keywords: 'events feed alerts follows subs' },
   { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' },
   { id: 'player', label: 'Player', keywords: 'twitch player watch stream video embed follows subs live' },

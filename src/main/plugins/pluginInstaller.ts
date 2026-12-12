@@ -225,6 +225,7 @@ export class PluginInstaller {
     this.stagedPreviews.delete(previewId)
 
     const { manifest, source } = staged.preview
+    if (manifest.id === 'obs-controls') return { ok: false, error: 'OBS is now built into Stagehand. Open Settings to connect.' }
     try {
       if (source.type !== 'local') {
         if (!staged.zipBuffer) {

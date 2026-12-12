@@ -22,7 +22,7 @@ import { readStorage, writeStorage } from '@/lib/storage'
  * `player` is the built-in embedded Twitch Player and `stats` the Stream Stats
  * telemetry board (both opt-in; never part of the default layout).
  */
-export type BuiltinPanelId = 'activity' | 'controls' | 'chat' | 'player' | 'stats'
+export type BuiltinPanelId = 'activity' | 'controls' | 'chat' | 'player' | 'stats' | import('@shared/obs').ObsPanelId
 /** A native plugin / website panel, e.g. `app:plugin:nth-tracker`. */
 export type AppPanelId = `app:${string}`
 /** Placeholder launcher shown while no app/plugin is open yet. */
@@ -55,14 +55,15 @@ export interface PaneNode {
 
 export type LayoutNode = SplitNode | PaneNode
 
-export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'player', 'stats']
+export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'player', 'stats', 'obs', 'obs-scenes', 'obs-audio', 'obs-outputs']
 
 export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
   activity: 'Activity',
   controls: 'Controls',
   chat: 'Chat',
   player: 'Player',
-  stats: 'Stats'
+  stats: 'Stats',
+  obs: 'OBS Studio', 'obs-scenes': 'Scenes', 'obs-audio': 'Audio Mixer', 'obs-outputs': 'Outputs'
 }
 
 /**
@@ -141,10 +142,12 @@ function createSplit(direction: SplitDirection, children: LayoutNode[], sizes?: 
   }
 }
 
-export type StarterLayout = 'stream' | 'watch' | 'compact' | 'empty'
+export type StarterLayout = 'studio' | 'stream' | 'watch' | 'compact' | 'empty'
 
 export function createStarterLayout(layout: StarterLayout): LayoutNode {
   switch (layout) {
+    case 'studio':
+      return createSplit('row', [createPane(['obs']), createSplit('col', [createPane(['controls','stats']), createPane(['activity'])], [45,55]), createPane(['chat'])], [44,28,28])
     case 'stream':
       return createSplit('row', [
         createPane(['controls']),
@@ -592,7 +595,7 @@ export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): Layout
   let next: LayoutNode
   if (emptyPane) {
     next = updatePane(tree, emptyPane.id, (p) => ({ ...p, tabs: [panelId], activeTab: panelId }))
-  } else if (isAppPanel(panelId)) {
+  } else if (isAppPanel(panelId) || panelId.startsWith('obs')) {
     const empty = findPaneWithPanel(tree, 'apps-empty')
     const host = firstPaneWhere(tree, (p) => p.tabs.some(isAppPanel))
     if (empty) {
@@ -742,7 +745,8 @@ export function parseLayout(raw: unknown): LayoutNode | null {
       if (!Array.isArray(v.tabs)) return null
       const tabs: DockPanelId[] = []
       let hadRetired = false
-      for (const t of v.tabs) {
+      const migrate = (id: unknown) => id === 'app:plugin:obs-controls' ? 'obs' : id
+      for (const t of v.tabs.map(migrate)) {
         if (typeof t === 'string' && RETIRED_PANEL_IDS.has(t)) hadRetired = true
         else if (isDockPanelId(t) && !seenPanels.has(t)) {
           seenPanels.add(t)
@@ -750,7 +754,8 @@ export function parseLayout(raw: unknown): LayoutNode | null {
         }
       }
       // Empty panes are valid: they keep a slot's split proportions across restarts.
-      const activeTab = isDockPanelId(v.activeTab) && tabs.includes(v.activeTab) ? v.activeTab : (tabs[0] ?? null)
+      const active = migrate(v.activeTab)
+      const activeTab = isDockPanelId(active) && tabs.includes(active) ? active : (tabs[0] ?? null)
       const id = uniqueId(v.id, 'pane')
       if (hadRetired && tabs.length === 0) retiredPanes.push(id)
       return { type: 'pane', id, tabs, activeTab }

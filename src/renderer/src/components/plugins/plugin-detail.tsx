@@ -1,3 +1,4 @@
+import { ObsOverlayButtons } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
   IconAlertTriangle,
@@ -418,6 +419,7 @@ export function PluginDetail({
 
           {plugin ? (
             <div className="flex flex-wrap items-center gap-2 @2xl:max-w-[50%] @2xl:justify-end">
+              {plugin.enabled && <ObsOverlayButtons id={plugin.id} />}
               {canOpen && (
                 <Button size="sm" onClick={() => openPanel(appPanelId(`plugin:${plugin.id}`))}>
                   <IconExternalLink />

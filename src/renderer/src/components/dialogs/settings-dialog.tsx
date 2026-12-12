@@ -1,3 +1,4 @@
+import { ObsConnectionSection } from './settings/obs-connection'
 import { formatRelativeLong } from '@/lib/format'
 import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
@@ -28,6 +29,7 @@ export function SettingsDialog() {
         </DialogHeader>
         <DialogBody className="divide-y divide-border p-0">
           <TwitchAccountSection />
+          <ObsConnectionSection />
           <RailAppsSection />
           <GeneralSection />
           <ManualUpdateNotice />

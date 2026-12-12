@@ -176,6 +176,18 @@ const api: StagehandApi = {
     onStateChange: (cb) => subscribe(IPC.PLUGINS_STATE_CHANGED, cb)
   },
   obs: {
+    test: config => ipcRenderer.invoke(IPC.OBS_TEST, config),
+    detect: () => ipcRenderer.invoke(IPC.OBS_DETECT),
+    getState: () => ipcRenderer.invoke(IPC.OBS_STATE),
+    onState: cb => subscribe(IPC.OBS_STATE, cb),
+    onMeters: cb => subscribe(IPC.OBS_METERS, cb),
+    connect: config => ipcRenderer.invoke(IPC.OBS_CONNECT, config),
+    disconnect: () => ipcRenderer.invoke(IPC.OBS_DISCONNECT),
+    forget: () => ipcRenderer.invoke(IPC.OBS_FORGET),
+    command: cmd => ipcRenderer.invoke(IPC.OBS_COMMAND, cmd),
+    preferences: prefs => ipcRenderer.invoke(IPC.OBS_PREFS, prefs),
+    setRules: rules => ipcRenderer.invoke(IPC.OBS_RULES, rules),
+    addOverlay: (id, page) => ipcRenderer.invoke(IPC.OBS_OVERLAY, id, page),
     getTelemetry: () => ipcRenderer.invoke(IPC.OBS_GET_TELEMETRY),
     onTelemetryChange: (cb) => subscribe(IPC.OBS_TELEMETRY_CHANGED, cb)
   }

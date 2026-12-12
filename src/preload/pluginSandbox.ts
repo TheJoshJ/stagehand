@@ -353,6 +353,12 @@ const pluginApi = {
       subscribe('stagehand-plugin:hotkeys-changed', cb)
   },
 
+  obs: {
+    getState: () => ipcRenderer.invoke('stagehand-plugin:obs-state'),
+    command: (cmd: unknown) => ipcRenderer.invoke('stagehand-plugin:obs-command', cmd),
+    addOverlay: (page = '', width = 800, height = 600) => ipcRenderer.invoke('stagehand-plugin:obs-overlay', page, width, height),
+    onEvent: (cb: (event: unknown) => void): Unsub => subscribe('stagehand-plugin:obs-event', cb)
+  },
   bus: {
     expose: async (
       action: string,

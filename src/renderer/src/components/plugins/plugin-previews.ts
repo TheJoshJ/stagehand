@@ -3,7 +3,7 @@
 import { safeImageUrl, type CatalogItem } from './plugin-helpers'
 
 // Offline examples from official panels using simulated events and accounts.
-const images = import.meta.glob<string>('./previews/*.png', { eager: true, query: '?url', import: 'default' })
+const images = import.meta.glob<string>(['./previews/*.png', '!./previews/obs-controls-*.png'], { eager: true, query: '?url', import: 'default' })
 
 const captions = new Map<string, string[]>([
   ['automations', ['Rules', 'Preview a raid response', 'Starter recipes']],
@@ -11,7 +11,6 @@ const captions = new Map<string, string[]>([
   ['chat-timers', ['Live countdowns', 'Add a timer']],
   ['govee-lights', ['Light controls', 'Save a lighting scene']],
   ['now-playing', ['Track and history', 'Set a track manually']],
-  ['obs-controls', ['Scenes and vertical mixer', 'Horizontal mixer']],
   ['polls-giveaways', ['Live poll', 'Giveaway winner']],
   ['rs3-tracker', ['Collection log', 'Find a boss']],
   ['soundboard-tts', ['Soundboard', 'Text to speech']],
