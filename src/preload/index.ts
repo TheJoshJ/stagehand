@@ -107,6 +107,7 @@ const api: StagehandApi = {
     onChatSettingsChange: (cb) => subscribe(IPC.TWITCH_CHAT_SETTINGS_CHANGED, cb),
 
     getEvents: () => ipcRenderer.invoke(IPC.TWITCH_GET_EVENTS),
+    replayEvent: (id) => ipcRenderer.invoke(IPC.TWITCH_REPLAY_EVENT, id),
     acknowledgeEvent: (id) => ipcRenderer.invoke(IPC.TWITCH_ACK_EVENT, id),
     clearEvents: () => ipcRenderer.invoke(IPC.TWITCH_CLEAR_EVENTS),
     simulateDemoEvent: (type) => ipcRenderer.invoke(IPC.TWITCH_SIMULATE_EVENT, type),

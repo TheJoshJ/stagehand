@@ -327,6 +327,7 @@ export function writePluginStorageSafe(filePath: string, data: Record<string, un
 }
 
 export interface SandboxIpcController {
+  invokeWorker: (pluginId: string, channel: string, payload: unknown) => Promise<ActionResult<unknown>>
   dispose: () => void
 }
 
@@ -425,6 +426,27 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
   handle('stagehand-plugin:ws-close', (evt, socketId: string) => {
     const rec = ctx.requireCaller(evt.sender.id)
     ctx.socketManager.close(rec.id, socketId)
+  })
+
+  // Keep plugin CSP local-only. Resolve only badge images already seen in Twitch chat.
+  const badgeImages = new Map<string, Promise<string | null>>()
+  handlePermitted('stagehand-plugin:twitch-badge', 'twitch:chat:read', async (_rec, _evt, url: string) => {
+    if (typeof url !== 'string' || !/^https:\/\/static-cdn\.jtvnw\.net\/badges\/v1\/[\w-]+\/[123]$/.test(url)) return null
+    const cached = badgeImages.get(url)
+    if (cached) return cached
+    if (!ctx.twitchService.getChatHistory().some((msg) => msg.badges.some((badge) => badge.imageUrl === url))) return null
+    const pending = fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5000) })
+      .then(async (response) => {
+        if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png') return null
+        const bytes = Buffer.from(await response.arrayBuffer())
+        return bytes.length <= 16384 ? 'data:image/png;base64,' + bytes.toString('base64') : null
+      })
+      .catch(() => null)
+    if (badgeImages.size >= 256) badgeImages.delete(badgeImages.keys().next().value!)
+    badgeImages.set(url, pending)
+    const image = await pending
+    if (!image) badgeImages.delete(url)
+    return image
   })
 
   handlePermitted('stagehand-plugin:twitch-get-stream-info', 'twitch:stream:read', () =>
@@ -760,35 +782,39 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
     ctx.overlayServer.setState(rec.id, state)
   )
 
+  async function invokeWorker(pluginId: string, channel: string, payload: unknown): Promise<ActionResult<unknown>> {
+    const readyPromise = ctx.getWorkerReadyPromise(pluginId)
+    if (readyPromise) {
+      await Promise.race([
+        readyPromise,
+        new Promise<void>((resolve) => setTimeout(resolve, 5_000))
+      ])
+    }
+    const worker = ctx.getWorkerWindow(pluginId)
+    if (!worker || worker.isDestroyed()) {
+      return {
+        ok: false,
+        error: 'Plugin background worker is not running.'
+      }
+    }
+
+    const requestId = randomUUID()
+    const expectedWorkerWcId = worker.webContents.id
+    return new Promise<ActionResult<unknown>>((resolve) => {
+      const timer = setTimeout(() => {
+        pendingRpcs.delete(requestId)
+        resolve({ ok: false, error: `Plugin RPC "${channel}" timed out.` })
+      }, 15_000)
+      pendingRpcs.set(requestId, { resolve, timer, expectedWorkerWcId })
+      worker.webContents.send('stagehand-plugin:rpc-request', { requestId, channel, payload })
+    })
+  }
+
   handle(
     'stagehand-plugin:rpc-invoke',
-    async (evt, channel: string, payload?: unknown) => {
+    (evt, channel: string, payload?: unknown) => {
       const rec = ctx.requireCaller(evt.sender.id)
-      const readyPromise = ctx.getWorkerReadyPromise(rec.id)
-      if (readyPromise) {
-        await Promise.race([
-          readyPromise,
-          new Promise<void>((resolve) => setTimeout(resolve, 5_000))
-        ])
-      }
-      const worker = ctx.getWorkerWindow(rec.id)
-      if (!worker || worker.isDestroyed()) {
-        return {
-          ok: false,
-          error: 'Plugin background worker is not running.'
-        }
-      }
-
-      const requestId = randomUUID()
-      const expectedWorkerWcId = worker.webContents.id
-      return new Promise<ActionResult<unknown>>((resolve) => {
-        const timer = setTimeout(() => {
-          pendingRpcs.delete(requestId)
-          resolve({ ok: false, error: `Plugin RPC "${channel}" timed out.` })
-        }, 15_000)
-        pendingRpcs.set(requestId, { resolve, timer, expectedWorkerWcId })
-        worker.webContents.send('stagehand-plugin:rpc-request', { requestId, channel, payload })
-      })
+      return invokeWorker(rec.id, channel, payload)
     }
   )
 
@@ -879,6 +905,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
   })
 
   return {
+    invokeWorker,
     dispose: () => {
       for (const ch of handledChannels) {
         ipcMain.removeHandler(ch)

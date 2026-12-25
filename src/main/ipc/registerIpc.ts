@@ -458,6 +458,11 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   handleShell(IPC.TWITCH_GET_CLIP, (_evt, slug: string) => twitchService.getClip(slug))
 
   handleShell(IPC.TWITCH_GET_EVENTS, () => twitchService.getEvents())
+  handleShell(IPC.TWITCH_REPLAY_EVENT, (_evt, id: string) => {
+    const event = twitchService.getEvents().find((entry) => entry.id === id)
+    if (!event) return { ok: false, error: 'This event is no longer available.' }
+    return pluginManager.replayAlert(event)
+  })
   handleShell(IPC.TWITCH_ACK_EVENT, (_evt, id: string) => twitchService.acknowledgeEvent(id))
   handleShell(IPC.TWITCH_CLEAR_EVENTS, () => twitchService.clearEvents())
   handleShell(IPC.TWITCH_SIMULATE_EVENT, (_evt, type?: StreamEventType) =>

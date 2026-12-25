@@ -238,6 +238,7 @@ const pluginApi = {
   },
 
   twitch: {
+    getBadgeImage: (url: string) => ipcRenderer.invoke('stagehand-plugin:twitch-badge', url),
     onEvent: (cb: (event: unknown) => void): Unsub => subscribe('stagehand-plugin:twitch-event', cb),
     onChat: (cb: (msg: unknown) => void): Unsub => subscribe('stagehand-plugin:twitch-chat', cb),
     onStreamInfoChange: (cb: (info: unknown) => void): Unsub =>

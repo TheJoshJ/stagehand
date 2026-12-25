@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconRefresh, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { formatNumber, formatRelativeShort } from '@/lib/format'
@@ -46,51 +46,68 @@ function summaryLine(evt: StreamEvent): string {
 const EventCard = React.memo(function EventCard({
   evt,
   now,
-  onAck
+  onDismiss
 }: {
   evt: StreamEvent
   now: number
-  onAck: (id: string) => void
+  onDismiss: (id: string) => void
 }) {
   const acked = Boolean(evt.acknowledged)
   const Icon = EVENT_ICON[evt.type] ?? EVENT_ICON.follow
   const name = evt.meta?.isAnonymous ? 'Anonymous' : evt.userDisplayName || evt.userName
 
   return (
-    <button
-      type="button"
-      onClick={() => !acked && onAck(evt.id)}
-      aria-pressed={acked}
-      data-tooltip-title={acked ? 'Acknowledged' : 'Click to acknowledge'}
-      style={eventTintVars(evt.type)}
-      className={cn(
-        'block w-full rounded-md border border-[var(--tint-border)] px-3.5 py-3 text-left transition-[opacity,background] outline-none animate-in fade-in-0 slide-in-from-top-1 duration-300',
-        '[background:linear-gradient(var(--tint),var(--tint)),var(--card)]',
-        'focus-visible:ring-2 focus-visible:ring-ring/60',
-        acked
-          ? 'cursor-default opacity-45 hover:opacity-70'
-          : 'hover:[background:linear-gradient(var(--tint-hover),var(--tint-hover)),var(--card)]'
-      )}
-    >
-      <span className="flex items-baseline gap-2">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <Icon aria-hidden className="size-4 shrink-0 text-[var(--tint-accent)]" />
-          <span className="min-w-0 truncate text-[15px] leading-snug font-semibold text-foreground">{name}</span>
-          {evt.meta?.source && (
-            <span className="shrink-0 text-[11px] font-medium text-foreground/45">{evt.meta.source}</span>
-          )}
+    <div className="relative" style={eventTintVars(evt.type)}>
+      <button
+        type="button"
+        onClick={() => onDismiss(evt.id)}
+        data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
+        className={cn(
+          'block w-full rounded-md border border-[var(--tint-border)] px-3.5 py-3 pr-10 text-left transition-[opacity,background] outline-none animate-in fade-in-0 slide-in-from-top-1 duration-300',
+          '[background:linear-gradient(var(--tint),var(--tint)),var(--card)]',
+          'focus-visible:ring-2 focus-visible:ring-ring/60',
+          'hover:[background:linear-gradient(var(--tint-hover),var(--tint-hover)),var(--card)]',
+          acked && 'opacity-45 hover:opacity-70'
+        )}
+      >
+        <span className="flex items-baseline gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Icon aria-hidden className="size-4 shrink-0 text-[var(--tint-accent)]" />
+            <span className="min-w-0 truncate text-[15px] leading-snug font-semibold text-foreground">{name}</span>
+            {evt.meta?.source && (
+              <span className="shrink-0 text-[11px] font-medium text-foreground/45">{evt.meta.source}</span>
+            )}
+          </span>
+          <span className="ml-auto shrink-0 text-xs text-foreground/55 tabular-nums">
+            {formatRelativeShort(evt.timestamp, now)}
+          </span>
         </span>
-        <span className="ml-auto shrink-0 text-xs text-foreground/55 tabular-nums">
-          {formatRelativeShort(evt.timestamp, now)}
-        </span>
-      </span>
-      <span className="mt-0.5 block text-[14px] leading-snug text-foreground/85">{summaryLine(evt)}</span>
-      {evt.message && (
-        <span className="mt-1.5 block text-[13.5px] leading-snug break-words text-foreground/95 select-text">
-          {evt.message}
-        </span>
-      )}
-    </button>
+        <span className="mt-0.5 block text-[14px] leading-snug text-foreground/85">{summaryLine(evt)}</span>
+        {evt.message && (
+          <span className="mt-1.5 block text-[13.5px] leading-snug break-words text-foreground/95 select-text">
+            {evt.message}
+          </span>
+        )}
+      </button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="absolute top-2 right-2 text-muted-foreground"
+        aria-label={`Replay alert for ${name}`}
+        data-tooltip-title="Replay alert"
+        onClick={async () => {
+          try {
+            const result = await window.stagehand.twitch.replayEvent(evt.id)
+            if (result.ok) toast.info('Alert queued')
+            else toast.error(result.error || 'Unable to replay alert')
+          } catch {
+            toast.error('Unable to replay alert')
+          }
+        }}
+      >
+        <IconRefresh />
+      </Button>
+    </div>
   )
 })
 
@@ -98,17 +115,9 @@ const EventCard = React.memo(function EventCard({
 function useActivityActions() {
   const { events, setEvents } = useDashboard()
 
-  const ack = React.useCallback(
-    (id: string) => {
-      setEvents((prev) => prev.map((e) => (e.id === id ? { ...e, acknowledged: true } : e)))
-      void window.stagehand.twitch.acknowledgeEvent(id)
-    },
-    [setEvents]
-  )
-
   const ackAll = React.useCallback(() => {
     const pending = events.filter((e) => !e.acknowledged)
-    setEvents((prev) => prev.map((e) => ({ ...e, acknowledged: true })))
+    setEvents((prev) => prev.map((e) => pending.includes(e) ? { ...e, acknowledged: true } : e))
     for (const e of pending) void window.stagehand.twitch.acknowledgeEvent(e.id)
   }, [events, setEvents])
 
@@ -123,7 +132,7 @@ function useActivityActions() {
     if (!evt) toast.error('Test events are only available in Demo Mode')
   }, [])
 
-  return { ack, ackAll, clear, simulate }
+  return { ackAll, clear, simulate }
 }
 
 /** Mute / unmute the subtle activity chimes (shared with the command palette). */
@@ -195,12 +204,12 @@ export function ActivityFeedActions() {
 }
 
 export function ActivityFeed({ style, embedded = false }: { style?: React.CSSProperties; embedded?: boolean }) {
-  const { events, auth } = useDashboard()
+  const { events, auth, dismissEvent } = useDashboard()
   const [filter, setFilter] = React.useState<FilterKey>('all')
   const now = useNow(15_000)
   const conn = connectionView(auth)
   const isDemo = conn.isDemo
-  const { ack, simulate } = useActivityActions()
+  const { simulate } = useActivityActions()
 
   React.useEffect(() => {
     if (conn.readOnly && !READONLY_FILTERS.includes(filter)) setFilter('all')
@@ -277,7 +286,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
       ) : (
         <div className="space-y-2">
           {visible.map((evt) => (
-            <EventCard key={evt.id} evt={evt} now={now} onAck={ack} />
+            <EventCard key={evt.id} evt={evt} now={now} onDismiss={dismissEvent} />
           ))}
         </div>
       )}

@@ -88,6 +88,7 @@ interface DashboardData {
   auth: TwitchAuthState
   streamInfo: StreamInfo
   chatSettings: ChatSettings
+  dismissEvent: (id: string) => void
   events: StreamEvent[]
   chat: ChatMessage[]
   /** 7TV global + channel emotes keyed by exact name. */
@@ -347,6 +348,30 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     setChat((prev) => prev.map((m) => (m.id === messageId ? { ...m, deleted: true } : m)))
   }, [])
 
+  const [dismissed, setDismissed] = React.useState<string[]>([])
+  const dismissEvent = React.useCallback((id: string) => {
+    setDismissed((ids) => ids.includes(id) ? ids : [...ids, id])
+  }, [])
+  React.useEffect(() => {
+    const current = new Set(events.map((event) => event.id))
+    setDismissed((ids) => ids.every((id) => current.has(id)) ? ids : ids.filter((id) => current.has(id)))
+  }, [events])
+  React.useEffect(() => {
+    if (!dismissed.length) return
+    function undo(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.repeat || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z') return
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select, [role="textbox"]'))) return
+      e.preventDefault()
+      setDismissed((ids) => ids.slice(0, -1))
+    }
+    window.addEventListener('keydown', undo)
+    return () => window.removeEventListener('keydown', undo)
+  }, [dismissed.length])
+  const visibleEvents = React.useMemo(() => {
+    const hidden = new Set(dismissed)
+    return events.filter((event) => !hidden.has(event.id))
+  }, [events, dismissed])
+
   const value = React.useMemo<DashboardData>(
     () => ({
       ready,
@@ -355,7 +380,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       auth,
       streamInfo,
       chatSettings,
-      events,
+      events: visibleEvents,
+      dismissEvent,
       chat,
       emotes,
       update,
@@ -372,7 +398,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       setUpdate,
       setPlugins
     }),
-    [ready, windowState, apps, auth, streamInfo, chatSettings, events, chat, emotes, update, plugins, obsState, isBroadcastLive, markChatDeleted]
+    [ready, windowState, apps, auth, streamInfo, chatSettings, visibleEvents, dismissEvent, chat, emotes, update, plugins, obsState, isBroadcastLive, markChatDeleted]
   )
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>

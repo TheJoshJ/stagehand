@@ -414,6 +414,14 @@ export class PluginManager {
     this.onRailItemsChanged(this.getRailPluginItems(), reloadPluginId)
   }
 
+  async replayAlert(event: StreamEvent): Promise<ActionResult<unknown>> {
+    const alerts = this.meta.plugins.find((rec) => rec.id === 'stream-alerts')
+    if (!this.sandboxIpc || !alerts?.enabled || !hasPermission(alerts.grantedPermissions, 'twitch:events:read')) {
+      return { ok: false, error: 'Enable Stream Alerts & Goals to replay alerts.' }
+    }
+    return this.sandboxIpc.invokeWorker(alerts.id, 'replayEvent', event)
+  }
+
   dispatchTwitchEvent(event: StreamEvent, excludePluginId?: string): void {
     for (const rec of this.meta.plugins) {
       if (excludePluginId && rec.id === excludePluginId) continue

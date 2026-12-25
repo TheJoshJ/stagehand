@@ -135,6 +135,7 @@ export const IPC = {
 
   // Twitch Events
   TWITCH_GET_EVENTS: 'twitch:get-events',
+  TWITCH_REPLAY_EVENT: 'twitch:replay-event',
   TWITCH_ACK_EVENT: 'twitch:ack-event',
   TWITCH_CLEAR_EVENTS: 'twitch:clear-events',
   TWITCH_SIMULATE_EVENT: 'twitch:simulate-event',
@@ -327,6 +328,7 @@ export interface StagehandApi {
     onChatSettingsChange: (cb: (settings: ChatSettings) => void) => Unsubscribe
 
     getEvents: () => Promise<StreamEvent[]>
+    replayEvent: (id: string) => Promise<ActionResult<unknown>>
     acknowledgeEvent: (id: string) => Promise<void>
     clearEvents: () => Promise<void>
     simulateDemoEvent: (type?: StreamEventType) => Promise<StreamEvent | null>
