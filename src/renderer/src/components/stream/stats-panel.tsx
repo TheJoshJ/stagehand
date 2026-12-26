@@ -344,7 +344,7 @@ export function StatsHeaderActions() {
 
 /** Dockable stream stats: the live figures first, then chat activity in the height they leave. */
 export function StatsPanel() {
-  const { streamInfo, auth, obsTelemetry } = useDashboard()
+  const { streamInfo, auth, obs, obsTelemetry } = useDashboard()
   const { visible } = useStatVisibility()
   const { visiblePanels } = useLayout()
   const { uptime, recording } = useStreamTimes()
@@ -457,7 +457,7 @@ export function StatsPanel() {
               <StatGroup title="OBS output">
                 {obsUp ? (
                   rows(output)
-                ) : obsPanelVisible ? (
+                ) : obsPanelVisible || !(obs?.error || obs?.status === 'connecting') ? (
                   <EmptyState inline className={GROUP_EMPTY} title={<><ConnectObsLink /> to see bitrate, FPS and dropped frames.</>} />
                 ) : (
                   <div className="flex flex-1 flex-col [&>div]:justify-start [&>div]:px-3 [&>div]:py-4">

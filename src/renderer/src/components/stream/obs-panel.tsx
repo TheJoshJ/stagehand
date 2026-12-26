@@ -168,6 +168,7 @@ function Outputs({ obs }: { obs: ObsState }) {
                     aria-label={`${armed ? 'Confirm ' : ''}${on ? 'stop' : 'start'} ${label.toLowerCase()}`}
                     onClick={() => void run(action)}
                   >
+                    {on && !armed && <IconPlayerStopFilled />}
                     {armed ? 'Confirm' : on ? 'Stop' : 'Start'}
                   </Button>
                 </div>

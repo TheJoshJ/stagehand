@@ -293,7 +293,7 @@ function useCommands(close: () => void, openPanel: OpenPanel): Command[] {
         label: soundOn ? 'Mute activity sounds' : 'Unmute activity sounds',
         keywords: 'sound audio chime volume mute unmute alerts',
         hint: soundOn ? 'On' : 'Muted',
-        icon: soundOn ? <IconVolumeOff className={ICON} /> : <IconVolume className={ICON} />,
+        icon: soundOn ? <IconVolume className={ICON} /> : <IconVolumeOff className={ICON} />,
         run: () => {
           if (toggleSound()) playTestChime()
         }

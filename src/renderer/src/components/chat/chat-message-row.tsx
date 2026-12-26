@@ -513,7 +513,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
         // Each gutter is as wide as the action it holds, so neither ever covers text: delete left, Reply right.
         readOnly || !ownRoom ? 'pl-3' : 'pl-8',
-        readOnly ? 'pr-3' : 'pr-[34px]',
+        readOnly ? 'pr-3' : 'pr-[38px]',
         tint
           ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[30px]')
           : 'hover:bg-raised',
