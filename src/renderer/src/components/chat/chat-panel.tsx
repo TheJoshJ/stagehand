@@ -716,7 +716,7 @@ function ChatView({
               placeholder={hint}
               aria-label={channel ? `Message #${channel}` : 'Chat message'}
               className={cn(
-                'h-9 min-w-0 flex-1 rounded-md border border-input bg-field pr-3 text-sm text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-muted-foreground/70 focus-visible:border-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50',
+                'h-9 min-w-0 flex-1 rounded-md border border-input bg-field pr-1.5 text-sm text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-muted-foreground/70 focus-visible:border-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50',
                 // What you type starts on the same line as the messages above it.
                 canModerate ? 'pl-[19px]' : 'pl-3'
               )}

@@ -79,7 +79,10 @@ function useOutputAction(obs: ObsState) {
 /** The stream itself: state, elapsed time and the one Go live / End stream control. */
 export function StreamOutput({ obs, showRecording = false }: {
   obs: ObsState
-  /** Where nothing else shows recording, its state takes the option's place, so going live moves nothing below. */
+  /**
+   * Where nothing else shows recording, its state takes the option's place once it applies.
+   * Either way the row stays, so going live moves nothing below it.
+   */
   showRecording?: boolean
 }) {
   const { confirm, pending, run, cancel } = useOutputAction(obs)
@@ -117,15 +120,14 @@ export function StreamOutput({ obs, showRecording = false }: {
           </Button>
         </div>
       </div>
-      {(t.streaming || t.recording) && showRecording && (
+      {(t.streaming || t.recording) && showRecording ? (
         <p className="mt-2.5 flex min-h-6 items-center justify-between gap-2 text-xs text-muted-foreground">
           Recording
           <span className={cn('font-medium tabular-nums', t.recordingPaused ? 'text-warn' : t.recording && 'text-on-air')}>
             {t.recordingPaused ? 'Paused' : t.recording ? recording : 'Off'}
           </span>
         </p>
-      )}
-      {!t.streaming && !t.recording && (
+      ) : (
         <label className="mt-2.5 flex min-h-6 cursor-pointer items-center justify-between gap-2 text-xs text-muted-foreground">
           Record when going live
           <Switch aria-label="Record when going live" checked={obs.prefs.alsoRecord} onCheckedChange={alsoRecord => void prefs({alsoRecord})} />

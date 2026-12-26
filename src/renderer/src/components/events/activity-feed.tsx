@@ -367,8 +367,16 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           onKeyDown={onListKeyDown}
           onFocus={(e) => setActiveId(e.target.closest<HTMLElement>('[data-event-id]')?.dataset.eventId ?? null)}
         >
-          {visible.map((evt) => (
-            <EventRow key={evt.id} evt={evt} now={now} tabStop={evt.id === tabStopId} onDismiss={dismiss} />
+          {visible.map((evt, i) => (
+            <React.Fragment key={evt.id}>
+              {/* Where the new ones end. */}
+              {evt.acknowledged && i > 0 && !visible[i - 1].acknowledged && (
+                <div aria-hidden className="flex h-7 items-center border-b border-border px-3 text-xs text-muted-foreground select-none">
+                  Earlier
+                </div>
+              )}
+              <EventRow evt={evt} now={now} tabStop={evt.id === tabStopId} onDismiss={dismiss} />
+            </React.Fragment>
           ))}
         </div>
       ) : events.length > 0 ? (

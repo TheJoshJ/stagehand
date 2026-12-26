@@ -97,7 +97,7 @@ export function PluginRow({
     item.feed.lastSyncedAt && !item.feed.error && entry?.version === item.version
   const status = installed && <PluginStatus plugin={installed} />
   const action = !installed ? (
-    <Button aria-label={`Install ${item.name}`} data-list-control="action" size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
+    <Button aria-label={`Install ${item.name}`} data-list-control="action" size="sm" variant="outline" disabled={!!busy || !entry} onClick={install}>
       {busy === 'install' ? <Spinner /> : <IconDownload />} Install
     </Button>
   ) : update ? (
