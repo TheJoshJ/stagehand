@@ -92,8 +92,15 @@ export function BrowseView({
           <IconAlertTriangle className="size-3.5 shrink-0 text-warn" />
           <span className="flex-1">
             {failedFeeds.length === 1
-              ? `Couldn't sync ${feedLabel(failedFeeds[0])}`
-              : `${failedFeeds.length} collections couldn't sync`}
+              ? `Couldn't sync ${feedLabel(failedFeeds[0])}.`
+              : `${failedFeeds.length} collections couldn't sync.`}{' '}
+            <span className="text-foreground/85">
+              {failedFeeds.every((f) => f.entries.length)
+                ? 'This list shows the last sync.'
+                : failedFeeds.some((f) => f.entries.length)
+                  ? 'Some plugins may be missing or out of date.'
+                  : "Plugins found only there aren't listed."}
+            </span>
           </span>
           <Button size="sm" variant="ghost" className="text-warn" onClick={onRefresh} disabled={refreshing}>
             <IconRefresh className={cn(refreshing && 'animate-spin')} />

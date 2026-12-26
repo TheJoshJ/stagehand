@@ -59,6 +59,8 @@ export function StatusBar() {
   const connected = obs?.status === 'connected'
   const t = connected ? obs.telemetry : null
   const onAir = isBroadcastLive || Boolean(t?.streaming)
+  // With neither service connected nothing can say whether the stream is up.
+  const broadcastKnown = onAir || connected || conn.isDemo || conn.isAuthed
 
   const dropped = t?.droppedFrames ?? null
   const percent = dropped !== null && t?.totalFrames ? (dropped / t.totalFrames) * 100 : 0
@@ -78,15 +80,17 @@ export function StatusBar() {
       className="@container flex h-[25px] shrink-0 items-stretch justify-between border-t border-border bg-panel text-xs text-muted-foreground tabular-nums select-none"
     >
       <div className="flex min-w-0 items-stretch">
-        <Item
-          label="Open Controls"
-          onClick={() => openPanel('controls')}
-          className={cn('shrink-0 font-semibold', onAir ? 'bg-live/12 text-live hover:bg-live/20 hover:text-live' : 'text-foreground')}
-        >
-          <Dot className={onAir ? 'bg-live' : 'bg-[#7a7972]'} />
-          {onAir ? 'Live' : 'Offline'}
-          {onAir && uptime && <span>{uptime}</span>}
-        </Item>
+        {broadcastKnown && (
+          <Item
+            label="Open Controls"
+            onClick={() => openPanel('controls')}
+            className={cn('shrink-0 font-semibold', onAir ? 'bg-live/12 text-live hover:bg-live/20 hover:text-live' : 'text-foreground')}
+          >
+            <Dot className={onAir ? 'bg-live' : 'bg-[#7a7972]'} />
+            {onAir ? 'Live' : 'Offline'}
+            {onAir && uptime && <span>{uptime}</span>}
+          </Item>
+        )}
         <Item label="Twitch account" hint={conn.channel ? `Chat: #${conn.channel}` : undefined} onClick={openSettings}>
           <Dot className={auth.status === 'error' ? 'bg-warn' : TONE_DOT[conn.tone]} />
           <span className="truncate">{twitch}</span>

@@ -37,7 +37,7 @@ export function PluginEnabledSwitch({ plugin, disabled, bare, onChange }: {
       <Switch
         checked={plugin.enabled}
         disabled={disabled}
-        aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.manifest.name}`}
+        aria-label={`${plugin.manifest.name} enabled`}
         onCheckedChange={onChange}
       />
       {!bare && (plugin.enabled ? 'Enabled' : 'Disabled')}

@@ -470,7 +470,7 @@ export function PluginsView() {
               )}
               <Button
                 variant="ghost"
-                size="icon-sm"
+                size="sm"
                 aria-label="Refresh collections and check for updates"
                 title="Refresh collections & check for updates"
                 disabled={busyRefreshing}
@@ -478,6 +478,7 @@ export function PluginsView() {
                 className="shrink-0"
               >
                 <IconRefresh className={cn(busyRefreshing && 'animate-spin')} />
+                <span className="hidden @[1100px]:inline">Refresh</span>
               </Button>
               <AddMenu
                 onGithub={() => jumpToSources('github')}
