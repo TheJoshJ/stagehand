@@ -32,7 +32,7 @@ function PluginList({ mode, count, children }: { mode: ListTab; count: number; c
             <span className="hidden @min-[1300px]:block">Updated</span>
             <span>Status</span>
             <span>Details</span>
-            <span className="col-span-2 flex items-center gap-2 after:h-px after:flex-1 after:bg-strong">Actions</span>
+            <span className="col-span-2">Actions</span>
             <span className="text-center">Enabled</span>
           </>
         ) : (

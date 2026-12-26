@@ -187,16 +187,15 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
   }
 
   const start = first % shots.length
-  const visible = [shots[start]]
-  if (shots.length > 1) visible.push(shots[(start + 1) % shots.length])
+  const visible = Array.from({ length: Math.min(3, shots.length) }, (_, i) => shots[(start + i) % shots.length])
 
   return (
-    <section aria-label="Screenshots" className="@container/gallery min-w-0">
+    <section aria-label="Screenshots" className="min-w-0">
       <div className="mb-3 flex items-center gap-2">
         <h3 className="text-sm font-semibold">Screenshots</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{shots.length}</span>
-        {shots.length > 1 && (
-          <div className={cn('ml-auto flex gap-1', shots.length === 2 && '@min-[680px]/gallery:hidden')}>
+        {shots.length > 3 && (
+          <div className="ml-auto flex gap-1">
             <Button size="icon-sm" variant="outline" aria-label="Previous preview"
               onClick={() => setFirst((start + shots.length - 1) % shots.length)}>
               <IconChevronLeft />
@@ -208,22 +207,20 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
           </div>
         )}
       </div>
-      <div aria-live="polite" className={cn('grid gap-4', shots.length > 1 && '@min-[680px]/gallery:grid-cols-2')}>
-        {visible.map(({ url, label }, i) => (
+      <div aria-live="polite" className={cn('grid gap-4', visible.length === 3 && 'grid-cols-3', visible.length === 2 && 'grid-cols-2')}>
+        {visible.map(({ url, label }) => (
           <button
-            key={i}
+            key={url}
             type="button"
             aria-label={`Enlarge ${item.name} — ${label}`}
             onClick={() => setSelected(url)}
-            className={cn(
-              'group/shot flex min-w-0 cursor-zoom-in flex-col overflow-hidden rounded-md border border-border bg-panel text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring',
-              i === 1 && 'hidden @min-[680px]/gallery:flex'
-            )}
+            className="@container/shot group/shot flex min-w-0 cursor-zoom-in flex-col overflow-hidden rounded-md border border-border bg-panel text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex h-9 w-full items-center justify-between gap-2 border-b border-border bg-raised px-3 text-sm font-medium">
+            <span className="flex min-h-9 w-full items-center justify-between gap-2 border-b border-border bg-raised px-3 py-1 text-sm font-medium">
               {label}
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground group-hover/shot:text-foreground">
-                <IconArrowsMaximize className="size-4" /> Enlarge
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground group-hover/shot:text-foreground">
+                <IconArrowsMaximize className="size-4" />
+                <span className="hidden @min-[240px]/shot:inline">Enlarge</span>
               </span>
             </span>
             <img
@@ -232,7 +229,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
               draggable={false}
               referrerPolicy="no-referrer"
               onError={() => setFailed(previous => new Set(previous).add(url))}
-              className="h-56 w-full object-cover object-top"
+              className="my-auto h-auto max-h-[400px] w-full object-contain"
             />
           </button>
         ))}
@@ -290,7 +287,7 @@ function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) 
         </AboutRow>
         {plugin && (
           <AboutRow label="Status">
-            <PluginStatus plugin={plugin} />
+            <PluginStatus plugin={plugin} compact />
           </AboutRow>
         )}
         {plugin && <AboutRow label="Panel">{plugin.manifest.ui ? 'Yes' : 'Background only'}</AboutRow>}
@@ -411,7 +408,7 @@ export function PluginDetail({
                   <span aria-hidden className="text-muted-foreground">
                     ·
                   </span>
-                  <PluginStatus plugin={plugin} />
+                  <PluginStatus plugin={plugin} compact />
                 </>
               )}
             </div>
@@ -432,7 +429,7 @@ export function PluginDetail({
               {canOpen && (
                 <Button size="sm" variant="outline" onClick={() => openPanel(appPanelId(`plugin:${plugin.id}`))}>
                   <IconExternalLink />
-                  Open panel
+                  {unfinished && plugin.manifest.setupUi ? 'Open in workspace' : 'Open panel'}
                 </Button>
               )}
               {update && (
@@ -544,7 +541,9 @@ export function PluginDetail({
             <p className="text-sm leading-5 text-muted-foreground">{item.description}</p>
             <AboutCard item={item} feeds={feeds} />
             {plugin.manifest.setupUi && (
-              <Button variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => setShowPluginPage(true)}>Open {name} configuration panel</Button>
+              <Button variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => setShowPluginPage(true)}>
+                Switch to {name} setup page
+              </Button>
             )}
           </aside>
         </div>

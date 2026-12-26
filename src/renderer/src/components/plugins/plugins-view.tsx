@@ -393,7 +393,7 @@ export function PluginsView() {
             Esc
           </kbd>
         </button>
-        <h1 className="flex shrink-0 items-center pr-5 pl-4 text-sm font-medium tracking-wide text-foreground">
+        <h1 className={cn('flex shrink-0 items-center pl-4 text-sm font-medium tracking-wide text-foreground', showDetail ? 'pr-2' : 'pr-5')}>
           Plugins
         </h1>
 

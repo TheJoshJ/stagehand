@@ -25,7 +25,11 @@ export function PluginIcon({ icon, className }: { icon: PluginFeedEntry['icon'];
 }
 
 /** Keep runtime and setup states identical in lists, the page header and the About card. */
-export function PluginStatus({ plugin, showUpdate = false }: { plugin: InstalledPluginView; showUpdate?: boolean }) {
+export function PluginStatus({ plugin, showUpdate = false, compact = false }: {
+  plugin: InstalledPluginView
+  showUpdate?: boolean
+  compact?: boolean
+}) {
   const error = plugin.enabled && plugin.status === 'error'
   const setup = !error && needsSetup(plugin)
   const update = showUpdate && !error && !setup ? plugin.pendingUpdate : null
@@ -34,7 +38,7 @@ export function PluginStatus({ plugin, showUpdate = false }: { plugin: Installed
 
   return (
     <span className={cn('inline-flex items-center gap-1.5 align-middle', error ? 'text-danger' : setup || update ? 'text-warn' : 'text-foreground')}>
-      <span aria-hidden className="grid size-4 shrink-0 place-items-center">
+      <span aria-hidden className={cn('grid shrink-0 place-items-center', !compact && 'size-4')}>
         {Icon ? <Icon className="size-4" /> : <span className={cn('size-1.5 rounded-full', dot)} />}
       </span>
       {setup ? 'Needs setup' : update ? `v${update.version} available` : runtimeLabel(plugin)}
