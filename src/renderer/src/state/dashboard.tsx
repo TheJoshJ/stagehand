@@ -357,12 +357,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         once('manual', () =>
           toast.error(
             `Stagehand v${v} available`,
-            'Auto-update unavailable on this build — click the Update button below Settings to download.'
+            'Auto-update unavailable on this build — click Update in the sidebar to download.'
           )
         )
       } else {
         once('available', () =>
-          toast.info(`Stagehand v${v} available`, 'Click the Update button below Settings to download.')
+          toast.info(`Stagehand v${v} available`, 'Click Update in the sidebar to download.')
         )
       }
     } else if (update.status === 'downloaded') {
@@ -371,8 +371,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         toast.success(
           `Stagehand v${v} ready to install`,
           live
-            ? 'Deferred while live — click Update below Settings when ready.'
-            : 'Click the Update button below Settings to restart and install.'
+            ? 'Deferred while live — click Update in the sidebar when ready.'
+            : 'Click Update in the sidebar to restart and install.'
         )
       )
     }

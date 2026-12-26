@@ -30,9 +30,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { LATEST_RELEASE_URL } from '@shared/constants'
 import type { LeftAppItem, UpdateState } from '@shared/types'
 
-/** Icon only: the name pops out beside it on hover or keyboard focus. A short window packs them a little closer. */
+/** Icon only: the name pops out beside it on hover or keyboard focus. `data-compact` packs them a little closer. */
 const RAIL_ITEM =
-  'relative flex size-10 [@media(max-height:760px)]:h-9 shrink-0 items-center justify-center rounded-lg text-faint transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0'
+  'relative flex size-10 in-data-compact:h-9 shrink-0 items-center justify-center rounded-lg text-faint transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0'
 
 /** Names pop out almost at once: they are how you read an icon-only rail. */
 const RAIL_TIP = { 'data-tooltip-side': 'right', 'data-tooltip-delay': 60 } as const
@@ -56,24 +56,19 @@ function RailMarker({ presence }: { presence: Presence }) {
 /** Three steps of icon brightness back up the bar: closed, open elsewhere, on screen. */
 const presenceClass = (presence?: Presence) => presence && (presence === 'on' ? 'text-foreground' : 'text-muted-foreground')
 
-/** A counter or short tag over an icon's corner. */
-function RailBadge({ strong, children }: { strong?: boolean; children: React.ReactNode }) {
+/** A counter or short tag over an icon's corner, or "!" when something in there failed. */
+function RailBadge({ failed, children }: { failed?: boolean; children?: React.ReactNode }) {
   return (
     <span
       aria-hidden
       className={cn(
         'absolute top-0 left-1/2 ml-1.5 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums ring-2 ring-panel select-none',
-        strong ? 'bg-foreground text-background' : 'bg-strong text-foreground'
+        failed ? 'bg-danger font-bold text-background' : 'bg-strong text-foreground'
       )}
     >
-      {children}
+      {failed ? '!' : children}
     </span>
   )
-}
-
-/** Something inside failed. */
-function RailFault() {
-  return <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-destructive ring-2 ring-panel" />
 }
 
 function RailButton({
@@ -393,6 +388,8 @@ interface RailEntry {
   failed?: boolean
   /** Starts a new group: draws a divider above. */
   divider?: boolean
+  /** Does something rather than opening a panel: set apart in the More menu. */
+  action?: boolean
   onClick: () => void
   onPointerDown?: (e: React.PointerEvent) => void
   onContextMenu?: (e: React.MouseEvent) => void
@@ -401,15 +398,23 @@ interface RailEntry {
 /** Room the More button needs, including its gap. */
 const MORE_PX = 44
 
-/** How many entries fit above the More button, measured from the real buttons. */
-function useFittingEntries(key: string) {
+/**
+ * How many entries fit above the More button, measured from the real buttons.
+ * Buttons pack closer first (`compact`), so nothing moves into More while that is enough.
+ */
+function useFittingEntries(key: string, footerCount: number, dividers: number) {
   const listRef = React.useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = React.useState(false)
   const [fit, setFit] = React.useState({ count: Infinity, bottom: 0 })
   React.useLayoutEffect(() => {
     const list = listRef.current
     if (!list) return
     const items = [...list.querySelectorAll<HTMLElement>('[data-rail-entry]')]
+    const nav = list.parentElement!
+    // 40px buttons 4px apart, a 13px divider per group, then the footer's own divider and the padding.
+    const roomy = (items.length + footerCount) * 44 + dividers * 13 + 21
     const measure = () => {
+      setCompact(nav.clientHeight < roomy)
       const bottoms = items.map((el) => el.offsetTop + el.offsetHeight)
       const all = (bottoms.at(-1) ?? 0) <= list.clientHeight
       const count = all ? Infinity : bottoms.filter((b) => b <= list.clientHeight - MORE_PX).length
@@ -418,11 +423,12 @@ function useFittingEntries(key: string) {
     }
     measure()
     const ro = new ResizeObserver(measure)
+    ro.observe(nav)
     ro.observe(list)
     for (const el of items) ro.observe(el)
     return () => ro.disconnect()
-  }, [key])
-  return { listRef, ...fit }
+  }, [key, footerCount, dividers])
+  return { listRef, compact, ...fit }
 }
 
 function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
@@ -450,36 +456,58 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
           className={cn(RAIL_ITEM, presenceClass(presence), 'data-popup-open:bg-hover data-popup-open:text-foreground')}
         >
           <IconDots />
-          {failed.length > 0 && <RailFault />}
+          {failed.length > 0 && <RailBadge failed />}
           {count && <RailBadge>{count.slice(0, 4)}</RailBadge>}
           {presence && <RailMarker presence={presence} />}
         </PopoverTrigger>
-        <PopoverContent side="right" align="end" sideOffset={8} className="flex max-h-(--available-height) w-60 flex-col overflow-y-auto p-1 select-none"
-          onKeyDown={(e) => moveFocus(e, [...e.currentTarget.querySelectorAll<HTMLElement>('button')])}
-        >
-          {entries.map((e, i) => (
-            <React.Fragment key={e.key}>
-              {e.divider && i > 0 && <Separator className="my-1" />}
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  e.onClick()
-                }}
-                onPointerDown={e.onPointerDown}
-                onContextMenu={e.onContextMenu}
-                className="flex h-8 w-full shrink-0 items-center gap-2.5 rounded-[5px] px-2 text-left text-sm text-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
-              >
-                {e.icon}
-                <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                {(e.failed || e.badge || e.presence) && (
-                  <span className={cn('shrink-0 text-xs', e.failed ? 'text-danger' : 'text-muted-foreground')}>
-                    {e.failed ? 'Failed to load' : e.badge || (e.presence === 'on' ? 'On screen' : 'Open')}
-                  </span>
-                )}
-              </button>
-            </React.Fragment>
-          ))}
+        <PopoverContent side="right" align="end" sideOffset={8} className="max-h-(--available-height) w-max max-w-80 min-w-60 overflow-y-auto p-1 select-none">
+          <div
+            role="menu"
+            aria-label="More panels and apps"
+            className="flex flex-col"
+            onKeyDown={(e) => moveFocus(e, [...e.currentTarget.querySelectorAll<HTMLElement>('button')])}
+          >
+            {entries.map((e, i) => {
+              const where = e.presence && (e.presence === 'on' ? 'On screen' : 'Open')
+              return (
+                <React.Fragment key={e.key}>
+                  {(e.divider || e.action) && i > 0 && <Separator className="my-1" />}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false)
+                      e.onClick()
+                    }}
+                    onPointerDown={e.onPointerDown}
+                    onContextMenu={e.onContextMenu}
+                    className={cn(
+                      'relative flex h-8 w-full shrink-0 items-center gap-2.5 rounded-[5px] px-2 text-left text-sm text-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-4 [&>svg]:shrink-0',
+                      e.presence === 'on' ? 'font-medium' : '[&>svg]:text-muted-foreground'
+                    )}
+                  >
+                    {/* The rail's own edge bar, so a row reads like its button would. */}
+                    {e.presence && (
+                      <span
+                        aria-hidden
+                        className={cn('absolute top-1/2 -left-1 w-[3px] -translate-y-1/2 rounded-r-full', e.presence === 'on' ? 'h-4 bg-foreground' : 'h-2 bg-muted-foreground')}
+                      />
+                    )}
+                    {e.icon}
+                    <span className="min-w-0 flex-1 truncate">{e.label}</span>
+                    {e.badge && !e.failed && (
+                      <span className="shrink-0 rounded-[4px] bg-strong px-1 text-2xs leading-4 font-semibold tabular-nums">{e.badge}</span>
+                    )}
+                    {(e.failed || where) && (
+                      <span className={cn('ml-2 shrink-0 text-xs font-normal', e.failed ? 'text-danger' : 'text-muted-foreground')}>
+                        {e.failed ? 'Failed to load' : where}
+                      </span>
+                    )}
+                  </button>
+                </React.Fragment>
+              )
+            })}
+          </div>
         </PopoverContent>
       </Popover>
     </div>
@@ -487,7 +515,7 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
 }
 
 export function AppRail() {
-  const { apps, plugins } = useDashboard()
+  const { apps, plugins, update } = useDashboard()
   const {
     openAddApp,
     openEditApp,
@@ -549,7 +577,7 @@ export function AppRail() {
   /** The Plugins browser covers the dock, so nothing in it reads as "on screen". */
   const whereIs = (panelId: DockPanelId): Pick<RailEntry, 'presence' | 'note'> => {
     if (!pluginsOpen && visiblePanels.has(panelId)) return { presence: 'on' }
-    if (panelsInTree.has(panelId)) return { presence: 'behind', note: pluginsOpen ? undefined : 'Open behind another tab' }
+    if (panelsInTree.has(panelId)) return { presence: 'behind', note: pluginsOpen ? 'Open in the workspace' : 'Open behind another tab' }
     return poppedOutPanels[panelId] ? { presence: 'behind', note: 'Open in its own window' } : {}
   }
 
@@ -601,10 +629,15 @@ export function AppRail() {
       label: 'Add website',
       icon: <IconWorldPlus />,
       divider: apps.apps.length === 0,
+      action: true,
       onClick: openAddApp
     }
   ]
-  const { listRef, count, bottom } = useFittingEntries(entries.map((e) => e.key).join('|'))
+  const { listRef, compact, count, bottom } = useFittingEntries(
+    entries.map((e) => e.key).join('|'),
+    2 + Number(Boolean(apps.manifestUrl)) + Number(updateNeedsAttention(update)),
+    entries.filter((e) => e.divider).length
+  )
 
   const onPluginsClick = () => {
     if (pluginsOpen) closePlugins()
@@ -616,10 +649,11 @@ export function AppRail() {
   return (
     <nav
       aria-label="Panels and apps"
+      data-compact={compact || undefined}
       className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5"
       {...roving}
     >
-      <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden [@media(max-height:760px)]:gap-0.5">
+      <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden in-data-compact:gap-0.5">
         {entries.map((e, i) => (
           // Entries past the fold keep their place, unseen, so the fit can be measured again.
           <div key={e.key} data-rail-entry className={cn('flex w-full shrink-0 flex-col items-center', i >= count && 'invisible')}>
@@ -639,7 +673,7 @@ export function AppRail() {
               {/* Plugin-set counter/tag: neutral so it never reads as an error. */}
               {e.badge && !e.failed && <RailBadge>{e.badge.slice(0, 4)}</RailBadge>}
               {/* Healthy apps stay quiet; only a failure earns a mark. */}
-              {e.failed && <RailFault />}
+              {e.failed && <RailBadge failed />}
             </RailButton>
           </div>
         ))}
@@ -648,7 +682,7 @@ export function AppRail() {
 
       <Separator className="my-2 w-6!" />
 
-      <div className="flex w-full flex-col items-center gap-1 [@media(max-height:760px)]:gap-0.5">
+      <div className="flex w-full flex-col items-center gap-1 in-data-compact:gap-0.5">
         {apps.manifestUrl && (
           <RailButton
             label="Sync website list"
@@ -659,20 +693,20 @@ export function AppRail() {
             <IconRefresh className={cn(manifestSyncing && 'animate-spin')} />
           </RailButton>
         )}
+        <UpdateRailButton />
         <RailButton
           label="Plugins"
           note={pluginUpdates ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready` : undefined}
           selected={pluginsOpen}
-          aria-pressed={pluginsOpen}
+          aria-current={pluginsOpen ? 'page' : undefined}
           onClick={onPluginsClick}
         >
           <IconPuzzle />
-          {pluginUpdates > 0 && <RailBadge strong>{pluginUpdates}</RailBadge>}
+          {pluginUpdates > 0 && <RailBadge>{pluginUpdates}</RailBadge>}
         </RailButton>
         <RailButton label="Settings" shortcut={SETTINGS_SHORTCUT} onClick={() => openSettings()}>
           <IconSettings />
         </RailButton>
-        <UpdateRailButton />
       </div>
     </nav>
   )
