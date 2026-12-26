@@ -104,10 +104,6 @@ const pages = [
 function SettingsContent({ close }: { close: () => void }) {
   const { auth, obs, update } = useDashboard()
   const [active, setActive] = React.useState(0)
-  const { settingsOpen } = useShell()
-  React.useEffect(() => {
-    if (!settingsOpen) setActive(0)
-  }, [settingsOpen])
   const tabs = React.useRef<Array<HTMLButtonElement | null>>([])
   const id = React.useId()
   const connected = [auth.status === 'connected', obs?.status === 'connected']
@@ -127,7 +123,15 @@ function SettingsContent({ close }: { close: () => void }) {
   }
 
   return (
-    <DialogContent className="h-[468px] sm:max-w-[804px]">
+    <DialogContent
+      className="h-[468px] sm:max-w-[804px]"
+      initialFocus={() => {
+        const requested = document.activeElement?.getAttribute('data-settings-page')
+        const index = Math.max(0, pages.findIndex(page => page.title === requested))
+        setActive(index)
+        return tabs.current[index]
+      }}
+    >
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><IconSettings className="size-4" /> Settings</DialogTitle>
       </DialogHeader>

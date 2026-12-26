@@ -3,7 +3,7 @@
 import { safeImageUrl, type CatalogItem } from './plugin-helpers'
 
 // Offline examples from official panels using simulated events and accounts.
-const images = import.meta.glob<string>(['./previews/*.png', '!./previews/obs-controls-*.png'], { eager: true, query: '?url', import: 'default' })
+const images = import.meta.glob<string>('./previews/*.png', { eager: true, query: '?url', import: 'default' })
 
 const captions = new Map<string, string[]>([
   ['automations', ['Rules', 'Preview a raid response', 'Starter recipes']],

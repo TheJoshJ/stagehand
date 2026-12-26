@@ -18,7 +18,7 @@ import { Spinner } from '@/components/ui/spinner'
 import type { PluginsState } from '@shared/plugin-types'
 import type { PluginPageSection } from '@shared/types'
 
-import { errMsg, feedLabel, matchesQuery, needsSetup, type CatalogItem, type PreviewFn, type UpdateFn } from './plugin-helpers'
+import { errMsg, feedLabel, installedStatus, matchesQuery, needsSetup, type CatalogItem, type PreviewFn, type UpdateFn } from './plugin-helpers'
 import { PluginRow, rowLayout, type ListTab } from './plugin-card'
 
 function PluginList({ mode, count, children }: { mode: ListTab; count: number; children: React.ReactNode }) {
@@ -33,7 +33,7 @@ function PluginList({ mode, count, children }: { mode: ListTab; count: number; c
             <span>Status</span>
             <span>Details</span>
             <span className="col-span-2">Actions</span>
-            <span className="text-center">Enabled</span>
+            <span>Enabled</span>
           </>
         ) : (
           <>
@@ -175,9 +175,10 @@ export function InstalledView({
   const q = query.trim().toLowerCase()
   const visible = installed.filter((item) => matchesQuery(item, q))
   const pending = installed.filter((i) => i.installed?.pendingUpdate)
-  const errorCount = installed.filter((i) => i.installed?.enabled && i.installed.status === 'error').length
-  const unfinishedCount = installed.filter((i) => i.installed && needsSetup(i.installed)).length
-  const runningCount = installed.filter((i) => i.installed?.enabled && i.installed.status === 'running').length
+  const counts = { running: 0, error: 0, setup: 0, disabled: 0, starting: 0, stopped: 0 }
+  for (const { installed: plugin } of installed) {
+    if (plugin) counts[installedStatus(plugin)]++
+  }
 
   if (installed.length === 0) {
     return (
@@ -199,24 +200,23 @@ export function InstalledView({
       {pending.length > 0 && <UpdatesBar pending={pending} onRefresh={onRefresh} refreshing={refreshing} />}
       <div className="flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
         <span>{installed.length} installed</span>
-        <span aria-hidden className="text-muted-foreground">
-          ·
-        </span>
-        <span>{runningCount} running</span>
-        {errorCount > 0 && (
+        <span aria-hidden>·</span>
+        <span>{counts.running} running</span>
+        {counts.starting > 0 && <><span aria-hidden>·</span><span>{counts.starting} starting</span></>}
+        {counts.stopped > 0 && <><span aria-hidden>·</span><span>{counts.stopped} stopped</span></>}
+        {counts.disabled > 0 && <><span aria-hidden>·</span><span>{counts.disabled} disabled</span></>}
+        {counts.error > 0 && (
           <>
             <span aria-hidden>·</span>
             <span className="inline-flex items-center gap-1 text-danger">
-              <IconAlertCircle className="size-3.5" /> {errorCount} in error
+              <IconAlertCircle className="size-3.5" /> {counts.error} in error
             </span>
           </>
         )}
-        {unfinishedCount > 0 && (
+        {counts.setup > 0 && (
           <>
-            <span aria-hidden className="text-muted-foreground">
-              ·
-            </span>
-            <span className="text-warn">{unfinishedCount} awaiting setup</span>
+            <span aria-hidden>·</span>
+            <span className="text-warn">{counts.setup} awaiting setup</span>
           </>
         )}
         {pending.length === 0 && (
@@ -321,8 +321,8 @@ function UpdatesBar({
             <span aria-hidden className="text-muted-foreground">
               ·
             </span>
-            <span className="flex items-center gap-1 text-xs text-warn tabular-nums">
-              <IconShield className="size-3.5 text-warn" />
+            <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+              <IconShield className="size-3.5" />
               {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review before installation
             </span>
           </>
