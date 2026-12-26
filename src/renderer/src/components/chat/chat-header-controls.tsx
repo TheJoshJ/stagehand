@@ -353,12 +353,20 @@ function ChatStatus({ tone, label, full = false, named = false }: {
 }) {
   const dotOnly = named && tone === 'live'
   return (
-    <span className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', dotOnly ? '@[400px]/pane:px-1' : 'px-1')} data-tooltip-title={label}>
-      <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone], dotOnly && 'hidden @[400px]/pane:block')} />
+    <span className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', dotOnly ? '@[380px]/pane:px-1' : 'px-1')} data-tooltip-title={label}>
+      <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone], dotOnly && 'hidden @[380px]/pane:block')} />
       <span className={cn('truncate', !full && 'hidden max-w-[180px]', !full && !dotOnly && '@[400px]/pane:inline')}>{label}</span>
       {!full && <span className={cn('sr-only', !dotOnly && '@[400px]/pane:hidden')}>{label}</span>}
     </span>
   )
+}
+
+/** On a channel's tab in a header too narrow for the dot beside the tabs. */
+export function ChannelTabDot({ channel }: { channel: string | null }) {
+  const { auth } = useDashboard()
+  const status = useChannelStatus(channel ?? '')
+  const tone = channel ? toneOf(status) : connectionView(auth).tone
+  return <span aria-hidden className={cn('-mr-0.5 -ml-1.5 size-1.5 shrink-0 rounded-full @[380px]/pane:hidden', TONE_DOT[tone])} />
 }
 
 /** Names your channel under the tabs when the pane header is too narrow to. */
@@ -381,7 +389,7 @@ export function ChatHeaderActions() {
   return (
     <>
       {/* Narrow panes name the channel in a bar of its own (see `ChatChannelBar`). */}
-      <span className={cn('min-w-0', (!named || conn.tone === 'live') && 'hidden @[400px]/pane:block')}>
+      <span className={cn('min-w-0', !named ? 'hidden @[400px]/pane:block' : conn.tone === 'live' && 'hidden @[380px]/pane:block')}>
         <ChatStatus named={named} tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
       </span>
       <AddCreatorChatButton />

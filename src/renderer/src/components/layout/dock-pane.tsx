@@ -30,6 +30,7 @@ import {
   ChatHeaderActions,
   ChatPanel
 } from '@/components/chat/chat-panel'
+import { ChannelTabDot } from '@/components/chat/chat-header-controls'
 import { ActivityFeed, ActivityFeedActions } from '@/components/events/activity-feed'
 import { ControlsStatus, StreamColumn } from '@/components/stream/stream-column'
 import { AppPanelActions, AppPanelView, AppsLauncher } from '@/components/slot/app-slot'
@@ -249,6 +250,7 @@ function DockTab({
         className="relative inline-flex h-full min-w-0 items-center gap-1.5 rounded-[4px] text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
       >
         {isApp && <PanelIcon panelId={panelId} className={cn('shrink-0', !active && 'opacity-80')} />}
+        {active && label.startsWith('#') && <ChannelTabDot channel={channelOfPanel(panelId)} />}
         <span className="max-w-[160px] truncate">
           {/* A tight header needs the room for the names themselves. */}
           {label.startsWith('#') ? <><span className="sr-only @[380px]/pane:not-sr-only">#</span>{label.slice(1)}</> : label}

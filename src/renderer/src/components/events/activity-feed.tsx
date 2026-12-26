@@ -379,7 +379,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           }
         />
       ) : !hasFeed ? (
-        <EmptyState title="Follows, subs, tips and raids show here." />
+        <EmptyState title="Follows, subs, tips and raids show once Twitch is connected." />
       ) : (
         <EmptyState
           icon={<IconActivity />}
