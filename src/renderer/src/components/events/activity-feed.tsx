@@ -145,7 +145,7 @@ const EventRow = React.memo(function EventRow({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={`Replay alert for ${name}`}
+          aria-label={`Replay alert for ${name}: ${summaryLine(evt)}`}
           data-tooltip-title="Replay alert"
           onClick={async () => {
             try {

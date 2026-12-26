@@ -26,6 +26,12 @@ export function railShortcut(panels: readonly DockPanelId[], panelId: DockPanelI
   return at >= 0 && at < 9 ? `${MOD} ${at + 1}` : undefined
 }
 
+/** Where the keyboard goes when a panel opens: Chat's message box, any other panel's tab. Null while it is not in this window. */
+export function panelFocusTarget(panelId: DockPanelId): HTMLElement | null {
+  const tab = document.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"][id$="${CSS.escape(`:${panelId}`)}"]`)
+  return tab && (document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(tab.id)}"] [data-panel-focus]:enabled`) ?? tab)
+}
+
 /** Ctrl/Cmd+1 to 9 open or focus the first nine rail panels. */
 export function useRailShortcuts(panels: readonly DockPanelId[]) {
   const { openPanel } = useLayout()
@@ -40,12 +46,7 @@ export function useRailShortcuts(panels: readonly DockPanelId[]) {
       e.preventDefault()
       openPanel(panelId)
       // Bring the keyboard along, unless the panel lives in another window.
-      requestAnimationFrame(() => {
-        const tab = document.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"][id$="${CSS.escape(`:${panelId}`)}"]`)
-        // Chat goes straight to its message box.
-        const field = tab && document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(tab.id)}"] [data-panel-focus]:enabled`)
-        ;(field ?? tab)?.focus({ preventScroll: true })
-      })
+      requestAnimationFrame(() => panelFocusTarget(panelId)?.focus({ preventScroll: true }))
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

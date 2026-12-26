@@ -551,7 +551,7 @@ export function AppRail() {
     {
       key: 'add-website',
       label: 'Add website',
-      caption: 'Add',
+      caption: 'Add website',
       icon: <IconPlus />,
       divider: apps.apps.length === 0,
       onClick: openAddApp

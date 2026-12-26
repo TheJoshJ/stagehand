@@ -31,7 +31,7 @@ import {
 import { matchedAlias, matchParts } from '@/lib/match-parts'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { Kbd } from '@/components/ui/kbd'
-import { railShortcut, useRailPanels } from '@/components/rail/rail-panels'
+import { panelFocusTarget, railShortcut, useRailPanels } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
@@ -115,6 +115,8 @@ const MOD_LABEL = isMac ? '⌘' : 'Ctrl'
 /** Display form of the palette shortcut (`Ctrl K` / `⌘ K`). */
 export const COMMAND_PALETTE_SHORTCUT = `${MOD_LABEL} K`
 
+type OpenPanel = (panelId: DockPanelId) => void
+
 const OPEN_EVENT = 'stagehand:command-palette'
 
 /**
@@ -132,10 +134,10 @@ export function openCommandPalette(): void {
   window.dispatchEvent(new Event(OPEN_EVENT))
 }
 
-function useCommands(close: () => void): Command[] {
+function useCommands(close: () => void, openPanel: OpenPanel): Command[] {
   const { apps, plugins, windowState, setPlugins } = useDashboard()
   const { openSettings, openPlugins, showPluginSettings, pluginsOpen } = useShell()
-  const { panelsInTree, poppedOutPanels, openPanel, popoutPanel, presets, applyPreset, locked, setLocked, setLayoutPicker } =
+  const { panelsInTree, poppedOutPanels, popoutPanel, presets, applyPreset, locked, setLocked, setLayoutPicker } =
     useLayout()
   const { enabled: soundOn, toggle: toggleSound } = useActivitySoundSettings()
   const rail = useRailPanels()
@@ -405,13 +407,14 @@ function FooterHint({ keys, children }: { keys: string; children: React.ReactNod
 
 function PaletteBody({
   onClose,
+  openPanel,
   inputRef
 }: {
   onClose: () => void
+  openPanel: OpenPanel
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
-  const baseCommands = useCommands(onClose)
-  const { openPanel } = useLayout()
+  const baseCommands = useCommands(onClose, openPanel)
   const [query, setQuery] = React.useState('')
   const creatorChannel = creatorChatQuery(query)
 
@@ -595,6 +598,16 @@ export function CommandPalette() {
   const [open, setOpen] = React.useState(false)
   const close = React.useCallback(() => setOpen(false), [])
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const { openPanel: showPanel } = useLayout()
+  // The panel this visit opened takes the keyboard; otherwise it goes back where it was.
+  const openedPanel = React.useRef<DockPanelId | null>(null)
+  const openPanel = React.useCallback((panelId: DockPanelId) => {
+    openedPanel.current = panelId
+    showPanel(panelId)
+  }, [showPanel])
+  React.useEffect(() => {
+    if (open) openedPanel.current = null
+  }, [open])
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -619,10 +632,11 @@ export function CommandPalette() {
       <DialogContent
         showCloseButton={false}
         initialFocus={inputRef}
+        finalFocus={() => (openedPanel.current && panelFocusTarget(openedPanel.current)) || true}
         className="top-[14vh] translate-y-0 gap-0 overflow-hidden border-border bg-panel p-0 select-none sm:max-w-[600px]"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <PaletteBody onClose={close} inputRef={inputRef} />
+        <PaletteBody onClose={close} openPanel={openPanel} inputRef={inputRef} />
       </DialogContent>
     </Dialog>
   )
