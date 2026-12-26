@@ -24,21 +24,23 @@ export interface ChatMinute {
   count: number
 }
 
-/** Messages in the last 60 seconds, plus a count per clock minute since the first known message. */
+/**
+ * Messages in the last 60 seconds, plus a count for each whole 60 second window
+ * back to the first known message. The windows roll with `now`, so the last one
+ * is always the last 60 seconds and none is still filling up.
+ */
 export function chatRate(now: number, times: Iterable<number> = seen.values()): { perMinute: number; minutes: ChatMinute[] } {
-  const current = Math.floor(now / MINUTE)
-  const oldest = current - MAX_RATE_MINUTES + 1
-  const counts = new Map<number, number>()
-  let perMinute = 0
-  let first = current
+  const counts = new Array<number>(MAX_RATE_MINUTES).fill(0)
+  let first = now
   for (const ts of times) {
-    if (now - ts < MINUTE) perMinute++
-    const minute = Math.min(current, Math.floor(ts / MINUTE))
-    if (minute < oldest) continue
-    first = Math.min(first, minute)
-    counts.set(minute, (counts.get(minute) ?? 0) + 1)
+    first = Math.min(first, ts)
+    const age = Math.max(0, Math.floor((now - ts) / MINUTE))
+    if (age < MAX_RATE_MINUTES) counts[age]++
   }
-  const minutes: ChatMinute[] = []
-  for (let m = first; m <= current; m++) minutes.push({ start: m * MINUTE, count: counts.get(m) ?? 0 })
-  return { perMinute, minutes }
+  const windows = Math.min(MAX_RATE_MINUTES, Math.max(1, Math.floor((now - first) / MINUTE)))
+  const minutes = counts
+    .slice(0, windows)
+    .map((count, age) => ({ start: now - (age + 1) * MINUTE, count }))
+    .reverse()
+  return { perMinute: counts[0], minutes }
 }

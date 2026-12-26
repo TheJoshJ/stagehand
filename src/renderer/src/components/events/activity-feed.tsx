@@ -208,12 +208,21 @@ function ActivitySoundToggle() {
   )
 }
 
+/** Signed out with nothing logged: there is no feed to filter, mute, read or clear. */
+function useHasFeed(): boolean {
+  const { events, auth } = useDashboard()
+  const conn = connectionView(auth)
+  return events.length > 0 || Boolean(conn.channel) || conn.isDemo
+}
+
 /** Right-side header actions for the activity feed (sound, test event, mark all read, clear). */
 export function ActivityFeedActions() {
   const { events, auth } = useDashboard()
   const { ackAll, clear, simulate } = useActivityActions()
   const isDemo = connectionView(auth).isDemo
   const unread = React.useMemo(() => events.filter((e) => !e.acknowledged).length, [events])
+  const hasFeed = useHasFeed()
+  if (!hasFeed) return null
 
   return (
     <>
@@ -260,6 +269,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
   const now = useNow(15_000)
   const conn = connectionView(auth)
   const isDemo = conn.isDemo
+  const hasFeed = useHasFeed()
   const { simulate } = useActivityActions()
 
   React.useEffect(() => {
@@ -337,7 +347,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
             </Button>
           }
         />
-      ) : !conn.channel && !isDemo ? (
+      ) : !hasFeed ? (
         <EmptyState title={<><ConnectTwitchLink /> to see follows, subs, tips, rewards and raids.</>} />
       ) : (
         <EmptyState
@@ -364,7 +374,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
   if (embedded) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" style={style}>
-        <div className="shrink-0 border-b border-border bg-panel">{filterBar}</div>
+        {hasFeed && <div className="shrink-0 border-b border-border bg-panel">{filterBar}</div>}
         {list}
       </div>
     )
@@ -379,7 +389,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
         }
         actions={<ActivityFeedActions />}
       >
-        {filterBar}
+        {hasFeed && filterBar}
       </ColumnHeader>
       {list}
     </Column>

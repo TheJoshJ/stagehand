@@ -43,9 +43,9 @@ type GroupId = 'panels' | 'layouts' | 'actions' | 'plugin-commands'
 
 const GROUPS: ReadonlyArray<{ id: GroupId; label: string }> = [
   { id: 'panels', label: 'Panels, plugins & sidebar apps' },
-  { id: 'layouts', label: 'Layout Presets' },
-  { id: 'actions', label: 'Quick Actions' },
-  { id: 'plugin-commands', label: 'Plugin Commands' }
+  { id: 'layouts', label: 'Layout presets' },
+  { id: 'actions', label: 'Quick actions' },
+  { id: 'plugin-commands', label: 'Plugin commands' }
 ]
 
 interface Command {
@@ -535,7 +535,7 @@ function PaletteBody({
           ) : (
             sections.map((section) => (
               <div key={section.id} role="group" aria-label={section.label} className="pb-1 last:pb-0">
-                <div className="flex h-6 items-center px-2 text-xs font-medium tracking-[0.08em] text-muted-foreground uppercase">
+                <div className="flex h-6 items-center px-2 text-xs font-medium text-muted-foreground">
                   {section.label}
                 </div>
                 {section.items.map((cmd) => {
@@ -569,8 +569,8 @@ function PaletteBody({
                       {cmd.hint && (
                         <span className="max-w-[42%] truncate text-xs text-muted-foreground">{cmd.hint}</span>
                       )}
-                      {/* A column of its own, so hints and keycaps each keep one edge. */}
-                      <span className="flex min-w-14 shrink-0 justify-end">{cmd.shortcut && <Shortcut keys={cmd.shortcut} />}</span>
+                      {/* A column of its own, wide enough for three keys, so hints and keycaps each keep one edge. */}
+                      <span className="flex w-24 shrink-0 justify-end">{cmd.shortcut && <Shortcut keys={cmd.shortcut} />}</span>
                     </div>
                   )
                 })}

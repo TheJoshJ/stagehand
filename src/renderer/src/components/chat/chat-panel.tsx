@@ -360,6 +360,7 @@ function ChatView({
   const onScroll = () => {
     const el = scrollRef.current
     if (!el) return
+    clipTop()
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_THRESHOLD_PX
     if (atBottom !== stickRef.current) {
       stickRef.current = atBottom
@@ -383,6 +384,22 @@ function ChatView({
     ro.observe(el)
     return () => ro.disconnect()
   }, [pinToBottom])
+
+  // Pinned to the newest message, the log starts on a whole row: one cut by the
+  // top edge is left out until the reader scrolls up to it.
+  const clipTop = React.useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    let cut = 0
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 2) {
+      const edge = virtualizer.getVirtualItems().find((item) => item.end > el.scrollTop + 0.5)
+      if (edge && edge.start < el.scrollTop - 0.5) cut = edge.end - el.scrollTop
+      // One message taller than half the log is worth more cut than missing.
+      if (cut > el.clientHeight / 2) cut = 0
+    }
+    el.style.clipPath = cut ? `inset(${Math.ceil(cut)}px 0 0 0)` : ''
+  }, [virtualizer])
+  React.useLayoutEffect(clipTop)
 
   const jumpToLatest = () => {
     stickRef.current = true

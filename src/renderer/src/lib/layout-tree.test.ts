@@ -9,6 +9,7 @@ import {
   createPane,
   detachPanelForTransfer,
   findPaneWithPanel,
+  identifyLayout,
   isChannelChatPanel,
   isDockPanelId,
   listPanels,
@@ -23,6 +24,16 @@ import {
 } from './layout-tree'
 
 describe('layout-tree', () => {
+  it('names the current layout by structure, whatever its sizes', () => {
+    const split = createStarterLayout('stream') as SplitNode
+    const resized = { ...split, sizes: [20, 40, 40] }
+    expect(identifyLayout(resized, [])).toEqual({ kind: 'starter', name: 'Stream desk' })
+    expect(identifyLayout(resized, [{ id: 'a', name: 'Ranked night', tree: split }])).toEqual({ kind: 'saved', id: 'a', name: 'Ranked night' })
+    expect(identifyLayout(openOrFocusPanel(split, 'viewer'), []).name).toBe('Stream desk')
+    expect(identifyLayout(openOrFocusPanel(split, 'player'), []).kind).toBe('custom')
+    expect(identifyLayout(createPane([]), []).name).toBe('Empty layout')
+  })
+
   it('migrates docked OBS tabs without losing focus', () => {
     const old = 'app:plugin:obs-controls'
     expect(parseLayout({type:'pane',id:'p',tabs:['chat',old],activeTab:old})).toMatchObject({tabs:['chat','obs'],activeTab:'obs'})

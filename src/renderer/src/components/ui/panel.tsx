@@ -111,7 +111,7 @@ export function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className={cn('border-b border-border px-3 pt-2 pb-3 last:border-b-0', className)}>
+    <section className={cn('border-b border-border px-3 pt-2 pb-3 last:border-b-0 group-data-roomy/pane:pt-3 group-data-roomy/pane:pb-4', className)}>
       <div className="mb-1.5 flex min-h-7 items-center gap-2">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {meta && <span className="min-w-0 truncate text-xs text-muted-foreground">{meta}</span>}

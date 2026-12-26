@@ -5,7 +5,6 @@ import {
   IconCornerDownRight,
   IconCrownFilled,
   IconDiamondFilled,
-  IconGripVertical,
   IconSword,
   IconTrash
 } from '@tabler/icons-react'
@@ -237,8 +236,7 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
 function useDragToModerate(
   rowRef: React.RefObject<HTMLDivElement | null>,
   msg: ChatMessage,
-  actions: ChatModActions,
-  onClick: () => void
+  actions: ChatModActions
 ) {
   const geoRef = React.useRef<DragGeometry | null>(null)
   const movedRef = React.useRef(false)
@@ -313,7 +311,11 @@ function useDragToModerate(
     if (!g || e.pointerId !== g.pointerId) return
     const final = computeView(g, e.clientX, e.clientY)
     end(e.currentTarget)
-    if (!movedRef.current) return onClick()
+    // A plain click is the first step of the drag: delete.
+    if (!movedRef.current) {
+      if (!msg.deleted) void actions.onDelete(msg)
+      return
+    }
     if (final.cancelled) return
     const step = MOD_STEPS[final.zone]
     if (step.kind === 'delete') {
@@ -385,7 +387,7 @@ function ModerateMenu({
           <IconBan className="text-danger" />
           <span className="truncate">{banArmed ? `Confirm ban ${name}` : `Ban ${name}`}</span>
         </Button>
-        <p className="border-t border-border px-1 pt-2 text-muted-foreground">Or drag the handle right to pick one.</p>
+        <p className="border-t border-border px-1 pt-2 text-muted-foreground">Quicker: click the trash icon to delete, or drag it right.</p>
       </PopoverContent>
     </Popover>
   )
@@ -430,7 +432,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   const nameColor = readableNameColor(msg.color)
   const canModerate = !readOnly && ownRoom && !msg.isBroadcaster
   const [menuOpen, setMenuOpen] = React.useState(false)
-  const drag = useDragToModerate(rowRef, msg, actions, () => setMenuOpen(true))
+  const drag = useDragToModerate(rowRef, msg, actions)
   const displayName = msg.userDisplayName || msg.userName
   const tint = highlight && !msg.deleted && !isReplyTarget && !drag.dragging ? highlight : null
 
@@ -441,10 +443,15 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       // Beside the pane, and only once the pointer rests: reading along never raises it.
       data-tooltip-side="left"
       data-tooltip-delay="1200"
+      onContextMenu={(e) => {
+        if (!canModerate) return
+        e.preventDefault()
+        setMenuOpen(true)
+      }}
       className={cn(
         'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors',
         // Both gutters stay free for the row's actions, so hovering never covers or moves text.
-        readOnly ? 'pr-3 pl-3' : ownRoom ? 'pr-6 pl-[26px]' : 'pr-6 pl-3',
+        readOnly ? 'pr-3 pl-3' : ownRoom ? 'pr-8 pl-[26px]' : 'pr-8 pl-3',
         tint
           ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[24px]')
           : 'hover:bg-raised',
@@ -508,7 +515,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       </div>
       {!msg.deleted && <TwitchClipCards text={msg.text} safeLinkViewer={safeLinkViewer} />}
 
-      {/* Left gutter: click for the moderation menu, or drag right through delete, timeouts and ban. */}
+      {/* Left gutter: click to delete, or drag right through the timeouts to a ban. Enter opens the menu. */}
       {canModerate && (
         <button
           ref={drag.handleRef}
@@ -516,16 +523,15 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
           aria-label={`Moderate ${displayName}`}
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
-          data-tooltip-title="Moderate"
-          data-tooltip-desc="Click for options, or drag right to delete, time out or ban"
+          data-tooltip-title={msg.deleted ? 'Drag right to time out or ban' : 'Click to delete, drag right to time out or ban'}
           {...drag.handlers}
           onClick={(e) => {
-            // Pointer clicks arrive through pointerup; this is the keyboard and assistive tech.
+            // Pointer clicks delete on pointerup; the keyboard and assistive tech get every action by name.
             if (e.detail === 0) setMenuOpen(true)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0 left-px cursor-grab touch-none active:cursor-grabbing', (drag.dragging || menuOpen) && 'flex bg-strong text-foreground')}
+          className={cn(ROW_ACTION, 'absolute top-0 left-px touch-none hover:text-danger', drag.dragging && 'flex cursor-grabbing bg-strong text-danger', menuOpen && 'flex bg-strong text-foreground')}
         >
-          <IconGripVertical className="size-4" />
+          <IconTrash className="size-3.5" />
         </button>
       )}
       {menuOpen && <ModerateMenu msg={msg} actions={actions} anchor={drag.handleRef} onClose={() => setMenuOpen(false)} />}

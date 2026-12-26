@@ -204,7 +204,7 @@ function StatGroup({ title, children }: { title: string; children: React.ReactNo
   )
 }
 
-/** Messages per clock minute since the first one Stagehand knows about, up to half an hour. */
+/** Messages in each rolling 60 seconds since the first one Stagehand knows about, up to half an hour. */
 function ChatRateChart({ perMinute, minutes, plotPx }: { perMinute: number; minutes: ChatMinute[]; plotPx: number }) {
   const peak = Math.max(1, ...minutes.map((m) => m.count))
   return (
@@ -231,18 +231,14 @@ function ChatRateChart({ perMinute, minutes, plotPx }: { perMinute: number; minu
           <div className="flex min-h-0 flex-1 gap-0.5 border-t border-b border-t-border border-b-strong">
             {minutes.map((m, i) => (
               <div
-                key={m.start}
+                key={minutes.length - i}
                 data-tooltip-title={`${fmt(m.count)} ${m.count === 1 ? 'message' : 'messages'}`}
-                data-tooltip-desc={i === minutes.length - 1 ? `${formatClock(m.start)}, so far` : formatClock(m.start)}
+                data-tooltip-desc={i === minutes.length - 1 ? 'Last 60s' : `${formatClock(m.start)} to ${formatClock(m.start + 60_000)}`}
                 data-tooltip-side="top"
                 className="group/bar flex min-w-0 flex-1 items-end justify-center"
               >
                 <span
-                  className={cn(
-                    'w-full max-w-6 rounded-t-[3px] bg-[#8b897e] group-hover/bar:bg-foreground',
-                    // The current minute is still filling up.
-                    i === minutes.length - 1 && 'opacity-60'
-                  )}
+                  className="w-full max-w-6 rounded-t-[3px] bg-[#8b897e] group-hover/bar:bg-foreground"
                   style={{ height: `${(m.count / peak) * 100}%` }}
                 />
               </div>
