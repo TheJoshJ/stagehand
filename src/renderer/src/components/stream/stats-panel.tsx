@@ -10,7 +10,8 @@ import { useNow } from '@/hooks/use-now'
 import { useStreamTimes } from '@/hooks/use-clock'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
-import { ObsDisconnected } from '@/components/stream/obs-panel'
+import { ConnectObsLink, ObsDisconnected } from '@/components/stream/obs-panel'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -435,7 +436,7 @@ export function StatsPanel() {
   }
 
   if (signedOut && !audience.length && !output.length) {
-    return <EmptyState title="Connect Twitch to see your chat rate." />
+    return <EmptyState title={<><ConnectTwitchLink /> to see your chat rate.</>} />
   }
 
   return (
@@ -446,7 +447,7 @@ export function StatsPanel() {
             {figures.length > 0 && (
               <StatGroup title="Audience">
                 {signedOut ? (
-                  <EmptyState inline className={GROUP_EMPTY} title="Connect Twitch to see viewers, followers and subscribers." />
+                  <EmptyState inline className={GROUP_EMPTY} title={<><ConnectTwitchLink /> to see viewers, followers and subscribers.</>} />
                 ) : (
                   rows(figures)
                 )}
@@ -457,7 +458,7 @@ export function StatsPanel() {
                 {obsUp ? (
                   rows(output)
                 ) : obsPanelVisible ? (
-                  <EmptyState inline className={GROUP_EMPTY} title="Connect OBS to see bitrate, FPS and dropped frames." />
+                  <EmptyState inline className={GROUP_EMPTY} title={<><ConnectObsLink /> to see bitrate, FPS and dropped frames.</>} />
                 ) : (
                   <div className="flex flex-1 flex-col [&>div]:justify-start [&>div]:px-3 [&>div]:py-4">
                     <ObsDisconnected panelId="stats" />

@@ -138,7 +138,12 @@ export function PluginRow({
           </h3>
           <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
             {item.author && <span className="wrap-anywhere">{item.author}</span>}
-            {!managing && <span className="tabular-nums">v{item.version}</span>}
+            {!managing && (
+              <span className="tabular-nums">
+                v{item.version}
+                {update && <span className="text-foreground"><span aria-hidden> → </span><span className="sr-only"> can be updated to </span>v{update.version}</span>}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -148,7 +153,7 @@ export function PluginRow({
           <span className="hidden text-sm text-muted-foreground tabular-nums @min-[1300px]:block" title={new Date(installed.updatedAt).toLocaleString()}>
             {dateFormat.format(installed.updatedAt)}
           </span>
-          <div className="text-sm">{status}</div>
+          <div className="flex text-sm">{status}</div>
           <div className="flex min-w-0 flex-col gap-1 text-sm wrap-anywhere text-muted-foreground">
             {!error && !unfinished && !update && (upToDate ? 'Up to date' : sourceSummary(installed.source))}
             {error && installed.error && <span className="text-danger">{installed.error}</span>}
@@ -165,7 +170,7 @@ export function PluginRow({
             {item.description || 'No description provided.'}
           </p>
           <span className="hidden text-xs wrap-anywhere text-muted-foreground @min-[1300px]:block" title={tags.join(', ')}>{tags[0] || '—'}</span>
-          <div className="text-xs">{status}</div>
+          <div className="flex text-xs">{status}</div>
         </>
       )}
       <div className="relative grid grid-cols-1">{action}</div>

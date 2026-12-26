@@ -374,13 +374,24 @@ const OBS_PURPOSE: Record<ObsPanelId | 'stats', string> = {
   stats: 'Connect OBS to see bitrate, FPS and dropped frames.'
 }
 
+/** Set up before: connect in place. Otherwise the address and password come first. */
+function useObsConnect() {
+  const { obs } = useDashboard()
+  const { openSettings } = useShell()
+  return () => (obs?.configured ? void window.stagehand.obs.connect().catch(failure) : openSettings())
+}
+
+/** "Connect OBS" as the first words of a sentence, for a pane beside one that has the button. */
+export function ConnectObsLink() {
+  return <InlineLink data-settings-page="OBS Studio" onClick={useObsConnect()}>Connect OBS</InlineLink>
+}
+
 /** Shown wherever a panel needs OBS and it is not connected. */
 export function ObsDisconnected({ panelId }: { panelId: ObsPanelId | 'stats' }) {
   const { obs } = useDashboard()
   const { openSettings } = useShell()
+  const connect = useObsConnect()
   if (obs?.status === 'connecting') return <EmptyState title="Connecting to OBS Studio…" />
-  // Set up before: connect in place. Otherwise the address and password come first.
-  const connect = () => (obs?.configured ? void window.stagehand.obs.connect().catch(failure) : openSettings())
   return (
     <EmptyState
       title={OBS_PURPOSE[panelId]}

@@ -4,6 +4,7 @@ import { IconBrandTwitch } from '@tabler/icons-react'
 import { connectionView } from '@/lib/connection'
 import { useDashboard } from '@/state/dashboard'
 import { Button } from '@/components/ui/button'
+import { InlineLink } from '@/components/ui/empty-state'
 import { Spinner } from '@/components/ui/spinner'
 import { useTwitchConnect } from '@/hooks/use-twitch-connect'
 
@@ -21,7 +22,13 @@ export function ConnectTwitchButton(props: Pick<React.ComponentProps<typeof Butt
   )
 }
 
-/** The title bar's way to connect, whichever panels are open. Of the panes, only Controls repeats it. */
+/** "Connect Twitch" as the first words of a pane's sentence, so the sentence is also the way to do it. */
+export function ConnectTwitchLink() {
+  const { connect, connecting } = useTwitchConnect()
+  return <InlineLink disabled={connecting} onClick={() => void connect()}>Connect Twitch</InlineLink>
+}
+
+/** The title bar's way to connect, whichever panels are open. Of the panes, only Controls repeats the button. */
 export function SignInButton({ size = 'sm' }: { size?: 'xs' | 'sm' }) {
   return (
     <span className="app-no-drag mr-1.5 empty:hidden">

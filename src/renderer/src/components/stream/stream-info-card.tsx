@@ -173,7 +173,7 @@ export function StreamInfoCard() {
               }
             }}
             className={cn(
-              'resize-none text-sm group-data-short/pane:h-[50px] group-data-short/pane:min-h-[50px] group-data-short/pane:py-1 group-data-short/pane:leading-5',
+              'resize-none text-sm group-data-short/pane:min-h-[50px] group-data-short/pane:py-1 group-data-short/pane:leading-5',
               titleDirty && 'border-warn/50'
             )}
           />

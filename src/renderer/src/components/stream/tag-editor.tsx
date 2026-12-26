@@ -60,7 +60,7 @@ export function TagEditor({
               e.stopPropagation()
               onChange(tags.filter((t) => t !== tag))
             }}
-            className="-my-px flex size-6 items-center group-data-short/pane:-ml-1 justify-center rounded-[3px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            className="-my-px flex size-6 items-center group-data-short/pane:-ml-1 group-data-short/pane:pl-1 justify-center rounded-[3px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <IconX className="size-3" />
           </button>

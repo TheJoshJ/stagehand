@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { useTwitchConnect } from '@/hooks/use-twitch-connect'
 import { isValidTwitchLogin, normalizeTwitchLogin } from '@shared/twitch'
 
@@ -61,7 +62,7 @@ export function EmptyConnectPrompt() {
 
   return (
     <EmptyState
-      title="Connect Twitch to see your chat."
+      title={<><ConnectTwitchLink /> to see your chat.</>}
       actions={
         <form
           className="flex w-full max-w-[280px] flex-col gap-2"
