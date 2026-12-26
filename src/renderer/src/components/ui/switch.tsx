@@ -2,8 +2,8 @@ import { Switch as SwitchPrimitive } from '@base-ui/react/switch'
 
 import { cn } from '@/lib/utils'
 
-/** One size everywhere. `size` does nothing: drop it here once obs-panel.tsx stops passing it. */
-function Switch({ className, size: _size, ...props }: SwitchPrimitive.Root.Props & { size?: 'sm' }) {
+/** One size everywhere. */
+function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
   return (
     <SwitchPrimitive.Root
       data-slot="switch"
