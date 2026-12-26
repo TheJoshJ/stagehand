@@ -47,7 +47,7 @@ function RailMarker({ presence }: { presence: Presence }) {
       aria-hidden
       className={cn(
         'absolute top-1/2 -left-1.5 w-[3px] -translate-y-1/2 rounded-r-full',
-        presence === 'on' ? 'h-5 bg-foreground' : 'h-2 bg-muted-foreground'
+        presence === 'on' ? 'h-5 bg-foreground' : 'h-2.5 bg-muted-foreground'
       )}
     />
   )
@@ -56,13 +56,17 @@ function RailMarker({ presence }: { presence: Presence }) {
 /** Three steps of icon brightness back up the bar: closed, open elsewhere, on screen. */
 const presenceClass = (presence?: Presence) => presence && (presence === 'on' ? 'text-foreground' : 'text-muted-foreground')
 
+function RailDivider({ className }: { className?: string }) {
+  return <Separator className={cn('w-6! bg-strong', className)} />
+}
+
 /** A counter or short tag over an icon's corner, or "!" when something in there failed. */
 function RailBadge({ failed, children }: { failed?: boolean; children?: React.ReactNode }) {
   return (
     <span
       aria-hidden
       className={cn(
-        'absolute top-0 left-1/2 ml-1.5 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums ring-2 ring-panel select-none',
+        'absolute -top-0.5 -right-1 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums ring-2 ring-panel select-none',
         failed ? 'bg-danger font-bold text-background' : 'bg-strong text-foreground'
       )}
     >
@@ -126,6 +130,19 @@ function moveFocus(e: React.KeyboardEvent, all: HTMLElement[]) {
   all[(to + all.length) % all.length].focus()
 }
 
+/** The same inside a menu, where typing a letter also jumps to the next name that starts with it. */
+function moveMenuFocus(e: React.KeyboardEvent, all: HTMLElement[]) {
+  moveFocus(e, all)
+  if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey) return
+  const at = all.indexOf(document.activeElement as HTMLElement)
+  const next = [...all.slice(at + 1), ...all.slice(0, at + 1)].find((el) =>
+    el.textContent?.trim().toLowerCase().startsWith(e.key.toLowerCase())
+  )
+  if (!next) return
+  e.preventDefault()
+  next.focus()
+}
+
 /**
  * One Tab stop for the whole rail, as in a toolbar: the arrow keys, Home and End
  * move between its buttons, and Tab goes on to the workspace.
@@ -141,13 +158,32 @@ function useRovingFocus() {
     const stop = to ?? all.find((el) => el.tabIndex === 0) ?? all[0]
     ref.current?.querySelectorAll<HTMLElement>('[data-rail-item]').forEach((el) => (el.tabIndex = el === stop ? 0 : -1))
   }
+  /** The keyboard is in the rail, even while the button it was on is being replaced. */
+  const held = React.useRef(false)
   // After every render: buttons come and go with plugins, updates and the window's height.
-  React.useLayoutEffect(() => settle())
+  React.useLayoutEffect(() => {
+    settle()
+    const at = document.activeElement as HTMLElement | null
+    const lost = !at || at === document.body || (ref.current?.contains(at) && !items().includes(at))
+    if (!held.current || !lost) return
+    // A button that moved into More leaves the keyboard on More; otherwise back to the rail's own stop.
+    const all = items()
+    ;(all.find((el) => el.hasAttribute('data-rail-more')) ?? all.find((el) => el.tabIndex === 0))?.focus({ preventScroll: true })
+  })
   return {
     ref,
     onFocus: (e: React.FocusEvent) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-rail-item]')
-      if (el && ref.current?.contains(el)) settle(el)
+      if (!el || !ref.current?.contains(el)) return
+      held.current = true
+      settle(el)
+    },
+    onBlur: (e: React.FocusEvent) => {
+      const el = e.target as HTMLElement
+      // Focus that left on purpose, not because its button went away.
+      requestAnimationFrame(() => {
+        if (el.isConnected && getComputedStyle(el).visibility !== 'hidden' && !ref.current?.contains(document.activeElement)) held.current = false
+      })
     },
     onKeyDown: (e: React.KeyboardEvent) => {
       // Keys pressed in the More menu bubble here through React, but are not the rail's.
@@ -395,8 +431,9 @@ interface RailEntry {
   onContextMenu?: (e: React.MouseEvent) => void
 }
 
-/** Room the More button needs, including its gap. */
-const MORE_PX = 44
+/** Room the More button needs, including its gap, and with a divider when it starts a group. More only shows once the rail is compact. */
+const MORE_PX = 40
+const MORE_DIVIDED_PX = 53
 
 /**
  * How many entries fit above the More button, measured from the real buttons.
@@ -417,7 +454,10 @@ function useFittingEntries(key: string, footerCount: number, dividers: number) {
       setCompact(nav.clientHeight < roomy)
       const bottoms = items.map((el) => el.offsetTop + el.offsetHeight)
       const all = (bottoms.at(-1) ?? 0) <= list.clientHeight
-      const count = all ? Infinity : bottoms.filter((b) => b <= list.clientHeight - MORE_PX).length
+      const count = all ? Infinity : bottoms.filter((b, i) => {
+            const starts = items[i + 1]?.querySelector('[data-slot="separator"]')
+            return b <= list.clientHeight - (starts ? MORE_DIVIDED_PX : MORE_PX)
+          }).length
       const bottom = all || !count ? 0 : bottoms[count - 1]
       setFit((prev) => (prev.count === count && prev.bottom === bottom ? prev : { count, bottom }))
     }
@@ -444,11 +484,14 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
   const count = failed.length ? undefined : entries.find((e) => e.badge)?.badge
   const names = entries.map((e) => e.label).join(', ')
   return (
-    <div className="absolute inset-x-0 flex justify-center" style={{ top: top + 4 }}>
+    <div className="absolute inset-x-0 flex flex-col items-center" style={{ top: top + 2 }}>
+      {entries[0]?.divider && <RailDivider className="mt-1 mb-2" />}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           aria-label={`More panels and apps (${entries.length})`}
+          aria-haspopup="menu"
           data-rail-item
+          data-rail-more
           data-tooltip-title="More"
           aria-description={failed.length ? `${failed.map((e) => e.label).join(', ')} failed to load` : undefined}
           data-tooltip-desc={failed.length ? `${failed.map((e) => e.label).join(', ')} failed to load` : names}
@@ -460,54 +503,55 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
           {count && <RailBadge>{count.slice(0, 4)}</RailBadge>}
           {presence && <RailMarker presence={presence} />}
         </PopoverTrigger>
-        <PopoverContent side="right" align="end" sideOffset={8} className="max-h-(--available-height) w-max max-w-80 min-w-60 overflow-y-auto p-1 select-none">
-          <div
-            role="menu"
-            aria-label="More panels and apps"
-            className="flex flex-col"
-            onKeyDown={(e) => moveFocus(e, [...e.currentTarget.querySelectorAll<HTMLElement>('button')])}
-          >
-            {entries.map((e, i) => {
-              const where = e.presence && (e.presence === 'on' ? 'On screen' : 'Open')
-              return (
-                <React.Fragment key={e.key}>
-                  {(e.divider || e.action) && i > 0 && <Separator className="my-1" />}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setOpen(false)
-                      e.onClick()
-                    }}
-                    onPointerDown={e.onPointerDown}
-                    onContextMenu={e.onContextMenu}
-                    className={cn(
-                      'relative flex h-8 w-full shrink-0 items-center gap-2.5 rounded-[5px] px-2 text-left text-sm text-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-4 [&>svg]:shrink-0',
-                      e.presence === 'on' ? 'font-medium' : '[&>svg]:text-muted-foreground'
-                    )}
-                  >
-                    {/* The rail's own edge bar, so a row reads like its button would. */}
-                    {e.presence && (
-                      <span
-                        aria-hidden
-                        className={cn('absolute top-1/2 -left-1 w-[3px] -translate-y-1/2 rounded-r-full', e.presence === 'on' ? 'h-4 bg-foreground' : 'h-2 bg-muted-foreground')}
-                      />
-                    )}
-                    {e.icon}
-                    <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                    {e.badge && !e.failed && (
-                      <span className="shrink-0 rounded-[4px] bg-strong px-1 text-2xs leading-4 font-semibold tabular-nums">{e.badge}</span>
-                    )}
-                    {(e.failed || where) && (
-                      <span className={cn('ml-2 shrink-0 text-xs font-normal', e.failed ? 'text-danger' : 'text-muted-foreground')}>
-                        {e.failed ? 'Failed to load' : where}
-                      </span>
-                    )}
-                  </button>
-                </React.Fragment>
-              )
-            })}
-          </div>
+        <PopoverContent
+          role="menu"
+          aria-label="More panels and apps"
+          side="right"
+          align="end"
+          sideOffset={8}
+          className="flex max-h-(--available-height) w-max max-w-80 min-w-60 flex-col overflow-y-auto p-1 select-none"
+          onKeyDown={(e) => moveMenuFocus(e, [...e.currentTarget.querySelectorAll<HTMLElement>('button')])}
+        >
+          {entries.map((e, i) => {
+            const where = e.presence && (e.presence === 'on' ? 'On screen' : 'Open')
+            return (
+              <React.Fragment key={e.key}>
+                {(e.divider || e.action) && i > 0 && <Separator className="my-1" />}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false)
+                    e.onClick()
+                  }}
+                  onPointerDown={e.onPointerDown}
+                  onContextMenu={e.onContextMenu}
+                  className={cn(
+                    'relative flex h-8 w-full shrink-0 items-center gap-2.5 rounded-[5px] px-2 text-left text-sm text-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-4 [&>svg]:shrink-0',
+                    e.presence === 'on' ? 'font-medium' : '[&>svg]:text-muted-foreground'
+                  )}
+                >
+                  {/* The rail's own edge bar, so a row reads like its button would. */}
+                  {e.presence && (
+                    <span
+                      aria-hidden
+                      className={cn('absolute top-1/2 -left-1 w-[3px] -translate-y-1/2 rounded-r-full', e.presence === 'on' ? 'h-4 bg-foreground' : 'h-2 bg-muted-foreground')}
+                    />
+                  )}
+                  {e.icon}
+                  <span className="min-w-0 flex-1 truncate">{e.label}</span>
+                  {e.badge && !e.failed && (
+                    <span className="shrink-0 rounded-[4px] bg-strong px-1 text-2xs leading-4 font-semibold tabular-nums">{e.badge}</span>
+                  )}
+                  {(e.failed || where) && (
+                    <span className={cn('ml-2 shrink-0 text-xs font-normal', e.failed ? 'text-danger' : 'text-muted-foreground')}>
+                      {e.failed ? 'Failed to load' : where}
+                    </span>
+                  )}
+                </button>
+              </React.Fragment>
+            )
+          })}
         </PopoverContent>
       </Popover>
     </div>
@@ -657,7 +701,7 @@ export function AppRail() {
         {entries.map((e, i) => (
           // Entries past the fold keep their place, unseen, so the fit can be measured again.
           <div key={e.key} data-rail-entry className={cn('flex w-full shrink-0 flex-col items-center', i >= count && 'invisible')}>
-            {e.divider && <Separator className="mt-1 mb-2 w-6!" />}
+            {e.divider && <RailDivider className="mt-1 mb-2" />}
             <RailButton
               label={e.label}
               shortcut={e.shortcut}
@@ -680,7 +724,7 @@ export function AppRail() {
         {count < entries.length && <MoreMenu entries={entries.slice(count)} top={bottom} />}
       </div>
 
-      <Separator className="my-2 w-6!" />
+      <RailDivider className="my-2" />
 
       <div className="flex w-full flex-col items-center gap-1 in-data-compact:gap-0.5">
         {apps.manifestUrl && (
