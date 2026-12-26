@@ -471,6 +471,7 @@ if (!gotSingleInstanceLock) {
           pluginManager?.dispatchTwitchEvent(evt, opts?.sourcePluginId)
         }
       },
+      onEventUpdated: (evt) => sendToRenderer(IPC.TWITCH_EVENT_UPDATED, evt),
       onChatReceived: (msg) => {
         sendToRenderer(IPC.TWITCH_CHAT_RECEIVED, msg)
         pluginManager?.dispatchTwitchChat(msg)

@@ -1,11 +1,12 @@
 import { normalizeTwitchLogin } from '@shared/twitch'
-import type { ChatEmoteOccurrence, ChatMessage, StreamEvent } from '@shared/types'
+import type { ChatEmoteOccurrence, ChatMessage, GiftRecipient, StreamEvent } from '@shared/types'
 import {
   normalizeChatBadges,
   parseIrcBadgesTag,
   pickFallbackColor,
   type BadgeResolver
 } from './chatNormalize'
+import { giftEventId } from './giftRecipients'
 
 const IRC_WS_URL = 'wss://irc-ws.chat.twitch.tv:443'
 const RECENT_MESSAGES_URL = 'https://recent-messages.robotty.de/api/v2/recent-messages'
@@ -152,6 +153,7 @@ export interface AnonChatCallbacks {
   onChatDeleted: (messageId: string) => void
   onUserCleared: (userId: string) => void
   onStreamEvent: (event: StreamEvent) => void
+  onGiftRecipient?: (giftId: string, recipient: GiftRecipient) => void
   badgeResolver?: BadgeResolver
 }
 
@@ -399,6 +401,7 @@ export class AnonTwitchChatClient {
             : tierRaw === '3000'
               ? '3000'
               : '1000'
+      const communityGiftId = tags['msg-param-community-gift-id']
       const tierLabel = tier === 'Prime' ? 'Prime' : `Tier ${Number(tier) / 1000}`
 
       if (msgId === 'sub') {
@@ -430,7 +433,7 @@ export class AnonTwitchChatClient {
       } else if (msgId === 'submysterygift') {
         const count = Number(tags['msg-param-mass-gift-count'] || 1)
         this.callbacks.onStreamEvent({
-          id,
+          id: communityGiftId ? giftEventId(communityGiftId) : id,
           type: 'gift_sub',
           timestamp: ts,
           userId,
@@ -439,8 +442,18 @@ export class AnonTwitchChatClient {
           headline: `Gifted ${count} ${tierLabel} Sub${count > 1 ? 's' : ''}!`,
           meta: { tier, giftCount: count }
         })
-      } else if (msgId === 'subgift' && !tags['msg-param-community-gift-id']) {
+      } else if (msgId === 'subgift') {
         const recipient = tags['msg-param-recipient-display-name'] || tags['msg-param-recipient-user-name']
+        if (communityGiftId) {
+          // Part of a batch that already has its own event.
+          if (recipient) {
+            this.callbacks.onGiftRecipient?.(communityGiftId, {
+              userId: tags['msg-param-recipient-id'] || recipient,
+              userDisplayName: recipient
+            })
+          }
+          return
+        }
         this.callbacks.onStreamEvent({
           id,
           type: 'gift_sub',

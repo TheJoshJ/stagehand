@@ -11,6 +11,7 @@ import type {
   ChatMessage,
   ChatSettings,
   EmoteCatalog,
+  GiftRecipient,
   StreamEvent,
   StreamEventType,
   StreamInfo,
@@ -49,6 +50,7 @@ import {
   FollowedChannelsManager,
   sanitizeTwitchAvatarUrl
 } from './followedChannels'
+import { giftEventId, GiftRecipientTracker } from './giftRecipients'
 import { TwitchClipService } from './twitchClipService'
 import { TwitchHelixActions } from './twitchHelixActions'
 import {
@@ -66,6 +68,7 @@ interface TwitchServiceCallbacks {
     event: StreamEvent,
     options?: { silent?: boolean; sourcePluginId?: string }
   ) => void
+  onEventUpdated: (event: StreamEvent) => void
   onChatReceived: (message: ChatMessage) => void
   onChatDeleted: (messageId: string) => void
   onChatHistoryUpdated?: (messages: ChatMessage[]) => void
@@ -97,6 +100,7 @@ export class TwitchService {
   private streamInfo: StreamInfo = { ...EMPTY_STREAM_INFO, tags: [] }
   private chatSettings: ChatSettings = createInitialDemoChatSettings()
   private events: StreamEvent[] = []
+  private giftRecipients = new GiftRecipientTracker()
   private chatHistory: ChatMessage[] = []
   private userMessages = new Map<string, ChatMessage[]>()
   private rawBadgesByMessageId = new Map<string, Record<string, string>>()
@@ -443,14 +447,21 @@ export class TwitchService {
       },
       onStreamEvent: (evt) => {
         this.pushEvent(evt)
-      }
+      },
+      onGiftRecipient: (giftId, recipient) => this.addGiftRecipient(giftId, recipient)
     })
     this.anonClient.start()
   }
 
-  private pushEvent(event: StreamEvent): void {
+  private pushEvent(incoming: StreamEvent): void {
+    const event = this.giftRecipients.attachPending(incoming)
     this.events = [event, ...this.events].slice(0, MAX_EVENTS)
     this.callbacks.onEventReceived(event)
+  }
+
+  private addGiftRecipient(giftId: string, recipient: GiftRecipient): void {
+    const updated = this.giftRecipients.add(this.events, giftId, recipient)
+    if (updated) this.callbacks.onEventUpdated(updated)
   }
 
   /**
@@ -676,7 +687,7 @@ export class TwitchService {
 
       // Live Activity Events via EventSub
       listener.onChannelSubscription(broadcasterId, (evt) => {
-        if (evt.isGift) return // Handled by subscription gift event
+        if (evt.isGift) return // Handled by the chat notification
         this.pushEvent({
           id: `sub-${Date.now()}-${evt.userId}`,
           type: 'sub',
@@ -707,21 +718,30 @@ export class TwitchService {
         })
       })
 
-      listener.onChannelSubscriptionGift(broadcasterId, (evt) => {
-        const gifter = evt.isAnonymous ? 'Anonymous' : (evt.gifterDisplayName ?? 'Someone')
+      // Gifts come from chat notices because only those name the recipients.
+      listener.onChannelChatNotification(broadcasterId, broadcasterId, (evt) => {
+        if (evt.type !== 'community_sub_gift' && evt.type !== 'sub_gift') return
+        const isBatch = evt.type === 'community_sub_gift'
+        if (!isBatch && evt.communityGiftId) {
+          this.addGiftRecipient(evt.communityGiftId, {
+            userId: evt.recipientId,
+            userDisplayName: evt.recipientDisplayName
+          })
+          return
+        }
+        const count = isBatch ? evt.amount : 1
+        const tierLabel = `Tier ${Number(evt.tier) / 1000 || 1}`
         this.pushEvent({
-          id: `gift-${Date.now()}-${evt.gifterId ?? 'anon'}`,
+          id: giftEventId(isBatch ? evt.id : evt.messageId),
           type: 'gift_sub',
           timestamp: Date.now(),
-          userId: evt.gifterId ?? 'anonymous',
-          userName: evt.gifterName ?? 'anonymous',
-          userDisplayName: gifter,
-          headline: `Gifted ${evt.amount} Tier ${Number(evt.tier) / 1000 || 1} Sub${evt.amount > 1 ? 's' : ''}!`,
-          meta: {
-            tier: evt.tier as '1000' | '2000' | '3000',
-            giftCount: evt.amount,
-            isAnonymous: evt.isAnonymous
-          }
+          userId: evt.chatterIsAnonymous ? 'anonymous' : evt.chatterId,
+          userName: evt.chatterIsAnonymous ? 'anonymous' : evt.chatterName,
+          userDisplayName: evt.chatterIsAnonymous ? 'Anonymous' : evt.chatterDisplayName,
+          headline: isBatch
+            ? `Gifted ${count} ${tierLabel} Sub${count > 1 ? 's' : ''}!`
+            : `Gifted a ${tierLabel} Sub to ${evt.recipientDisplayName}!`,
+          meta: { tier: evt.tier, giftCount: count, isAnonymous: evt.chatterIsAnonymous }
         })
       })
 

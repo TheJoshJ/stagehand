@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconRefresh, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconChevronDown, IconRefresh, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { formatNumber, formatRelativeShort } from '@/lib/format'
@@ -55,40 +55,75 @@ const EventCard = React.memo(function EventCard({
   const acked = Boolean(evt.acknowledged)
   const Icon = EVENT_ICON[evt.type] ?? EVENT_ICON.follow
   const name = evt.meta?.isAnonymous ? 'Anonymous' : evt.userDisplayName || evt.userName
+  const recipients = evt.meta?.giftRecipients ?? []
+  const giftCount = evt.meta?.giftCount ?? recipients.length
+  const [expanded, setExpanded] = React.useState(false)
+  const recipientsId = React.useId()
 
   return (
     <div className="relative" style={eventTintVars(evt.type)}>
-      <button
-        type="button"
-        onClick={() => onDismiss(evt.id)}
-        data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
+      <div
         className={cn(
-          'block w-full rounded-md border border-[var(--tint-border)] px-3.5 py-3 pr-10 text-left transition-[opacity,background] outline-none animate-in fade-in-0 slide-in-from-top-1 duration-300',
+          'rounded-md border border-[var(--tint-border)] transition-[opacity,background] animate-in fade-in-0 slide-in-from-top-1 duration-300',
           '[background:linear-gradient(var(--tint),var(--tint)),var(--card)]',
-          'focus-visible:ring-2 focus-visible:ring-ring/60',
           'hover:[background:linear-gradient(var(--tint-hover),var(--tint-hover)),var(--card)]',
           acked && 'opacity-45 hover:opacity-70'
         )}
       >
-        <span className="flex items-baseline gap-2">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Icon aria-hidden className="size-4 shrink-0 text-[var(--tint-accent)]" />
-            <span className="min-w-0 truncate text-[15px] leading-snug font-semibold text-foreground">{name}</span>
-            {evt.meta?.source && (
-              <span className="shrink-0 text-[11px] font-medium text-foreground/45">{evt.meta.source}</span>
-            )}
+        <button
+          type="button"
+          onClick={() => onDismiss(evt.id)}
+          data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
+          className={cn(
+            'block w-full rounded-md px-3.5 py-3 pr-10 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+            recipients.length > 0 && 'pb-1'
+          )}
+        >
+          <span className="flex items-baseline gap-2">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Icon aria-hidden className="size-4 shrink-0 text-[var(--tint-accent)]" />
+              <span className="min-w-0 truncate text-[15px] leading-snug font-semibold text-foreground">{name}</span>
+              {evt.meta?.source && (
+                <span className="shrink-0 text-[11px] font-medium text-foreground/45">{evt.meta.source}</span>
+              )}
+            </span>
+            <span className="ml-auto shrink-0 text-xs text-foreground/55 tabular-nums">
+              {formatRelativeShort(evt.timestamp, now)}
+            </span>
           </span>
-          <span className="ml-auto shrink-0 text-xs text-foreground/55 tabular-nums">
-            {formatRelativeShort(evt.timestamp, now)}
-          </span>
-        </span>
-        <span className="mt-0.5 block text-[14px] leading-snug text-foreground/85">{summaryLine(evt)}</span>
-        {evt.message && (
-          <span className="mt-1.5 block text-[13.5px] leading-snug break-words text-foreground/95 select-text">
-            {evt.message}
-          </span>
+          <span className="mt-0.5 block text-[14px] leading-snug text-foreground/85">{summaryLine(evt)}</span>
+          {evt.message && (
+            <span className="mt-1.5 block text-[13.5px] leading-snug break-words text-foreground/95 select-text">
+              {evt.message}
+            </span>
+          )}
+        </button>
+        {recipients.length > 0 && (
+          <div className="px-3.5 pb-2.5">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={recipientsId}
+              onClick={() => setExpanded((open) => !open)}
+              className="-ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs text-foreground/65 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <IconChevronDown aria-hidden className={cn('size-3.5 transition-transform', !expanded && '-rotate-90')} />
+              {recipients.length < giftCount
+                ? `${recipients.length} of ${giftCount} recipients`
+                : `${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'}`}
+            </button>
+            <ul
+              id={recipientsId}
+              hidden={!expanded}
+              className="mt-1 max-h-48 space-y-0.5 overflow-y-auto pl-4 text-[13.5px] leading-snug text-foreground/95 select-text"
+            >
+              {recipients.map((r) => (
+                <li key={r.userId} className="break-words">{r.userDisplayName}</li>
+              ))}
+            </ul>
+          </div>
         )}
-      </button>
+      </div>
       <Button
         variant="ghost"
         size="icon-xs"

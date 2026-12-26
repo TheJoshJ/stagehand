@@ -140,6 +140,7 @@ export const IPC = {
   TWITCH_CLEAR_EVENTS: 'twitch:clear-events',
   TWITCH_SIMULATE_EVENT: 'twitch:simulate-event',
   TWITCH_EVENT_RECEIVED: 'twitch:event-received',
+  TWITCH_EVENT_UPDATED: 'twitch:event-updated',
 
   // Twitch Chat
   TWITCH_GET_CHAT_HISTORY: 'twitch:get-chat-history',
@@ -333,6 +334,7 @@ export interface StagehandApi {
     clearEvents: () => Promise<void>
     simulateDemoEvent: (type?: StreamEventType) => Promise<StreamEvent | null>
     onEvent: (cb: (event: StreamEvent) => void) => Unsubscribe
+    onEventUpdated: (cb: (event: StreamEvent) => void) => Unsubscribe
 
     getChatHistory: () => Promise<ChatMessage[]>
     sendChatMessage: (message: string, replyParentMessageId?: string) => Promise<ActionResult>

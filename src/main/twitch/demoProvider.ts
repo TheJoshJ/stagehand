@@ -42,6 +42,10 @@ export function createInitialDemoChatSettings(): ChatSettings {
   }
 }
 
+const DEMO_GIFT_RECIPIENTS = ['Pixel_Fox', 'Cobalt_TV', 'sunny_day', 'Maple_Live', 'Lofi_Gamer'].map(
+  (userDisplayName, i) => ({ userId: `u-gift-${i}`, userDisplayName })
+)
+
 export function createInitialDemoEvents(): StreamEvent[] {
   const now = Date.now()
   return [
@@ -75,7 +79,7 @@ export function createInitialDemoEvents(): StreamEvent[] {
       userName: 'night_owl',
       userDisplayName: 'Night_Owl',
       headline: 'Gifted 5 Tier 1 Subs to the community!',
-      meta: { tier: '1000', giftCount: 5 }
+      meta: { tier: '1000', giftCount: 5, giftRecipients: DEMO_GIFT_RECIPIENTS }
     },
     {
       id: 'demo-evt-4',
@@ -241,7 +245,7 @@ export function createSimulatedDemoEvent(forcedType?: StreamEventType): StreamEv
         userName: user.login,
         userDisplayName: user.display,
         headline: 'Gifted 5 Tier 1 Subs!',
-        meta: { tier: '1000', giftCount: 5 }
+        meta: { tier: '1000', giftCount: 5, giftRecipients: DEMO_GIFT_RECIPIENTS }
       }
     case 'redemption':
       return {

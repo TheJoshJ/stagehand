@@ -148,6 +148,11 @@ export type StreamEventType =
   | 'tip'
   | 'custom'
 
+export interface GiftRecipient {
+  userId: string
+  userDisplayName: string
+}
+
 export interface StreamEvent {
   id: string
   type: StreamEventType
@@ -163,6 +168,8 @@ export interface StreamEvent {
     months?: number
     streakMonths?: number
     giftCount?: number
+    /** Fills in after the event, as Twitch names each recipient of a gift batch. */
+    giftRecipients?: GiftRecipient[]
     bits?: number
     rewardTitle?: string
     rewardCost?: number

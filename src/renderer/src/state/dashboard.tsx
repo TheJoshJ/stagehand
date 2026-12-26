@@ -203,6 +203,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
             : [evt, ...prev].sort((a, b) => b.timestamp - a.timestamp).slice(0, MAX_EVENTS)
         )
       }),
+      // Keep local state such as acknowledged, only the event details change.
+      api.twitch.onEventUpdated((evt) =>
+        setEvents((prev) => prev.map((e) => (e.id === evt.id ? { ...e, meta: evt.meta } : e)))
+      ),
       api.twitch.onChatMessage((msg) => setChat((prev) => appendUnique(prev, msg))),
       api.twitch.onChatMessageDeleted((id) =>
         setChat((prev) => prev.map((m) => (m.id === id ? { ...m, deleted: true } : m)))
