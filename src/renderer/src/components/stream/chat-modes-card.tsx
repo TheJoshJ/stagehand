@@ -151,10 +151,10 @@ export function ChatModesCard() {
     <Section title="Chat modes" meta={activeCount ? `${activeCount} on` : 'All off'}>
       <div className="flex flex-col">
         {modes.map((m) => (
-          <div key={m.key} className="flex min-h-10 items-center gap-3 border-b border-border last:border-b-0">
-            <label className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 self-stretch py-2.5" htmlFor={`chat-mode-${m.key}`}>
+          <div key={m.key} className="flex min-h-10 items-center gap-3 border-b group-data-roomy/pane:min-h-[50px] border-border last:border-b-0">
+            <label className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 self-stretch py-2.5 group-data-roomy/pane:flex-col group-data-roomy/pane:justify-center group-data-roomy/pane:gap-0 group-data-roomy/pane:py-1.5" htmlFor={`chat-mode-${m.key}`}>
               <span className="shrink-0 text-xs font-medium text-foreground">{m.label}</span>
-              <span className="hidden truncate text-xs text-muted-foreground @[360px]:inline">{m.hint}</span>
+              <span className="hidden max-w-full truncate text-xs text-muted-foreground @[360px]:inline group-data-roomy/pane:inline">{m.hint}</span>
             </label>
             {m.checked && m.extra}
             <Switch

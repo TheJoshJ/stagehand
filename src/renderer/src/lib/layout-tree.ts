@@ -144,6 +144,41 @@ function createSplit(direction: SplitDirection, children: LayoutNode[], sizes?: 
 
 export type StarterLayout = 'studio' | 'stream' | 'watch' | 'compact' | 'empty'
 
+export const STARTER_NAMES: Readonly<Record<StarterLayout, string>> = {
+  stream: 'Stream desk',
+  studio: 'OBS Studio',
+  watch: 'Watch along',
+  compact: 'Portrait',
+  empty: 'Empty layout'
+}
+
+/** Same splits holding the same tabs; sizes, ids and which tab is in front do not count. */
+export function sameStructure(a: LayoutNode, b: LayoutNode): boolean {
+  if (a.type === 'pane') {
+    return b.type === 'pane' && a.tabs.length === b.tabs.length && a.tabs.every((tab, i) => tab === b.tabs[i])
+  }
+  return (
+    b.type === 'split' &&
+    a.direction === b.direction &&
+    a.children.length === b.children.length &&
+    a.children.every((child, i) => sameStructure(child, b.children[i]))
+  )
+}
+
+export type CurrentLayout =
+  | { kind: 'saved'; id: string; name: string }
+  | { kind: 'starter'; name: string }
+  | { kind: 'custom'; name: string }
+
+/** Which saved or starter layout the workspace matches. The passing viewer card is ignored, as it is when saving. */
+export function identifyLayout(tree: LayoutNode, presets: readonly LayoutPreset[]): CurrentLayout {
+  const current = stripViewerPanel(tree)
+  const saved = presets.find((p) => sameStructure(p.tree, current))
+  if (saved) return { kind: 'saved', id: saved.id, name: saved.name }
+  const starter = (Object.keys(STARTER_NAMES) as StarterLayout[]).find((id) => sameStructure(createStarterLayout(id), current))
+  return starter ? { kind: 'starter', name: STARTER_NAMES[starter] } : { kind: 'custom', name: 'Custom' }
+}
+
 export function createStarterLayout(layout: StarterLayout): LayoutNode {
   switch (layout) {
     case 'studio':

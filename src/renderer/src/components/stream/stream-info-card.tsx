@@ -137,7 +137,7 @@ export function StreamInfoCard() {
       }
     >
       <div
-        className="grid gap-2.5"
+        className="grid gap-2.5 group-data-roomy/pane:gap-3"
         onKeyDown={(e: React.KeyboardEvent) => {
           if ((e.ctrlKey || e.metaKey) && e.key === 's') {
             e.preventDefault()
@@ -166,7 +166,7 @@ export function StreamInfoCard() {
           />
         </div>
 
-        <div className="grid gap-2.5">
+        <div className="grid gap-2.5 group-data-roomy/pane:gap-3">
           <div className="min-w-0">
             <FieldLabel htmlFor="stream-category">Category</FieldLabel>
             <CategoryPicker

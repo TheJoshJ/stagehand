@@ -153,7 +153,7 @@ function Outputs({ obs }: { obs: ObsState }) {
                 <div className="flex min-w-0 flex-1 items-center gap-2 @[560px]:h-6 @[560px]:flex-none @[560px]:px-1">
                   <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', paused ? 'bg-warn' : on ? 'bg-live' : 'bg-[#5a5955]')} />
                   <span className="truncate text-xs font-medium">{label}</span>
-                  <span className={cn('ml-auto shrink-0 text-xs tabular-nums', paused ? 'text-warn' : on ? 'text-live' : 'text-muted-foreground')}>
+                  <span className={cn('ml-auto shrink-0 text-sm font-medium tabular-nums', paused ? 'text-warn' : on ? 'text-live' : 'text-muted-foreground')}>
                     {paused ? 'Paused' : on ? (key === 'record' ? recording : 'On') : 'Off'}
                   </span>
                 </div>
@@ -256,7 +256,7 @@ function Channel({ input, vertical }: { input: ObsInput; vertical: boolean }) {
   )
   const label = <span className={cn('min-w-0 text-xs font-medium', vertical ? 'flex h-8 w-full shrink-0 items-center justify-center text-center' : 'truncate')} title={name}>{vertical ? <span className="line-clamp-2 leading-4 break-words">{name}</span> : name}</span>
   const readout = (
-    <span className={cn('shrink-0 text-xs whitespace-nowrap tabular-nums', muted ? 'text-warn' : 'text-muted-foreground')}>
+    <span className={cn('shrink-0 text-sm font-medium whitespace-nowrap tabular-nums', muted ? 'text-warn' : 'text-muted-foreground')}>
       {muted ? 'Muted' : (value <= SILENT_DB ? '−∞' : value.toFixed(1)) + ' dB'}
     </span>
   )

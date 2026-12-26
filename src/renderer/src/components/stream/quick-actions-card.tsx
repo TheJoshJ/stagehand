@@ -78,7 +78,7 @@ function Tile({
       disabled={disabled}
       aria-pressed={active}
       className={cn(
-        'flex h-9 min-w-0 items-center justify-center gap-2 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45',
+        'flex h-9 group-data-roomy/pane:h-10 min-w-0 items-center justify-center gap-2 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45',
         active
           ? 'border-muted-foreground bg-hover text-foreground'
           : 'border-border bg-raised text-foreground hover:border-strong hover:bg-raised hover:text-foreground'

@@ -84,7 +84,7 @@ export function CategoryPicker({
       <PopoverTrigger
         id={id}
         aria-label={value.name ? `Category: ${value.name}` : 'Category'}
-        className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-field pr-1.5 pl-1.5 text-left text-xs transition-colors outline-none hover:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 data-popup-open:border-strong"
+        className="flex h-9 w-full items-center gap-2 rounded-md border group-data-roomy/pane:h-10 border-border bg-field pr-1.5 pl-1.5 text-left text-xs transition-colors outline-none hover:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 data-popup-open:border-strong"
       >
         <BoxArt url={value.boxArtUrl} className="h-[26px] w-[19px]" />
         <span className={cn('min-w-0 flex-1 truncate', !value.name && 'text-muted-foreground/80')}>

@@ -37,7 +37,7 @@ const RAIL_ITEM =
 
 function RailCaption({ children }: { children: React.ReactNode }) {
   return (
-    <span aria-hidden className="line-clamp-2 w-full text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
+    <span aria-hidden className="line-clamp-2 w-full px-1 text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
       {children}
     </span>
   )
@@ -571,7 +571,7 @@ export function AppRail() {
   return (
     <nav
       aria-label="Panels and apps"
-      className="flex w-[84px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5"
+      className="flex w-[92px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5"
     >
       <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-0.5 overflow-hidden">
         {entries.map((e, i) => (

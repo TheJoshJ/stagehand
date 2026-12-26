@@ -19,7 +19,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { MAX_LAYOUT_PRESETS, MAX_PRESET_NAME } from '@/lib/layout-tree'
+import { identifyLayout, MAX_LAYOUT_PRESETS, MAX_PRESET_NAME, type CurrentLayout } from '@/lib/layout-tree'
 import { connectionView } from '@/lib/connection'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
@@ -145,7 +145,7 @@ const MENU_ROW =
 const SECTION_LABEL = 'px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground'
 
 /** Saved named layouts: apply, delete, save current. */
-function LayoutPresets() {
+function LayoutPresets({ current }: { current: CurrentLayout }) {
   const { presets, savePreset, applyPreset, deletePreset } = useLayout()
   const [naming, setNaming] = React.useState(false)
   const [name, setName] = React.useState('')
@@ -174,30 +174,36 @@ function LayoutPresets() {
   return (
     <>
       <div className={SECTION_LABEL}>Saved layouts</div>
-      {presets.map((p) => (
-        <div key={p.id} className="group/preset relative">
-          <button
-            type="button"
-            onClick={() => applyPreset(p.id)}
-            data-tooltip-title="Apply layout"
-            data-tooltip-desc={p.name}
-            data-tooltip-side="left"
-            className={cn(MENU_ROW, 'pr-7 text-foreground/90 hover:bg-hover')}
-          >
-            <span className="min-w-0 flex-1 truncate">{p.name}</span>
-          </button>
-          <button
-            type="button"
-            aria-label={`Delete ${p.name}`}
-            data-tooltip-title="Delete layout"
-            data-tooltip-side="right"
-            onClick={() => deletePreset(p.id)}
-            className="absolute top-1/2 right-0.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 transition-[opacity,color,background-color] outline-none group-hover/preset:opacity-100 hover:bg-[#3a3937] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <IconX className="size-3" />
-          </button>
-        </div>
-      ))}
+      {presets.map((p) => {
+        const isCurrent = current.kind === 'saved' && current.id === p.id
+        const RowIcon = isCurrent ? IconCheck : IconLayoutDashboard
+        return (
+          <div key={p.id} className="group/preset relative">
+            <button
+              type="button"
+              onClick={() => applyPreset(p.id)}
+              data-tooltip-title="Apply layout"
+              data-tooltip-desc={p.name}
+              data-tooltip-side="left"
+              aria-current={isCurrent || undefined}
+              className={cn(MENU_ROW, 'pr-7 hover:bg-hover')}
+            >
+              <RowIcon className={cn('size-3.5 shrink-0', !isCurrent && 'text-muted-foreground')} />
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={`Delete ${p.name}`}
+              data-tooltip-title="Delete layout"
+              data-tooltip-side="right"
+              onClick={() => deletePreset(p.id)}
+              className="absolute top-1/2 right-0.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 transition-[opacity,color,background-color] outline-none group-hover/preset:opacity-100 hover:bg-[#3a3937] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <IconX className="size-3" />
+            </button>
+          </div>
+        )
+      })}
       {naming ? (
         <form
           className="flex h-7 items-center gap-1 px-0.5"
@@ -248,8 +254,9 @@ function LayoutPresets() {
 }
 
 function LayoutMenu() {
-  const { setLayoutPicker } = useLayout()
+  const { tree, presets, setLayoutPicker } = useLayout()
   const [open, setOpen] = React.useState(false)
+  const current = React.useMemo(() => identifyLayout(tree, presets), [tree, presets])
 
   const choose = (mode: 'choose' | 'empty') => {
     setOpen(false)
@@ -267,6 +274,15 @@ function LayoutMenu() {
         <IconLayoutDashboard />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-56 rounded-md p-1 select-none">
+        <div className={SECTION_LABEL}>Current layout</div>
+        <div className="flex h-7 items-center gap-2 px-2 text-sm">
+          <IconCheck className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate font-medium">{current.name}</span>
+          {current.kind !== 'custom' && (
+            <span className="text-xs text-muted-foreground">{current.kind === 'saved' ? 'Saved' : 'Starter'}</span>
+          )}
+        </div>
+        <div className="my-1 h-px bg-[#2e2e2c]" />
         <button type="button" className={cn(MENU_ROW, 'hover:bg-hover')} onClick={() => choose('choose')}>
           <IconLayoutDashboard className="size-3.5" />
           Starter layouts…
@@ -276,7 +292,7 @@ function LayoutMenu() {
           Empty layout…
         </button>
         <div className="my-1 h-px bg-[#2e2e2c]" />
-        <LayoutPresets />
+        <LayoutPresets current={current} />
       </PopoverContent>
     </Popover>
   )
@@ -289,20 +305,16 @@ export function TitleBar() {
 
   return (
     <header
-      className="app-drag relative flex h-10 shrink-0 items-center gap-3 border-b border-border bg-panel pl-3 select-none"
+      // Equal sides keep the search on the centre of the window, whatever the right one holds.
+      className="app-drag relative grid h-10 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,380px)_minmax(max-content,1fr)] items-center gap-3 border-b border-border bg-panel select-none"
     >
-      <span className="w-[188px] shrink-0 text-sm font-semibold whitespace-nowrap text-foreground">
+      <span className="pl-3 text-sm font-semibold whitespace-nowrap text-foreground">
         Stagehand
       </span>
 
-      {/* Centred on the window like VS Code and Slack, and squeezed before it can touch either side. */}
-      <div className="flex min-w-0 flex-1 justify-center">
-        <div className="w-full max-w-[380px] min-w-0">
-          <CommandTrigger />
-        </div>
-      </div>
+      <CommandTrigger />
 
-      <div className="flex h-full shrink-0 items-center gap-1">
+      <div className="flex h-full items-center gap-1 justify-self-end">
         <SignInButton />
         <UpdatePill />
         <LayoutMenu />

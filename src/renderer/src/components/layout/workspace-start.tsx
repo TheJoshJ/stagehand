@@ -7,6 +7,7 @@ import {
   BUILTIN_PANEL_LABELS,
   BUILTIN_PANELS,
   createStarterLayout,
+  STARTER_NAMES,
   type LayoutNode,
   type StarterLayout
 } from '@/lib/layout-tree'
@@ -15,11 +16,11 @@ import { dragJustEnded, useLayout } from '@/state/layout'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
-const STARTERS: ReadonlyArray<{ id: Exclude<StarterLayout, 'empty'>; name: string; hint: string }> = [
-  { id: 'stream', name: 'Stream desk', hint: 'Controls, stats, activity and chat' },
-  { id: 'studio', name: 'OBS Studio', hint: 'Scenes and audio beside chat' },
-  { id: 'watch', name: 'Watch along', hint: 'Twitch player beside chat' },
-  { id: 'compact', name: 'Portrait', hint: 'Stacked for a vertical monitor' }
+const STARTERS: ReadonlyArray<{ id: Exclude<StarterLayout, 'empty'>; hint: string }> = [
+  { id: 'stream', hint: 'Controls, stats, activity and chat' },
+  { id: 'studio', hint: 'Scenes and audio beside chat' },
+  { id: 'watch', hint: 'Twitch player beside chat' },
+  { id: 'compact', hint: 'Stacked for a vertical monitor' }
 ]
 
 function Diagram({ node }: { node: LayoutNode }) {
@@ -72,13 +73,13 @@ export function WorkspaceStart() {
           <section>
             <Heading>Starter layouts</Heading>
             <div className="flex flex-col gap-2">
-              {starters.map(({ id, name, hint, tree }) => (
+              {starters.map(({ id, hint, tree }) => (
                 <button key={id} type="button" onClick={() => start(id)} className={cn(ROW, 'gap-3 p-2')}>
                   <span aria-hidden className="h-11 w-[72px] shrink-0">
                     <Diagram node={tree} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold">{name}</span>
+                    <span className="block text-sm font-semibold">{STARTER_NAMES[id]}</span>
                     <span className="block text-xs text-muted-foreground">{hint}</span>
                   </span>
                 </button>
