@@ -393,9 +393,12 @@ function ModerateMenu({
   )
 }
 
-/** Shown on hover and for the keyboard, not on a row that merely took focus from a click. */
+/**
+ * Shown on hover and for the keyboard, not on a row that merely took focus from a click.
+ * Faded rather than removed, because an element that leaves the layout drops the focus it is about to get.
+ */
 const ROW_ACTION =
-  'hidden size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none group-focus-visible:flex group-hover:flex group-has-focus-visible:flex hover:bg-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80'
+  'pointer-events-none flex size-6 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 transition-colors outline-none group-focus-visible:pointer-events-auto group-focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100 hover:bg-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80'
 
 export const ChatMessageRow = React.memo(function ChatMessageRow({
   msg,
@@ -563,7 +566,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             // Pointer clicks delete on pointerup; the keyboard and assistive tech get every action by name.
             if (e.detail === 0) setMenuOpen(true)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0 left-0 touch-none hover:text-danger', drag.dragging && 'flex cursor-grabbing bg-strong text-danger', menuOpen && 'flex bg-strong text-foreground')}
+          className={cn(ROW_ACTION, 'absolute top-0 left-0 touch-none hover:text-danger', drag.dragging && 'pointer-events-auto cursor-grabbing bg-strong text-danger opacity-100', menuOpen && 'pointer-events-auto bg-strong text-foreground opacity-100')}
         >
           <IconTrash className="size-3.5" />
         </button>
