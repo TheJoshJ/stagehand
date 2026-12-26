@@ -515,9 +515,9 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       }}
       className={cn(
         'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
-        // Each gutter is as wide as the action it holds, so neither ever covers text: delete left, Reply right.
+        // No action ever covers text: delete has the left gutter, and the first line stops short of Reply.
+        'pr-3',
         readOnly || !ownRoom ? 'pl-3' : 'pl-8',
-        readOnly ? 'pr-3' : 'pr-[38px]',
         tint
           ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[30px]')
           : 'hover:bg-hover/80',
@@ -528,7 +528,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       style={tint ? { background: hexToRgba(tint.color, tint.opacity), borderLeftColor: tint.color } : undefined}
     >
       {msg.replyTo && (
-        <div className="flex min-w-0 items-center gap-1 pb-px text-[round(max(12px,0.84em),1px)] text-muted-foreground">
+        <div className={cn('flex min-w-0 items-center gap-1 pb-px text-[round(max(12px,0.84em),1px)] text-muted-foreground', !readOnly && 'pr-[26px]')}>
           <IconCornerDownRight className="size-[1.15em] shrink-0" />
           <span className="shrink-0">Replying to</span>
           <span className="min-w-0 truncate">
@@ -537,6 +537,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         </div>
       )}
       <div className="break-words">
+        {!readOnly && !msg.replyTo && <span aria-hidden className="float-right h-[1em] w-[26px]" />}
         {showTimestamp && (
           <span className="mr-2 text-[round(max(12px,0.84em),1px)] text-muted-foreground tabular-nums">
             {formatClock(msg.timestamp)}
@@ -552,7 +553,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             actions.onOpenUser(msg)
           }}
           title={`View ${displayName}`}
-          className="-my-[3px] inline-block max-w-[calc(100%-0.6em)] min-w-6 cursor-pointer truncate rounded-[3px] py-[3px] text-left align-bottom font-semibold text-muted-foreground decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
+          className="-my-[3px] inline-block max-w-[calc(100%-26px-0.6em)] min-w-6 cursor-pointer truncate rounded-[3px] py-[3px] text-left align-bottom font-semibold text-muted-foreground decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
           style={{ color: msg.deleted ? undefined : nameColor }}
         >
           {displayName}
@@ -607,7 +608,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       {menuOpen && <ModerateMenu msg={msg} actions={actions} anchor={drag.handleRef} onClose={() => setMenuOpen(false)} />}
 
       {!readOnly && !drag.dragging && (
-        // In the right gutter, clear of the scrollbar.
+        // At the end of the first line, clear of the scrollbar.
         <button
           type="button"
           tabIndex={-1}
