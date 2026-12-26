@@ -68,15 +68,16 @@ const EventRow = React.memo(function EventRow({
     <div
       role="listitem"
       // Wide panes: one line in fixed columns (name and event, message or recipients, time) that fill the pane.
-      className="group/event grid grid-cols-[minmax(0,560px)_auto] justify-start border-b @[720px]:grid-cols-[minmax(0,1fr)_auto] border-border transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
+      // Narrower: the time takes the end of the first line only, and everything after it uses the full width.
+      className="group/event relative border-b border-border @[720px]:grid @[720px]:grid-cols-[minmax(0,1fr)_auto] transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
     >
-      <div className="min-w-0 @[720px]:grid @[720px]:grid-cols-[16px_minmax(0,5fr)_minmax(0,6fr)] @[720px]:gap-x-2.5 @[720px]:pl-3">
+      <div className="max-w-[640px] min-w-0 @[720px]:max-w-none @[720px]:grid @[720px]:grid-cols-[16px_minmax(0,5fr)_minmax(0,6fr)] @[720px]:gap-x-2.5 @[720px]:pl-3">
         <button
           type="button"
           onClick={() => onDismiss(evt.id)}
           data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
           className={cn(
-            'grid w-full grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset @[720px]:-ml-3 @[720px]:w-auto @[720px]:grid-cols-subgrid @[720px]:items-start',
+            'grid w-full grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 py-2 pr-3 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset @[720px]:-ml-3 @[720px]:w-auto @[720px]:grid-cols-subgrid @[720px]:items-start',
             recipients.length > 0 && 'pb-0.5 @[720px]:pb-2',
             recipients.length > 0 && !evt.message ? '@[720px]:col-span-2' : '@[720px]:col-span-full'
           )}
@@ -88,11 +89,13 @@ const EventRow = React.memo(function EventRow({
             style={eventTintVars(evt.type)}
           />
           <span className="min-w-0 @[720px]:contents">
-            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <span className={cn('max-w-full truncate text-sm font-semibold', acked ? 'text-muted-foreground' : 'text-foreground')}>
+            <span className="block min-w-0 text-sm wrap-anywhere">
+              <span aria-hidden className="float-right h-5 w-[58px] @[720px]:hidden" />
+              <span className={cn('mr-2 font-semibold', acked ? 'text-muted-foreground' : 'text-foreground')}>
                 {name}
               </span>
-              <span className="text-xs leading-[1.5] text-pretty break-words text-muted-foreground">
+              {/* Whole on the first line, or whole below it: never a stray last word. */}
+              <span className="inline-block max-w-full text-xs leading-5 text-pretty text-muted-foreground">
                 {summaryLine(evt)}
                 {evt.meta?.source && ` · ${evt.meta.source}`}
               </span>
@@ -135,10 +138,10 @@ const EventRow = React.memo(function EventRow({
           </div>
         )}
       </div>
-      <div className="flex h-9 items-center gap-1 pr-1.5 pl-2 @max-[260px]:h-auto @max-[260px]:flex-col @max-[260px]:items-end @max-[260px]:gap-0 @max-[260px]:pt-2">
+      <div className="absolute top-0 right-[max(0px,calc(100%-640px))] flex h-9 items-center gap-1 pr-1.5 pl-2 @[720px]:static">
         <time
           dateTime={new Date(evt.timestamp).toISOString()}
-          className="min-w-7 text-right text-xs text-muted-foreground tabular-nums @max-[260px]:pr-[5px]"
+          className="min-w-7 text-right text-xs text-muted-foreground tabular-nums"
         >
           {formatRelativeShort(evt.timestamp, now)}
         </time>

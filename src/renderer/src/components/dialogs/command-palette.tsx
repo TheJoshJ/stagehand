@@ -509,7 +509,7 @@ function PaletteBody({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search panels, plugins, sidebar apps and commands…"
+          placeholder="Search panels, apps and actions"
           aria-label="Search commands"
           role="combobox"
           aria-expanded
