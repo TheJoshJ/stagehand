@@ -6,11 +6,11 @@ import {
   IconDots,
   IconExternalLink,
   IconInfoCircle,
-  IconPlus,
   IconPuzzle,
   IconRefresh,
   IconRocket,
-  IconSettings
+  IconSettings,
+  IconWorldPlus
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
@@ -30,12 +30,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { LATEST_RELEASE_URL } from '@shared/constants'
 import type { LeftAppItem, UpdateState } from '@shared/types'
 
-/** Which open-panel marking this build shows; round 1 compares three. */
-const MARK = (import.meta.env.VITE_RAIL ?? 'pill') as 'pill' | 'tile' | 'bar'
-
-/** Icon only: the name pops out beside it on hover or keyboard focus. */
+/** Icon only: the name pops out beside it on hover or keyboard focus. A short window packs them a little closer. */
 const RAIL_ITEM =
-  'relative flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0'
+  'relative flex size-10 [@media(max-height:760px)]:h-9 shrink-0 items-center justify-center rounded-lg text-faint transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0'
 
 /** Names pop out almost at once: they are how you read an icon-only rail. */
 const RAIL_TIP = { 'data-tooltip-side': 'right', 'data-tooltip-delay': 60 } as const
@@ -43,28 +40,21 @@ const RAIL_TIP = { 'data-tooltip-side': 'right', 'data-tooltip-delay': 60 } as c
 /** `on` = on screen now, `behind` = open behind another tab or in its own window. */
 type Presence = 'on' | 'behind'
 
+/** A bar on the window edge, long for what is on screen and short for what is open elsewhere. */
 function RailMarker({ presence }: { presence: Presence }) {
-  if (MARK === 'tile') return null
   return (
     <span
       aria-hidden
       className={cn(
-        'absolute rounded-full transition-[width,height]',
-        presence === 'on' ? 'bg-foreground' : 'bg-muted-foreground',
-        MARK === 'pill'
-          ? cn('bottom-[3px] left-1/2 h-[3px] -translate-x-1/2', presence === 'on' ? 'w-3.5' : 'w-[3px]')
-          : cn('top-1/2 -left-1.5 w-[3px] -translate-y-1/2 rounded-l-none', presence === 'on' ? 'h-5' : 'h-1.5')
+        'absolute top-1/2 -left-1.5 w-[3px] -translate-y-1/2 rounded-r-full',
+        presence === 'on' ? 'h-5 bg-foreground' : 'h-2 bg-muted-foreground'
       )}
     />
   )
 }
 
-const presenceClass = (presence?: Presence) =>
-  presence &&
-  cn(
-    'text-foreground',
-    MARK === 'tile' && (presence === 'on' ? 'bg-strong/70 hover:bg-strong' : 'ring-1 ring-strong ring-inset')
-  )
+/** Three steps of icon brightness back up the bar: closed, open elsewhere, on screen. */
+const presenceClass = (presence?: Presence) => presence && (presence === 'on' ? 'text-foreground' : 'text-muted-foreground')
 
 /** A counter or short tag over an icon's corner. */
 function RailBadge({ strong, children }: { strong?: boolean; children: React.ReactNode }) {
@@ -72,7 +62,7 @@ function RailBadge({ strong, children }: { strong?: boolean; children: React.Rea
     <span
       aria-hidden
       className={cn(
-        'absolute top-0 left-1/2 ml-1 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums ring-2 ring-panel select-none',
+        'absolute top-0 left-1/2 ml-1.5 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums ring-2 ring-panel select-none',
         strong ? 'bg-foreground text-background' : 'bg-strong text-foreground'
       )}
     >
@@ -81,10 +71,16 @@ function RailBadge({ strong, children }: { strong?: boolean; children: React.Rea
   )
 }
 
+/** Something inside failed. */
+function RailFault() {
+  return <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-destructive ring-2 ring-panel" />
+}
+
 function RailButton({
   label,
   shortcut,
   note,
+  count,
   onClick,
   presence,
   selected,
@@ -96,6 +92,8 @@ function RailButton({
   shortcut?: string
   /** State worth words: a failure, waiting updates, or where the panel is open. */
   note?: string
+  /** What the badge shows, for screen readers. */
+  count?: string
   onClick: () => void
   presence?: Presence
   /** The one page that covers the workspace. */
@@ -108,7 +106,7 @@ function RailButton({
       type="button"
       data-rail-item
       aria-label={label}
-      aria-description={note}
+      aria-description={[count, note].filter(Boolean).join(', ') || undefined}
       aria-keyshortcuts={shortcut?.replace('Ctrl ', 'Control+').replace('⌘ ', 'Meta+')}
       onClick={onClick}
       data-tooltip-title={label}
@@ -119,9 +117,18 @@ function RailButton({
       {...rest}
     >
       {children}
-      {presence && <RailMarker presence={presence} />}
+      {(presence || selected) && <RailMarker presence={selected ? 'on' : presence!} />}
     </button>
   )
+}
+
+/** Arrow keys, Home and End move focus through a column of buttons, wrapping at its ends. */
+function moveFocus(e: React.KeyboardEvent, all: HTMLElement[]) {
+  const at = all.indexOf(document.activeElement as HTMLElement)
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key]
+  if (at < 0 || to === undefined || e.ctrlKey || e.metaKey || e.altKey) return
+  e.preventDefault()
+  all[(to + all.length) % all.length].focus()
 }
 
 /**
@@ -148,14 +155,8 @@ function useRovingFocus() {
       if (el && ref.current?.contains(el)) settle(el)
     },
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (!ref.current?.contains(e.target as Node) || e.ctrlKey || e.metaKey || e.altKey) return
-      const all = items()
-      const at = all.indexOf(document.activeElement as HTMLElement)
-      if (at < 0) return
-      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key]
-      if (to === undefined) return
-      e.preventDefault()
-      all[(to + all.length) % all.length]?.focus()
+      // Keys pressed in the More menu bubble here through React, but are not the rail's.
+      if (ref.current?.contains(e.target as Node)) moveFocus(e, items())
     }
   }
 }
@@ -356,7 +357,7 @@ function UpdateRailButton() {
         {indicator && (
           <span
             aria-hidden
-            className={cn('absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-panel', indicator)}
+            className={cn('absolute top-1 right-1 size-2 rounded-full ring-2 ring-panel', indicator)}
           />
         )}
         {update.status === 'downloading' && (
@@ -432,6 +433,10 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
     if (dragging) setOpen(false)
   }, [dragging])
   const presence = entries.some((e) => e.presence === 'on') ? 'on' : entries.some((e) => e.presence) ? 'behind' : undefined
+  const failed = entries.filter((e) => e.failed)
+  // One thing at a time on the button: a failure outranks a count.
+  const count = failed.length ? undefined : entries.find((e) => e.badge)?.badge
+  const names = entries.map((e) => e.label).join(', ')
   return (
     <div className="absolute inset-x-0 flex justify-center" style={{ top: top + 4 }}>
       <Popover open={open} onOpenChange={setOpen}>
@@ -439,14 +444,19 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
           aria-label={`More panels and apps (${entries.length})`}
           data-rail-item
           data-tooltip-title="More"
-          data-tooltip-desc={entries.map((e) => e.label).join(', ')}
+          aria-description={failed.length ? `${failed.map((e) => e.label).join(', ')} failed to load` : undefined}
+          data-tooltip-desc={failed.length ? `${failed.map((e) => e.label).join(', ')} failed to load` : names}
           {...RAIL_TIP}
           className={cn(RAIL_ITEM, presenceClass(presence), 'data-popup-open:bg-hover data-popup-open:text-foreground')}
         >
           <IconDots />
+          {failed.length > 0 && <RailFault />}
+          {count && <RailBadge>{count.slice(0, 4)}</RailBadge>}
           {presence && <RailMarker presence={presence} />}
         </PopoverTrigger>
-        <PopoverContent side="right" align="end" sideOffset={8} className="flex max-h-(--available-height) w-60 flex-col overflow-y-auto p-1 select-none">
+        <PopoverContent side="right" align="end" sideOffset={8} className="flex max-h-(--available-height) w-60 flex-col overflow-y-auto p-1 select-none"
+          onKeyDown={(e) => moveFocus(e, [...e.currentTarget.querySelectorAll<HTMLElement>('button')])}
+        >
           {entries.map((e, i) => (
             <React.Fragment key={e.key}>
               {e.divider && i > 0 && <Separator className="my-1" />}
@@ -589,7 +599,7 @@ export function AppRail() {
     {
       key: 'add-website',
       label: 'Add website',
-      icon: <IconPlus />,
+      icon: <IconWorldPlus />,
       divider: apps.apps.length === 0,
       onClick: openAddApp
     }
@@ -609,7 +619,7 @@ export function AppRail() {
       className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5"
       {...roving}
     >
-      <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden">
+      <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden [@media(max-height:760px)]:gap-0.5">
         {entries.map((e, i) => (
           // Entries past the fold keep their place, unseen, so the fit can be measured again.
           <div key={e.key} data-rail-entry className={cn('flex w-full shrink-0 flex-col items-center', i >= count && 'invisible')}>
@@ -618,6 +628,7 @@ export function AppRail() {
               label={e.label}
               shortcut={e.shortcut}
               note={e.note}
+              count={e.badge}
               presence={e.presence}
               aria-pressed={e.onPointerDown ? e.presence === 'on' : undefined}
               onClick={e.onClick}
@@ -628,7 +639,7 @@ export function AppRail() {
               {/* Plugin-set counter/tag: neutral so it never reads as an error. */}
               {e.badge && !e.failed && <RailBadge>{e.badge.slice(0, 4)}</RailBadge>}
               {/* Healthy apps stay quiet; only a failure earns a mark. */}
-              {e.failed && <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-panel" />}
+              {e.failed && <RailFault />}
             </RailButton>
           </div>
         ))}
@@ -637,7 +648,7 @@ export function AppRail() {
 
       <Separator className="my-2 w-6!" />
 
-      <div className="flex w-full flex-col items-center gap-1">
+      <div className="flex w-full flex-col items-center gap-1 [@media(max-height:760px)]:gap-0.5">
         {apps.manifestUrl && (
           <RailButton
             label="Sync website list"

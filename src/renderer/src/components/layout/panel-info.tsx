@@ -8,8 +8,8 @@ import {
   IconLayoutGrid,
   IconMessage,
   IconMovie,
+  IconScreenShare,
   IconUser,
-  IconVideo,
   IconVolume
 } from '@tabler/icons-react'
 
@@ -31,7 +31,7 @@ const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.Comp
   obs: IconAperture,
   'obs-scenes': IconMovie,
   'obs-audio': IconVolume,
-  'obs-outputs': IconVideo,
+  'obs-outputs': IconScreenShare,
   'apps-empty': IconLayoutGrid
 }
 

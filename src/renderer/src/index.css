@@ -18,6 +18,8 @@
   --secondary-foreground: #2a2a2a;
   --muted: #1b1b19;
   --muted-foreground: #b7b5a9;
+  /* Icons at rest in the sidebar, a step under muted text. */
+  --faint: #8f8d83;
   --accent: #1a1915;
   --accent-foreground: #faf9f5;
   --destructive: #f44336;
@@ -93,6 +95,7 @@
   --text-base--line-height: 1.4;
   --text-lg: 20px;
   --text-lg--line-height: 1.2;
+  --color-faint: var(--faint);
   --color-field: var(--field);
   --color-panel: var(--panel);
   --color-raised: var(--raised);
