@@ -25,9 +25,11 @@ export function PluginIcon({ icon, className }: { icon: PluginFeedEntry['icon'];
   return icon ? <AppIconView icon={icon} className={className} /> : <IconPuzzle className={className} />
 }
 
-export function PluginEnabledSwitch({ plugin, disabled, onChange }: {
+export function PluginEnabledSwitch({ plugin, disabled, bare, onChange }: {
   plugin: InstalledPluginView
   disabled: boolean
+  /** In a table the column heading already says what the switch is. */
+  bare?: boolean
   onChange: (enabled: boolean) => void
 }) {
   return (
@@ -38,7 +40,7 @@ export function PluginEnabledSwitch({ plugin, disabled, onChange }: {
         aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.manifest.name}`}
         onCheckedChange={onChange}
       />
-      {plugin.enabled ? 'Enabled' : 'Disabled'}
+      {!bare && (plugin.enabled ? 'Enabled' : 'Disabled')}
     </label>
   )
 }

@@ -178,7 +178,7 @@ export function PluginRow({
           >
             <IconSettings /> Settings
           </Button>
-          <PluginEnabledSwitch plugin={installed} disabled={!!busy} onChange={setEnabled} />
+          <PluginEnabledSwitch bare plugin={installed} disabled={!!busy} onChange={setEnabled} />
         </>
       )}
     </li>

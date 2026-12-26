@@ -438,7 +438,7 @@ export function PluginDetail({
               </div>
             </div>
             {item.description && (
-              <p className="max-w-[38rem] text-sm leading-5 text-balance wrap-anywhere text-foreground/85">{item.description}</p>
+              <p className="max-w-[48rem] text-sm leading-5 text-pretty wrap-anywhere text-foreground/85">{item.description}</p>
             )}
           </div>
 

@@ -12,6 +12,7 @@ import {
   IconTag,
   IconTrash,
   IconUser,
+  IconUserPlus,
   type Icon
 } from '@tabler/icons-react'
 
@@ -133,7 +134,7 @@ export function TwitchBadges({
 
 const HIGHLIGHT_ICON: Partial<Record<HighlightConditionType, Icon>> = {
   first_message: IconSparkles,
-  messages_under: IconSparkles,
+  messages_under: IconUserPlus,
   returning_chatter: IconHistory,
   mentions_broadcaster: IconAt,
   keyword: IconTag,
