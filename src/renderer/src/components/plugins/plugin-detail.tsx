@@ -252,7 +252,7 @@ function ChangelogCard({ item }: { item: CatalogItem }) {
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold">What's New</h3>
         {item.changelogVersion && blocks[0]?.kind !== 'version' && (
-          <span className="font-mono text-xs text-muted-foreground">v{item.changelogVersion}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">v{item.changelogVersion}</span>
         )}
       </div>
       <div className="space-y-1 text-sm leading-5 wrap-anywhere text-foreground/85 select-text">
@@ -289,12 +289,12 @@ function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) 
   return (
     <aside className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-panel p-3.5">
       <h3 className="text-xs font-medium text-foreground/90">About</h3>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs">
-        <AboutRow label="Version" mono>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs tabular-nums">
+        <AboutRow label="Version">
           v{item.version}
         </AboutRow>
         {plugin?.pendingUpdate && (
-          <AboutRow label="Latest" mono>
+          <AboutRow label="Latest">
             v{plugin.pendingUpdate.version}
           </AboutRow>
         )}
@@ -417,7 +417,7 @@ export function PluginDetail({
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                 <h2 className="min-w-0 truncate text-lg font-semibold tracking-wide text-foreground">{name}</h2>
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">v{item.version}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">v{item.version}</span>
               </div>
               <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                 {item.author && <span>by {item.author}</span>}
@@ -461,6 +461,7 @@ export function PluginDetail({
                 <Button
                   size="sm"
                   variant="outline"
+                  className="tabular-nums"
                   disabled={busy !== null}
                   onClick={() => void withBusy('update', () => onUpdate(plugin))}
                 >
@@ -517,7 +518,7 @@ export function PluginDetail({
 
       {update && update.newPermissions.length > 0 && (
         <div className="flex flex-col gap-1 rounded-md border border-warn/30 bg-warn/[0.06] px-3.5 py-2.5">
-          <span className="flex items-center gap-2 text-sm text-warn">
+          <span className="flex items-center gap-2 text-sm text-warn tabular-nums">
             <IconShield className="size-4 shrink-0" />
             v{update.version} asks for new permissions. You'll review them before updating.
           </span>

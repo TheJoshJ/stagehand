@@ -33,7 +33,7 @@ export function PluginEnabledSwitch({ plugin, disabled, bare, onChange }: {
   onChange: (enabled: boolean) => void
 }) {
   return (
-    <label className="relative inline-flex min-h-7 cursor-pointer items-center gap-2 text-xs text-foreground/85">
+    <label className="relative inline-flex min-h-7 cursor-pointer items-center justify-center gap-2 text-xs text-foreground/85">
       <Switch
         checked={plugin.enabled}
         disabled={disabled}
@@ -59,7 +59,7 @@ export function PluginStatus({ plugin, showUpdate = false, compact = false }: {
   const { dot, label } = PLUGIN_STATUS_STYLE[status]
 
   return (
-    <span className={cn('inline-flex items-center gap-1.5 align-middle', error ? 'text-danger' : setup ? 'text-warn' : 'text-foreground')}>
+    <span className={cn('inline-flex items-center gap-1.5 align-middle', update && 'tabular-nums', error ? 'text-danger' : setup ? 'text-warn' : 'text-foreground')}>
       <span aria-hidden className={cn('grid shrink-0 place-items-center', !compact && 'size-4')}>
         {Icon ? <Icon className="size-4" /> : <span className={cn('size-1.5 rounded-full', dot)} />}
       </span>

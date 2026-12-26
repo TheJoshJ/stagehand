@@ -138,7 +138,7 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <span className="truncate text-base font-medium tracking-wide">{manifest.name}</span>
-            <span className="shrink-0 font-mono text-xs text-muted-foreground">v{manifest.version}</span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">v{manifest.version}</span>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {manifest.author && <span>by {manifest.author}</span>}
@@ -158,9 +158,8 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
       {preview.alreadyInstalledVersion && (
         <div className="flex items-center gap-2 rounded-md border border-border bg-panel px-3 py-2 text-xs">
           <IconDownload className="size-3.5 text-muted-foreground" />
-          <span>
-            Updating <span className="font-mono">v{preview.alreadyInstalledVersion}</span> →{' '}
-            <span className="font-mono text-foreground">v{manifest.version}</span>
+          <span className="tabular-nums">
+            Updating v{preview.alreadyInstalledVersion} → <span className="text-foreground">v{manifest.version}</span>
           </span>
         </div>
       )}
