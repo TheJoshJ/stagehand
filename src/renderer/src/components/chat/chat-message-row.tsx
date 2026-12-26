@@ -437,10 +437,14 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   const row = (
     <div
       ref={rowRef}
+      title={`Sent ${formatClock(msg.timestamp)}`}
+      // Beside the pane, and only once the pointer rests: reading along never raises it.
+      data-tooltip-side="left"
+      data-tooltip-delay="1200"
       className={cn(
         'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors',
         // Both gutters stay free for the row's actions, so hovering never covers or moves text.
-        readOnly ? 'pr-3 pl-3' : ownRoom ? 'pr-[30px] pl-[26px] @[400px]/chat:pr-[54px]' : 'pr-[30px] pl-3',
+        readOnly ? 'pr-3 pl-3' : ownRoom ? 'pr-6 pl-[26px]' : 'pr-6 pl-3',
         tint
           ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[24px]')
           : 'hover:bg-raised',
@@ -454,11 +458,12 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         <div className="flex min-w-0 items-center gap-1 pb-px text-[round(max(12px,0.84em),1px)] text-muted-foreground">
           <IconCornerDownRight className="size-[1.15em] shrink-0" />
           <span className="shrink-0">Replying to</span>
-          <span className="shrink-0 font-semibold text-muted-foreground">@{msg.replyTo.parentUserDisplayName}</span>
-          <span className="truncate">: {msg.replyTo.parentMessageBody}</span>
+          <span className="min-w-0 truncate">
+            <span className="font-semibold">@{msg.replyTo.parentUserDisplayName}</span>: {msg.replyTo.parentMessageBody}
+          </span>
         </div>
       )}
-      <div className="break-words">
+      <div className="text-pretty break-words">
         {showTimestamp && (
           <span className="mr-2 text-[round(max(12px,0.84em),1px)] text-muted-foreground tabular-nums">
             {formatClock(msg.timestamp)}
@@ -471,7 +476,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             e.stopPropagation()
             actions.onOpenUser(msg)
           }}
-          title={`View ${displayName} · sent ${formatClock(msg.timestamp)}`}
+          title={`View ${displayName}`}
           className="-my-[3px] inline-block max-w-full min-w-6 cursor-pointer truncate rounded-[3px] py-[3px] text-left align-bottom font-semibold text-muted-foreground decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
           style={{ color: msg.deleted ? undefined : nameColor }}
         >
@@ -526,34 +531,19 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       {menuOpen && <ModerateMenu msg={msg} actions={actions} anchor={drag.handleRef} onClose={() => setMenuOpen(false)} />}
 
       {!readOnly && !drag.dragging && (
-        <div className="absolute top-0 right-1 flex">
-          {canModerate && !msg.deleted && (
-            // Narrow panes keep the text width: there, delete is first in the moderation menu.
-            <span className="hidden @[400px]/chat:block">
-              <button
-                type="button"
-                aria-label="Delete message"
-                data-tooltip-title="Delete message"
-                onClick={() => void actions.onDelete(msg)}
-                className={cn(ROW_ACTION, 'hover:text-danger')}
-              >
-                <IconTrash className="size-3.5" />
-              </button>
-            </span>
-          )}
-          <button
-            type="button"
-            aria-label="Reply"
-            data-tooltip-title="Reply"
-            onClick={(e) => {
-              e.stopPropagation()
-              actions.onReply(msg)
-            }}
-            className={ROW_ACTION}
-          >
-            <IconArrowBackUp className="size-3.5" />
-          </button>
-        </div>
+        // Shares its column with the scrollbar, so the icon sits clear of the thumb.
+        <button
+          type="button"
+          aria-label="Reply"
+          data-tooltip-title="Reply"
+          onClick={(e) => {
+            e.stopPropagation()
+            actions.onReply(msg)
+          }}
+          className={cn(ROW_ACTION, 'absolute top-0 right-0 pr-1')}
+        >
+          <IconArrowBackUp className="size-3.5" />
+        </button>
       )}
 
       {drag.geometry && drag.view && <ModRail geometry={drag.geometry} view={drag.view} msg={msg} />}

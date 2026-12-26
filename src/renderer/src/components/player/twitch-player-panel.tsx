@@ -1,6 +1,6 @@
 import * as React from 'react'
 import {
-  IconAlertTriangle,
+  IconAlertCircle,
   IconChevronDown,
   IconChevronUp,
   IconDeviceTv,
@@ -362,7 +362,7 @@ function PlayerPlaceholder({
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center select-none">
       {error ? (
         <>
-          <IconAlertTriangle className="size-5 text-danger" />
+          <IconAlertCircle className="size-5 text-danger" />
           <div className="space-y-1">
             <p className="text-sm font-medium text-foreground">#{channel} failed to load</p>
             <p className="max-w-xs text-xs break-words text-muted-foreground">{error}</p>

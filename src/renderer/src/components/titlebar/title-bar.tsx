@@ -100,7 +100,7 @@ function UpdatePill() {
       <button
         type="button"
         onClick={() => openSettings()}
-        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60"
+        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80"
       >
         <IconCloudDownload className="size-3.5" />
         <span className="tabular-nums">Updating {pct}%</span>
@@ -117,7 +117,7 @@ function UpdatePill() {
           data-tooltip-title="Update ready"
           data-tooltip-desc={`v${update.availableVersion} installs after the stream ends — nothing restarts mid-broadcast.`}
           data-tooltip-side="bottom"
-          className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-emerald-300/85 outline-none hover:text-emerald-200 focus-visible:ring-1 focus-visible:ring-ring/60"
+          className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-emerald-300/85 outline-none hover:text-emerald-200 focus-visible:ring-2 focus-visible:ring-ring/80"
         >
           <IconCloudDownload className="size-3.5" />
           Update ready
@@ -127,7 +127,7 @@ function UpdatePill() {
     return (
       <button
         type="button"
-        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-emerald-300/90 outline-none hover:text-emerald-200 focus-visible:ring-1 focus-visible:ring-ring/60"
+        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-emerald-300/90 outline-none hover:text-emerald-200 focus-visible:ring-2 focus-visible:ring-ring/80"
         onClick={() => void window.stagehand.updater.quitAndInstall()}
       >
         <IconRefresh className="size-3.5" />
@@ -262,7 +262,7 @@ function LayoutMenu() {
         aria-label="Layouts"
         data-tooltip-title="Layouts"
         data-tooltip-side="bottom"
-        className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-hover data-popup-open:text-foreground [&_svg]:size-4"
+        className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 data-popup-open:bg-hover data-popup-open:text-foreground [&_svg]:size-4"
       >
         <IconLayoutDashboard />
       </PopoverTrigger>
@@ -326,7 +326,7 @@ export function TitleBar() {
             type="button"
             aria-label="Minimize"
             onClick={() => void api.window.minimize()}
-            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:bg-hover"
+            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
           >
             <IconMinus className="size-3.5" />
           </button>
@@ -334,7 +334,7 @@ export function TitleBar() {
             type="button"
             aria-label={windowState.isMaximized ? 'Restore' : 'Maximize'}
             onClick={() => void api.window.toggleMaximize()}
-            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:bg-hover"
+            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
           >
             {windowState.isMaximized ? <IconCopy className="size-3.5 -scale-x-100" /> : <IconSquare className="size-3" />}
           </button>
@@ -342,7 +342,7 @@ export function TitleBar() {
             type="button"
             aria-label="Close"
             onClick={() => void api.window.close()}
-            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-[#c42b1c] hover:text-white focus-visible:bg-[#c42b1c] focus-visible:text-white"
+            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-[#c42b1c] hover:text-white focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
           >
             <IconX className="size-4" />
           </button>

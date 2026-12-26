@@ -2,7 +2,7 @@ import { ObsOverlayButtons } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
   IconAdjustmentsHorizontal,
-  IconAlertTriangle,
+  IconAlertCircle,
   IconArrowLeft,
   IconDownload,
   IconExternalLink,
@@ -213,7 +213,7 @@ function AppErrorState({
       role="alert"
       className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center"
     >
-      <IconAlertTriangle className="size-5 text-danger" />
+      <IconAlertCircle className="size-5 text-danger" />
       <div className="space-y-1">
         <p className="text-sm font-medium text-foreground">{appName} failed to load</p>
         <p className="max-w-xs text-xs break-words text-muted-foreground select-text">{error}</p>

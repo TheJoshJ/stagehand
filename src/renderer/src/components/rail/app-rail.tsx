@@ -1,10 +1,11 @@
 import * as React from 'react'
 import {
-  IconAlertTriangle,
+  IconAlertCircle,
   IconArrowUpCircle,
   IconBrandGithub,
   IconDots,
   IconExternalLink,
+  IconInfoCircle,
   IconPlus,
   IconPuzzle,
   IconRefresh,
@@ -17,7 +18,8 @@ import { AppIconView } from '@/lib/app-icons'
 import { hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { PanelIcon } from '@/components/layout/panel-info'
-import { appPanelId, BUILTIN_PANEL_LABELS, BUILTIN_PANELS, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
+import { appPanelId, appIdOf, BUILTIN_PANEL_LABELS, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
+import { railShortcut, useRailPanels, useRailShortcuts } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
@@ -31,11 +33,11 @@ import type { LeftAppItem, UpdateState } from '@shared/types'
 
 /** Icon over caption, at every window size; what does not fit moves into the More menu. */
 const RAIL_ITEM =
-  'relative flex min-h-10 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-[18px] [&>svg]:shrink-0'
+  'relative flex min-h-10 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-[18px] [&>svg]:shrink-0'
 
 function RailCaption({ children }: { children: React.ReactNode }) {
   return (
-    <span aria-hidden className="line-clamp-3 w-full text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
+    <span aria-hidden className="line-clamp-2 w-full text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
       {children}
     </span>
   )
@@ -122,13 +124,11 @@ function needsManualDownload(update: UpdateState): boolean {
   )
 }
 
-function UpdateWarning({ children }: { children: React.ReactNode }) {
+function UpdateNote({ failed, children }: { failed?: boolean; children: React.ReactNode }) {
+  const Icon = failed ? IconAlertCircle : IconInfoCircle
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-2 rounded-[5px] border border-amber-500/30 bg-amber-500/[0.07] px-2.5 py-2 text-xs leading-[1.45] text-amber-100/90"
-    >
-      <IconAlertTriangle className="mt-px size-3.5 shrink-0 text-amber-400" />
+    <div role={failed ? 'alert' : undefined} className={cn('flex items-start gap-2 text-xs leading-[1.45]', failed ? 'text-danger' : 'text-muted-foreground')}>
+      <Icon className="mt-px size-3.5 shrink-0" />
       <div className="min-w-0 break-words">{children}</div>
     </div>
   )
@@ -210,10 +210,10 @@ function UpdateRailButton() {
   if (update.status === 'downloaded') {
     body = live ? (
       <>
-        <UpdateWarning>
+        <UpdateNote>
           You're currently live — restarting now will close Stagehand briefly. You can restart now or wait until
           you go offline.
-        </UpdateWarning>
+        </UpdateNote>
         <div className="flex gap-2">
           <Button size="sm" className="min-w-0 flex-1" disabled={busy !== null} onClick={() => void install()}>
             {busy === 'install' ? <Spinner className="text-current" /> : <IconRocket />}
@@ -243,11 +243,11 @@ function UpdateRailButton() {
   } else if (manual) {
     body = (
       <>
-        <UpdateWarning>
+        <UpdateNote failed={Boolean(update.error)}>
           {update.error
             ? update.error
             : "Automatic update isn't available on this build — download the latest installer from GitHub."}
-        </UpdateWarning>
+        </UpdateNote>
         <div className="flex gap-2">
           <Button size="sm" className="min-w-0 flex-1" onClick={() => openRelease(releaseUrl)}>
             <IconBrandGithub />
@@ -432,11 +432,8 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
   )
 }
 
-const STREAM_PANELS = BUILTIN_PANELS.filter((id) => !id.startsWith('obs'))
-const OBS_PANELS = BUILTIN_PANELS.filter((id) => id.startsWith('obs'))
-
 export function AppRail() {
-  const { apps, plugins, obs } = useDashboard()
+  const { apps, plugins } = useDashboard()
   const {
     openAddApp,
     openEditApp,
@@ -449,6 +446,8 @@ export function AppRail() {
     manifestSyncing
   } = useShell()
   const { visiblePanels, panelsInTree, poppedOutPanels, openPanel, beginPanelDrag } = useLayout()
+  const panels = useRailPanels()
+  useRailShortcuts(panels)
   const pluginUpdates = plugins.plugins.filter((p) => p.pendingUpdate).length
   const pluginBadges = React.useMemo(() => {
     const map = new Map<string, string>()
@@ -501,24 +500,26 @@ export function AppRail() {
     return { active, open: docked || poppedOut, poppedOut }
   }
 
-  const builtin = (id: BuiltinPanelId, i: number): RailEntry => {
+  const hintFor = (panelId: DockPanelId, hint: string) => [railShortcut(panels, panelId), hint].filter(Boolean).join(' · ')
+
+  const builtin = (id: BuiltinPanelId): RailEntry => {
     const { active, open, poppedOut } = presence(id)
     return {
       key: id,
       label: id === 'player' ? 'Twitch Player' : id === 'stats' ? 'Stream Stats' : BUILTIN_PANEL_LABELS[id],
       caption: id === 'obs' ? 'OBS' : id === 'obs-audio' ? 'Mixer' : BUILTIN_PANEL_LABELS[id],
       description: descriptions[id],
-      hint: poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out',
+      hint: hintFor(id, poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out'),
       icon: <PanelIcon panelId={id} />,
       active,
       open,
-      divider: id.startsWith('obs') && i === 0,
+      divider: id === 'obs',
       onClick: () => !dragJustEnded() && openPanel(id),
       onPointerDown: (e) => beginPanelDrag(e, id, BUILTIN_PANEL_LABELS[id])
     }
   }
 
-  const appEntry = (app: LeftAppItem, i: number): RailEntry => {
+  const appEntry = (app: LeftAppItem): RailEntry => {
     const panelId = appPanelId(app.id)
     // A popped-out app lives in its own window: clicking focuses it (see `openPanel`).
     const { active, open, poppedOut } = presence(panelId)
@@ -530,13 +531,13 @@ export function AppRail() {
       label: app.name,
       caption: app.name,
       description: failed ? 'Failed to load' : badge ? `${about} · ${badge}` : about,
-      hint: poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out · Right-click for options',
+      hint: hintFor(panelId, poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out · Right-click for options'),
       icon: <AppIconView icon={app.icon} className="size-[18px]" />,
       active,
       open,
       badge,
       failed,
-      divider: i === 0,
+      divider: app === apps.apps[0],
       onClick: () => onAppClick(app.id),
       onPointerDown: (e) => beginPanelDrag(e, panelId, app.name),
       onContextMenu: (e) => void onAppContextMenu(e, app)
@@ -544,9 +545,12 @@ export function AppRail() {
   }
 
   const entries: RailEntry[] = [
-    ...STREAM_PANELS.map(builtin),
-    ...(obs?.configured ? OBS_PANELS.map(builtin) : []),
-    ...apps.apps.map(appEntry),
+    ...panels.flatMap((panelId) => {
+      const appId = appIdOf(panelId)
+      if (!appId) return builtin(panelId as BuiltinPanelId)
+      const app = apps.apps.find((a) => a.id === appId)
+      return app ? appEntry(app) : []
+    }),
     {
       key: 'add-website',
       label: 'Add Website',

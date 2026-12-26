@@ -2,9 +2,8 @@ import * as React from 'react'
 import { IconAlertTriangle, IconMessage } from '@tabler/icons-react'
 
 import { useShell } from '@/state/shell'
-import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/components/ui/empty-state'
-import { PopoutSignInLink } from '@/components/stream/twitch-connect'
+import { EmptyState, InlineLink } from '@/components/ui/empty-state'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { Spinner } from '@/components/ui/spinner'
 import { useTwitchConnect } from '@/hooks/use-twitch-connect'
 
@@ -37,14 +36,10 @@ export function EmptyConnectPrompt() {
   const { openSettings } = useShell()
   return (
     <EmptyState
-      icon={<IconMessage />}
-      title="Your chat appears here."
-      actions={
+      title={
         <>
-          <PopoutSignInLink />
-          <Button size="sm" variant="link" onClick={() => openSettings()}>
-            Watch a channel without signing in
-          </Button>
+          <ConnectTwitchLink /> to see your chat, or <InlineLink onClick={() => openSettings()}>watch a channel</InlineLink> without an
+          account.
         </>
       }
     />

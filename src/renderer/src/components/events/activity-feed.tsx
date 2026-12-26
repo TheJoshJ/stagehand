@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ScrollPane } from '@/components/ui/scroll-pane'
 import { navigateChoices } from '@/components/ui/tab-navigation'
-import { PopoutSignInLink } from '@/components/stream/twitch-connect'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import type { StreamEvent, StreamEventType } from '@shared/types'
 
 type FilterKey = 'all' | 'subs' | 'tips' | 'redemptions' | 'bits' | 'follows' | 'raids'
@@ -338,11 +338,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           }
         />
       ) : !conn.channel && !isDemo ? (
-        <EmptyState
-          icon={<IconActivity />}
-          title="Follows, subs, tips, rewards and raids appear here."
-          actions={<PopoutSignInLink />}
-        />
+        <EmptyState title={<><ConnectTwitchLink /> to see follows, subs, tips, rewards and raids.</>} />
       ) : (
         <EmptyState
           icon={<IconActivity />}

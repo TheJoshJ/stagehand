@@ -63,7 +63,7 @@ function TrustedSites() {
           spellCheck={false}
           className={cn(
             'h-6 min-w-0 flex-1 rounded-[5px] border border-border bg-raised px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-1 focus-visible:ring-ring/40',
-            error && 'border-[#c83232]/60 hover:border-[#c83232]/70 focus-visible:border-[#c83232]/80'
+            error && 'border-danger/60 hover:border-danger/70 focus-visible:border-danger'
           )}
         />
         <button
