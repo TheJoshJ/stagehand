@@ -10,6 +10,7 @@ import { useShell } from '@/state/shell'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
+import { ScrollThumb } from '@/components/ui/scroll-pane'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { GeneralSection, errMsg } from './settings/general-section'
@@ -153,10 +154,9 @@ function SettingsContent({ close }: { close: () => void }) {
         </div>
         {/* Preserve edits and in-progress connections while changing sections. */}
         {pages.map(({ title, Page }, i) => (
-          <div key={title} role="tabpanel" id={`${id}-page-${i}`} aria-labelledby={`${id}-tab-${i}`}
-            hidden={i !== active} tabIndex={0} className="overflow-y-auto px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+          <SettingsPage key={title} role="tabpanel" id={`${id}-page-${i}`} aria-labelledby={`${id}-tab-${i}`} hidden={i !== active}>
             <Page />
-          </div>
+          </SettingsPage>
         ))}
       </div>
       <DialogFooter>
@@ -164,6 +164,19 @@ function SettingsContent({ close }: { close: () => void }) {
         <Button variant="outline" onClick={close}>Close</Button>
       </DialogFooter>
     </DialogContent>
+  )
+}
+
+function SettingsPage({ hidden, children, ...props }: React.ComponentProps<'div'>) {
+  const box = React.useRef<HTMLDivElement>(null)
+  return (
+    <div hidden={hidden} className={cn('relative min-h-0', !hidden && 'flex flex-col')}>
+      <div ref={box} tabIndex={0} {...props}
+        className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        {children}
+      </div>
+      <ScrollThumb box={box} watch={hidden} />
+    </div>
   )
 }
 

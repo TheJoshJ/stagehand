@@ -19,6 +19,7 @@ import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { navigateChoices } from '@/components/ui/tab-navigation'
 import { Input } from '@/components/ui/input'
+import { ScrollThumb } from '@/components/ui/scroll-pane'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { InstalledPluginView, PluginInstallPreview } from '@shared/plugin-types'
 import type { PluginPageSection } from '@shared/types'
@@ -487,55 +488,58 @@ export function PluginsView() {
         )}
       </header>
 
-      <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        {reviewData && (
-          <InstallReviewScreen
-            preview={reviewData}
-            confirming={confirming}
-            onCancel={cancelReview}
-            onConfirm={() => void confirmReview()}
-          />
-        )}
-        <div className={cn('mx-auto w-full max-w-[1520px] px-5 py-3', showDetail && 'h-full')}>
-          {tab === 'sources' ? (
-            <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
-          ) : showDetail && detailItem ? (
-            <div className="mx-auto h-full max-w-[1320px]">
-              <PluginDetail
-                key={`${detailItem.id}:${detailSection}`}
-                item={detailItem}
-                initialSection={detailSection}
-                feeds={plugins.feeds}
-                onPreview={onPreview}
-                onUpdate={onUpdate}
-              />
-            </div>
-          ) : tab === 'installed' ? (
-            <InstalledView
-              items={catalog}
-              query={query}
-              clearQuery={clearQuery}
-              onOpen={openDetail}
-              onPreview={onPreview}
-              onUpdate={onUpdate}
-              onRefresh={() => void refresh()}
-              refreshing={busyRefreshing}
-              goBrowse={() => switchTab('browse')}
-            />
-          ) : (
-            <BrowseView
-              items={catalog}
-              query={query}
-              clearQuery={clearQuery}
-              onOpen={openDetail}
-              onPreview={onPreview}
-              onUpdate={onUpdate}
-              goSources={() => switchTab('sources')}
-              onRefresh={() => void refresh()}
-              refreshing={busyRefreshing}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={bodyRef} className="no-scrollbar @container min-h-0 flex-1 overflow-y-auto">
+          {reviewData && (
+            <InstallReviewScreen
+              preview={reviewData}
+              confirming={confirming}
+              onCancel={cancelReview}
+              onConfirm={() => void confirmReview()}
             />
           )}
+          <div className={cn('mx-auto w-full max-w-[1520px] px-5 py-3', showDetail && 'h-full')}>
+            {tab === 'sources' ? (
+              <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
+            ) : showDetail && detailItem ? (
+              <div className="mx-auto h-full max-w-[1320px]">
+                <PluginDetail
+                  key={`${detailItem.id}:${detailSection}`}
+                  item={detailItem}
+                  initialSection={detailSection}
+                  feeds={plugins.feeds}
+                  onPreview={onPreview}
+                  onUpdate={onUpdate}
+                />
+              </div>
+            ) : tab === 'installed' ? (
+              <InstalledView
+                items={catalog}
+                query={query}
+                clearQuery={clearQuery}
+                onOpen={openDetail}
+                onPreview={onPreview}
+                onUpdate={onUpdate}
+                onRefresh={() => void refresh()}
+                refreshing={busyRefreshing}
+                goBrowse={() => switchTab('browse')}
+              />
+            ) : (
+              <BrowseView
+                items={catalog}
+                query={query}
+                clearQuery={clearQuery}
+                onOpen={openDetail}
+                onPreview={onPreview}
+                onUpdate={onUpdate}
+                goSources={() => switchTab('sources')}
+                onRefresh={() => void refresh()}
+                refreshing={busyRefreshing}
+              />
+            )}
+          </div>
         </div>
+        <ScrollThumb box={bodyRef} />
       </div>
     </section>
   )

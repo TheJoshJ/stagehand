@@ -32,9 +32,9 @@ import { ScrollPane } from '@/components/ui/scroll-pane'
 import { Spinner } from '@/components/ui/spinner'
 import { navigateChoices } from '@/components/ui/tab-navigation'
 import { applyPluginUpdate } from '@/components/plugins/plugin-actions'
-import { PLUGIN_STATUS_STYLE, needsSetup } from '@/components/plugins/plugin-helpers'
+import { needsSetup } from '@/components/plugins/plugin-helpers'
 import { PluginLogsView } from '@/components/plugins/plugin-logs'
-import { FlatTab } from '@/components/plugins/plugin-primitives'
+import { FlatTab, PluginStatus } from '@/components/plugins/plugin-primitives'
 import { PluginSettingsView } from '@/components/plugins/plugin-settings-view'
 import type { InstalledPluginView } from '@shared/plugin-types'
 import type { LeftAppItem } from '@shared/types'
@@ -260,7 +260,6 @@ function PluginSettingsSurface({
     if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true })
   }, [])
 
-  const status = plugin ? PLUGIN_STATUS_STYLE[plugin.status] : null
   const name = plugin?.manifest.name ?? appName
 
   const runUpdate = async () => {
@@ -312,13 +311,12 @@ function PluginSettingsSurface({
           </div>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
-          {plugin && status && (
+          {plugin && (
             <span
               className="mr-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"
-              title={plugin.status === 'error' && plugin.error ? plugin.error : status.label}
+              title={plugin.status === 'error' && plugin.error ? plugin.error : undefined}
             >
-              <span aria-hidden className={cn('size-1.5 rounded-full', status.dot)} />
-              <span className="hidden @md:inline">{status.label}</span>
+              <PluginStatus plugin={plugin} />
               <span className="hidden font-mono text-xs text-muted-foreground/80 @lg:inline">
                 v{plugin.manifest.version}
               </span>
