@@ -239,7 +239,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
         )
       })}
       <div className="flex justify-end">
-        <Button type="submit" size="sm" disabled={saving}>
+        <Button type="submit" size="sm" variant="default" disabled={saving}>
           {saving && <Spinner className="text-current" />}
           Save settings
         </Button>

@@ -1,14 +1,16 @@
 import { ObsOverlayButtons } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
-  IconAdjustmentsHorizontal,
   IconAlertTriangle,
+  IconAlertCircle,
   IconArrowsMaximize,
   IconChevronLeft,
   IconChevronRight,
   IconDownload,
   IconExternalLink,
   IconRefresh,
+  IconShield,
+  IconTool,
   IconTrash,
   IconX
 } from '@tabler/icons-react'
@@ -32,7 +34,6 @@ import {
   needsSetup,
   missingSettings,
   itemTags,
-  runtimeLabel,
   safeImageUrl,
   sourceLabel,
   type CatalogItem,
@@ -40,7 +41,7 @@ import {
   type UpdateFn
 } from './plugin-helpers'
 import { Section } from '@/components/ui/panel'
-import { FlatTab, PluginIcon, StatusDot, Tag } from './plugin-primitives'
+import { FlatTab, PluginIcon, PluginStatus, Tag } from './plugin-primitives'
 import { PermissionLine, PermissionList } from './plugin-install-review'
 import { PluginHotkeysSection, PluginSettingsForm } from './plugin-settings-form'
 import { PluginSettingsView } from './plugin-settings-view'
@@ -195,7 +196,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
         <h3 className="text-sm font-semibold">Screenshots</h3>
         <span className="text-xs text-muted-foreground tabular-nums">{shots.length}</span>
         {shots.length > 1 && (
-          <div className={cn('ml-auto flex gap-1', shots.length === 2 && '@min-[776px]/gallery:hidden')}>
+          <div className={cn('ml-auto flex gap-1', shots.length === 2 && '@min-[680px]/gallery:hidden')}>
             <Button size="icon-sm" variant="outline" aria-label="Previous preview"
               onClick={() => setFirst((start + shots.length - 1) % shots.length)}>
               <IconChevronLeft />
@@ -207,7 +208,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
           </div>
         )}
       </div>
-      <div aria-live="polite" className={cn('grid gap-4', shots.length > 1 && '@min-[776px]/gallery:grid-cols-2')}>
+      <div aria-live="polite" className={cn('grid gap-4', shots.length > 1 && '@min-[680px]/gallery:grid-cols-2')}>
         {visible.map(({ url, label }, i) => (
           <button
             key={i}
@@ -216,7 +217,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
             onClick={() => setSelected(url)}
             className={cn(
               'group/shot flex min-w-0 cursor-zoom-in flex-col overflow-hidden rounded-md border border-border bg-panel text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring',
-              i === 1 && 'hidden @min-[776px]/gallery:flex'
+              i === 1 && 'hidden @min-[680px]/gallery:flex'
             )}
           >
             <span className="flex h-9 w-full items-center justify-between gap-2 border-b border-border bg-raised px-3 text-sm font-medium">
@@ -231,7 +232,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
               draggable={false}
               referrerPolicy="no-referrer"
               onError={() => setFailed(previous => new Set(previous).add(url))}
-              className="mx-auto max-h-[min(620px,max(530px,65vh))] w-full object-contain"
+              className="h-56 w-full object-cover object-top"
             />
           </button>
         ))}
@@ -247,12 +248,12 @@ function ChangelogCard({ item }: { item: CatalogItem }) {
   return (
     <section className="flex min-w-0 flex-col gap-2.5 rounded-md border border-border bg-panel p-3.5">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-xs font-medium text-foreground/90">What's New</h3>
-        {item.changelogVersion && (
+        <h3 className="text-sm font-semibold">What's New</h3>
+        {item.changelogVersion && item.changelog.split('\n', 1)[0] !== `v${item.changelogVersion}` && (
           <span className="font-mono text-xs text-muted-foreground">v{item.changelogVersion}</span>
         )}
       </div>
-      <p className="text-xs leading-relaxed break-words whitespace-pre-wrap text-foreground/80 select-text [scrollbar-width:thin]">
+      <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/85 select-text">
         {item.changelog}
       </p>
     </section>
@@ -289,10 +290,7 @@ function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) 
         </AboutRow>
         {plugin && (
           <AboutRow label="Status">
-            <span className="inline-flex items-center gap-1.5">
-              <StatusDot plugin={plugin} />
-              {runtimeLabel(plugin)}
-            </span>
+            <PluginStatus plugin={plugin} />
           </AboutRow>
         )}
         {plugin && <AboutRow label="Panel">{plugin.manifest.ui ? 'Yes' : 'Background only'}</AboutRow>}
@@ -413,10 +411,7 @@ export function PluginDetail({
                   <span aria-hidden className="text-muted-foreground">
                     ·
                   </span>
-                  <span className={cn('flex items-center gap-1.5', plugin.enabled && plugin.status === 'error' && 'text-danger')}>
-                    <StatusDot plugin={plugin} />
-                    {runtimeLabel(plugin)}
-                  </span>
+                  <PluginStatus plugin={plugin} />
                 </>
               )}
             </div>
@@ -429,8 +424,8 @@ export function PluginDetail({
             <div className="flex flex-wrap items-center gap-2 @2xl:max-w-[60%] @2xl:justify-end [&>button]:text-xs">
               {plugin.enabled && <ObsOverlayButtons id={plugin.id} />}
               {unfinished && tab !== 'settings' && (
-                <Button size="sm" onClick={showSettings}>
-                  <IconAdjustmentsHorizontal />
+                <Button size="sm" variant="default" onClick={showSettings}>
+                  <IconTool />
                   Finish setup
                 </Button>
               )}
@@ -447,8 +442,8 @@ export function PluginDetail({
                   disabled={busy !== null}
                   onClick={() => void withBusy('update', () => onUpdate(plugin))}
                 >
-                  {busy === 'update' ? <Spinner className="text-current" /> : <IconDownload />}
-                  Update to v{update.version}
+                  {busy === 'update' ? <Spinner className="text-current" /> : update.newPermissions.length ? <IconShield /> : <IconDownload />}
+                  {update.newPermissions.length ? 'Review update' : 'Update to'} v{update.version}
                 </Button>
               )}
               <label className="flex h-7 items-center gap-2 rounded-md border border-border px-2.5 text-xs text-foreground/85">
@@ -481,7 +476,7 @@ export function PluginDetail({
               </Button>
               <Button
                 size="sm"
-                variant={armed ? 'warning' : 'outline'}
+                variant={armed ? 'destructive' : 'outline'}
                 disabled={busy === 'uninstall'}
                 onClick={uninstall}
                 aria-label={armed ? `Click again to uninstall ${name}` : `Uninstall ${name}`}
@@ -492,7 +487,7 @@ export function PluginDetail({
             </div>
           ) : (
             <div className="flex shrink-0 flex-col gap-1.5 @2xl:items-end">
-              <Button size="sm" disabled={busy !== null || !entry} onClick={install}>
+              <Button size="sm" variant="default" disabled={busy !== null || !entry} onClick={install}>
                 {busy === 'install' ? <Spinner className="text-current" /> : <IconDownload />}
                 Install
               </Button>
@@ -504,7 +499,8 @@ export function PluginDetail({
 
       {update && update.newPermissions.length > 0 && (
         <div className="flex flex-col gap-1 rounded-md border border-warn/30 bg-warn/[0.06] px-3.5 py-2.5">
-          <span className="text-sm text-warn">
+          <span className="flex items-center gap-2 text-sm text-warn">
+            <IconShield className="size-4 shrink-0" />
             v{update.version} asks for new permissions. You'll review them before updating.
           </span>
           <ul className="flex flex-col">
@@ -520,18 +516,18 @@ export function PluginDetail({
           <FlatTab active={tab === 'about'} onClick={() => setSection('about')}>About</FlatTab>
           <FlatTab active={tab === 'settings'} onClick={showSettings}>
             Settings
-            {unfinished && <span aria-label="Setup not finished" className="size-1.5 rounded-full bg-warn" />}
+            {unfinished && <IconAlertTriangle aria-label="Needs setup" className="size-3.5 text-warn" />}
           </FlatTab>
           <FlatTab active={tab === 'logs'} onClick={() => setSection('logs')}>
             Logs
-            {plugin.status === 'error' && <span aria-label="Error" className="size-1.5 rounded-full bg-danger" />}
+            {plugin.status === 'error' && <IconAlertCircle aria-label="Error" className="size-3.5 text-danger" />}
           </FlatTab>
         </div>
       )}
 
       {plugin?.status === 'error' && plugin.error && (tab !== 'settings' || setup) && (
         <p role="alert" className="flex items-center gap-2 rounded-md border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger select-text">
-          <IconAlertTriangle className="size-4 shrink-0" />{plugin.error}
+          <IconAlertCircle className="size-4 shrink-0" />{plugin.error}
         </p>
       )}
       {plugin && tab === 'settings' && (setup ? (
@@ -548,7 +544,7 @@ export function PluginDetail({
             <p className="text-sm leading-5 text-muted-foreground">{item.description}</p>
             <AboutCard item={item} feeds={feeds} />
             {plugin.manifest.setupUi && (
-              <Button variant="outline" onClick={() => setShowPluginPage(true)}>Open {name} configuration panel</Button>
+              <Button variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => setShowPluginPage(true)}>Open {name} configuration panel</Button>
             )}
           </aside>
         </div>

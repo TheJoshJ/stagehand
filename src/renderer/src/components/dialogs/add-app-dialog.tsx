@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAlertTriangle, IconCheck, IconPlus, IconRefresh, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
+import { IconAlertCircle, IconCheck, IconPlus, IconRefresh, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { AppIconView, HERO_ICON_LIST, searchHeroIcons } from '@/lib/app-icons'
@@ -461,7 +461,7 @@ export function AddAppDialog() {
                 className="font-mono text-xs"
                 aria-invalid={touched && !urlValid}
               />
-              {touched && !urlValid && <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs text-danger"><IconAlertTriangle className="size-4" />Enter a valid URL.</p>}
+              {touched && !urlValid && <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs text-danger"><IconAlertCircle className="size-4" />Enter a valid URL.</p>}
             </div>
             <div>
               <SubLabel htmlFor="app-desc">Description <span className="font-normal text-muted-foreground">(optional)</span></SubLabel>
@@ -514,7 +514,7 @@ export function AddAppDialog() {
               {iconMode === 'heroicon' && <HeroIconPicker value={heroName} onChange={setHeroName} />}
               {iconMode === 'image' && <ImageUploadPicker value={imageDataUrl} onChange={setImageDataUrl} />}
               {touched && iconMode === 'image' && !imageDataUrl && (
-                <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs text-danger"><IconAlertTriangle className="size-4" />Choose an image.</p>
+                <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs text-danger"><IconAlertCircle className="size-4" />Choose an image.</p>
               )}
             </div>
             <label
@@ -532,7 +532,7 @@ export function AddAppDialog() {
             {isEdit && (
               <Button
                 type="button"
-                variant={removeArmed ? 'warning' : 'outline'}
+                variant={removeArmed ? 'destructive' : 'outline'}
                 className="mr-auto"
                 onClick={() => void remove()}
                 disabled={removing || submitting}
@@ -542,7 +542,7 @@ export function AddAppDialog() {
               </Button>
             )}
             <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-            <Button type="submit" form="add-app-form" disabled={submitting || removing || (touched && !canSubmit)}>
+            <Button variant="default" type="submit" form="add-app-form" disabled={submitting || removing || (touched && !canSubmit)}>
               {submitting ? <Spinner className="text-current" /> : isEdit ? <IconCheck /> : <IconPlus />}
               {isEdit ? 'Save' : 'Add'}
             </Button>

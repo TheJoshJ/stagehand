@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAdjustmentsHorizontal, IconAlertTriangle, IconDownload, IconExternalLink } from '@tabler/icons-react'
+import { IconDownload, IconExternalLink, IconSettings, IconShield, IconTool } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { appPanelId } from '@/lib/layout-tree'
@@ -16,15 +16,17 @@ import {
   hasSettings,
   itemTags,
   needsSetup,
-  runtimeLabel,
+  sourceSummary,
   missingSettings,
   type CatalogItem,
   type PreviewFn,
   type UpdateFn
 } from './plugin-helpers'
-import { PluginIcon, StatusDot } from './plugin-primitives'
+import { PluginIcon, PluginStatus } from './plugin-primitives'
 
 export type ListTab = 'browse' | 'installed'
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 export function PluginRow({
   item,
@@ -92,15 +94,9 @@ export function PluginRow({
 
   const managing = mode === 'installed'
   const error = installed?.enabled && installed.status === 'error'
-  const warning = unfinished || (!managing && update)
-  const status = installed && (
-    <span className={cn('flex items-center gap-1.5', error ? 'text-danger' : warning ? 'text-warn' : 'text-foreground')}>
-      <span className="grid size-4 shrink-0 place-items-center" aria-hidden>
-        {error || warning ? <IconAlertTriangle className="size-4" /> : <StatusDot plugin={installed} />}
-      </span>
-      {error ? 'Error' : unfinished ? 'Needs setup' : !managing && update ? `v${update.version} available` : runtimeLabel(installed)}
-    </span>
-  )
+  const upToDate = installed?.source.type === 'feed' && item.feed?.url === installed.source.feedUrl &&
+    item.feed.lastSyncedAt && !item.feed.error && entry?.version === item.version
+  const status = installed && <PluginStatus plugin={installed} showUpdate={!managing} />
   const configurable = installed && hasSettings(installed)
   const action = !installed ? (
     <Button data-list-control="action" size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
@@ -108,12 +104,12 @@ export function PluginRow({
     </Button>
   ) : update ? (
     <Button data-list-control="action" size="sm" variant="outline" disabled={!!busy} onClick={doUpdate}>
-      {busy === 'update' ? <Spinner /> : <IconDownload />}
+      {busy === 'update' ? <Spinner /> : newPermCount ? <IconShield /> : <IconDownload />}
       {newPermCount ? 'Review update' : 'Update'}
     </Button>
   ) : unfinished ? (
     <Button data-list-control="action" size="sm" variant="outline" className="text-warn" onClick={configure}>
-      <IconAdjustmentsHorizontal /> Finish setup
+      <IconTool /> Finish setup
     </Button>
   ) : error ? (
     <Button data-list-control="action" size="sm" variant="outline" onClick={() => onOpen(item.id, 'logs')}>View logs</Button>
@@ -149,10 +145,13 @@ export function PluginRow({
       </div>
       {managing && installed ? (
         <>
-          <span className="text-sm tabular-nums">v{item.version}</span>
+          <span className="text-sm tabular-nums wrap-anywhere">v{item.version}</span>
+          <span className="hidden text-sm text-muted-foreground tabular-nums @min-[1300px]:block" title={new Date(installed.updatedAt).toLocaleString()}>
+            {dateFormat.format(installed.updatedAt)}
+          </span>
           <div className="text-sm">{status}</div>
           <div className="flex min-w-0 flex-col gap-1 text-sm wrap-anywhere text-muted-foreground">
-            {!error && !unfinished && !update && (installed.manifest.ui ? 'Workspace panel' : 'Background only')}
+            {!error && !unfinished && !update && (upToDate ? 'Up to date' : sourceSummary(installed.source))}
             {error && installed.error && <span className="text-danger">{installed.error}</span>}
             {unfinished && <span className="text-warn">Missing {missingSettings(installed).join(', ')}</span>}
             {update && <span className="text-warn">
@@ -162,10 +161,10 @@ export function PluginRow({
         </>
       ) : (
         <>
-          <p className="line-clamp-2 text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85" title={item.description}>
+          <p className="text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85">
             {item.description || 'No description provided.'}
           </p>
-          <span className="text-xs wrap-anywhere text-muted-foreground" title={tags.join(', ')}>{tags[0] || '—'}</span>
+          <span className="hidden text-xs wrap-anywhere text-muted-foreground @min-[1300px]:block" title={tags.join(', ')}>{tags[0] || '—'}</span>
           <div className="text-xs">{status}</div>
         </>
       )}
@@ -177,7 +176,7 @@ export function PluginRow({
             onClick={() => onOpen(item.id, 'settings')}
             aria-label={`${item.name} settings`}
           >
-            <IconAdjustmentsHorizontal /> Settings
+            <IconSettings /> Settings
           </Button>
           <Switch
             className="relative justify-self-center"
@@ -193,7 +192,10 @@ export function PluginRow({
 }
 
 export function rowLayout(mode: ListTab) {
-  return cn('grid items-center gap-x-4 px-4', mode === 'installed'
-    ? 'grid-cols-[minmax(216px,1fr)_80px_112px_minmax(180px,1.35fr)_124px_96px_56px]'
-    : 'grid-cols-[minmax(232px,1fr)_minmax(0,3fr)_112px_120px_124px]')
+  return cn(
+    'grid items-center gap-x-3 px-3 @min-[1300px]:gap-x-4 @min-[1300px]:px-4',
+    mode === 'installed'
+      ? 'grid-cols-[minmax(212px,1fr)_78px_112px_minmax(174px,1.1fr)_128px_96px_56px] @min-[1300px]:grid-cols-[minmax(224px,1fr)_100px_140px_132px_minmax(220px,1.05fr)_128px_100px_64px]'
+      : 'grid-cols-[minmax(208px,1fr)_minmax(0,3fr)_104px_128px] @min-[1300px]:grid-cols-[232px_minmax(0,1fr)_104px_116px_128px]'
+  )
 }

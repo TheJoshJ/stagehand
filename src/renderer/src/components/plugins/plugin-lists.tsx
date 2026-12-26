@@ -1,6 +1,8 @@
 import * as React from 'react'
 import {
+  IconAlertCircle,
   IconAlertTriangle,
+  IconShield,
   IconChevronRight,
   IconDownload,
   IconPuzzle,
@@ -25,9 +27,21 @@ function PluginList({ mode, count, children }: { mode: ListTab; count: number; c
       <div className={cn(rowLayout(mode), 'sticky top-0 z-10 h-8 rounded-t-md border-b border-border bg-raised text-xs font-medium text-muted-foreground')}>
         <span>Plugin ({count})</span>
         {mode === 'installed' ? (
-          <><span>Version</span><span>Status</span><span>Details</span><span className="col-span-2 text-center">Actions</span><span className="text-center">Enabled</span></>
+          <>
+            <span>Version</span>
+            <span className="hidden @min-[1300px]:block">Updated</span>
+            <span>Status</span>
+            <span>Details</span>
+            <span className="col-span-2 flex items-center gap-2 after:h-px after:flex-1 after:bg-strong">Actions</span>
+            <span className="text-center">Enabled</span>
+          </>
         ) : (
-          <><span>Description</span><span>Category</span><span>Status</span><span className="text-center">Action</span></>
+          <>
+            <span>Description</span>
+            <span className="hidden @min-[1300px]:block">Category</span>
+            <span>Status</span>
+            <span>Action</span>
+          </>
         )}
       </div>
       <ul className="divide-y divide-border overflow-hidden rounded-b-md">{children}</ul>
@@ -181,7 +195,7 @@ export function InstalledView({
   }
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {pending.length > 0 && <UpdatesBar pending={pending} onRefresh={onRefresh} refreshing={refreshing} />}
       <div className="flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
         <span>{installed.length} installed</span>
@@ -190,9 +204,12 @@ export function InstalledView({
         </span>
         <span>{runningCount} running</span>
         {errorCount > 0 && (
-          <span className="inline-flex items-center gap-1 text-danger">
-            <IconAlertTriangle className="size-3.5" /> {errorCount} in error
-          </span>
+          <>
+            <span aria-hidden>·</span>
+            <span className="inline-flex items-center gap-1 text-danger">
+              <IconAlertCircle className="size-3.5" /> {errorCount} in error
+            </span>
+          </>
         )}
         {unfinishedCount > 0 && (
           <>
@@ -295,7 +312,8 @@ function UpdatesBar({
   return (
     <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-panel py-1.5 pr-1.5 pl-3">
       <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
-        <span className="font-medium text-foreground tabular-nums">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+          <IconDownload className="size-3.5" />
           {updateCount} plugin update{updateCount === 1 ? '' : 's'} available
         </span>
         {reviewCount > 0 && (
@@ -304,7 +322,7 @@ function UpdatesBar({
               ·
             </span>
             <span className="flex items-center gap-1 text-xs text-warn tabular-nums">
-              <IconAlertTriangle className="size-3.5 text-warn" />
+              <IconShield className="size-3.5 text-warn" />
               {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review before installation
             </span>
           </>

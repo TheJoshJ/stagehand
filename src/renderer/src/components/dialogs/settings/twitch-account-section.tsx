@@ -1,6 +1,6 @@
 import * as React from 'react'
 import {
-  IconAlertTriangle,
+  IconAlertCircle,
   IconBrandTwitch,
   IconCheck,
   IconChevronRight,
@@ -425,18 +425,19 @@ export function BroadcasterLogin() {
 
       {showError && (
         <p className="wrap-anywhere text-xs text-danger" title={auth.error}>
-          <IconAlertTriangle className="mr-1 inline size-4" />{auth.error}
+          <IconAlertCircle className="mr-1 inline size-4" />{auth.error}
         </p>
       )}
 
       {!customOpen && (
         <Button
+          variant="default"
           className="w-full"
           disabled={anyConnecting || busy !== null}
           onClick={() => void connectStagehand()}
         >
           {stagehandStarting ? <Spinner className="text-current" /> : <IconBrandTwitch />}
-          {stagehandStarting ? 'Starting Twitch login…' : 'Connect with Twitch'}
+          {stagehandStarting ? 'Starting Twitch login…' : 'Connect Twitch'}
         </Button>
       )}
 
@@ -515,11 +516,12 @@ export function BroadcasterLogin() {
               <div className="flex items-center gap-1.5">
                 <Button
                   type="submit"
+                  variant="default"
                   disabled={!canConnectCustom || anyConnecting}
                   className="flex-1"
                 >
                   {customConnecting ? <Spinner className="text-current" /> : <IconBrandTwitch />}
-                  {customConnecting ? 'Waiting for Twitch…' : 'Connect to Twitch'}
+                  {customConnecting ? 'Waiting for Twitch…' : 'Connect Twitch'}
                 </Button>
                 {customConnecting && (
                   <Button type="button" variant="ghost" onClick={() => void cancelConnect()}>

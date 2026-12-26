@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAlertTriangle, IconChevronDown, IconInfoCircle } from '@tabler/icons-react'
+import { IconAlertCircle, IconAlertTriangle, IconChevronDown } from '@tabler/icons-react'
 
 import { registerNativeSlot, type NativeSlotLayer } from '@/lib/native-views'
 import { cn } from '@/lib/utils'
@@ -36,7 +36,7 @@ function PluginPageHost({ plugin, layer }: { plugin: InstalledPluginView; layer:
 }
 
 function Notice({ tone, children }: { tone: 'error' | 'setup'; children: React.ReactNode }) {
-  const Icon = tone === 'error' ? IconAlertTriangle : IconInfoCircle
+  const Icon = tone === 'error' ? IconAlertCircle : IconAlertTriangle
   return (
     <div
       role="status"

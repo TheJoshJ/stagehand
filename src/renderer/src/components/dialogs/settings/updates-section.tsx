@@ -1,6 +1,6 @@
 import * as React from 'react'
 import {
-  IconAlertTriangle,
+  IconDownload,
   IconBrandGithub,
   IconCheck,
   IconCloudDownload,
@@ -39,7 +39,7 @@ export function ManualUpdateNotice() {
         role="alert"
         className="flex items-start gap-2.5 rounded-[5px] border border-warn/30 bg-warn/[0.07] px-3 py-2.5"
       >
-        <IconAlertTriangle className="mt-px size-3.5 shrink-0 text-warn" />
+        <IconDownload className="mt-px size-3.5 shrink-0 text-warn" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-medium text-warn">

@@ -1,4 +1,4 @@
-import { IconAlertTriangle } from '@tabler/icons-react'
+import { IconAlertCircle } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { defaultObsConfig } from '@shared/obs'
 import { useDashboard } from '@/state/dashboard'
@@ -69,14 +69,14 @@ export function ObsConnection({ onboarding = false }: { onboarding?: boolean }) 
       </label>
       {obs.error ? (
         <p role="alert" className="flex items-center gap-2 text-danger">
-          <IconAlertTriangle className="size-4 shrink-0" />{obs.error}
+          <IconAlertCircle className="size-4 shrink-0" />{obs.error}
         </p>
       ) : onboarding && connected && <p role="status" className="text-live">Connected{obs.scene && ` · ${obs.scene}`}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {obs.configured && <Button size="sm" variant="outline" className="mr-auto" onClick={() => { setAddress(undefined); setPassword(''); setAuto(undefined); void api.forget() }}>Forget connection</Button>}
         {(connected || busy || obs.error) && <Button size="sm" variant="outline" onClick={() => api.disconnect()}>Disconnect</Button>}
         {!connected && !busy && <Button size="sm" variant="outline" disabled={testing} onClick={test}>{testing ? 'Checking…' : 'Test connection'}</Button>}
-        <Button size="sm" disabled={busy || testing} onClick={connect}>{connected ? 'Save & reconnect' : busy ? 'Connecting…' : 'Connect OBS'}</Button>
+        <Button size="sm" variant="default" disabled={busy || testing} onClick={connect}>{connected ? 'Save & reconnect' : busy ? 'Connecting…' : 'Connect OBS'}</Button>
       </div>
       {!onboarding && obs.configured && (
         <fieldset className="grid gap-1.5 border-t border-border pt-1">

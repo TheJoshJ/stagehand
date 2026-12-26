@@ -1,7 +1,7 @@
 import * as React from 'react'
 import {
-  IconAdjustmentsHorizontal, IconAlertTriangle, IconBrowser, IconBrandTwitch, IconBroadcast,
-  IconDownload, IconRestore, IconSettings
+  IconAdjustmentsHorizontal, IconAlertCircle, IconBrowser, IconBrandTwitch, IconVideo,
+  IconDownload, IconKeyboard, IconRestore, IconSettings
 } from '@tabler/icons-react'
 
 import { formatRelativeLong } from '@/lib/format'
@@ -34,7 +34,7 @@ function Updates() {
           </div>
           <UpdateButton />
         </div>
-        {update.status === 'error' && !update.availableVersion && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-danger"><IconAlertTriangle className="size-4" />{update.error}</p>}
+        {update.status === 'error' && !update.availableVersion && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-danger"><IconAlertCircle className="size-4" />{update.error}</p>}
       </Section>
       <ManualUpdateNotice />
     </>
@@ -59,11 +59,43 @@ function Reset() {
   )
 }
 
+const modifier = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
+const shortcuts = [
+  { label: 'Open the command palette', keys: [modifier, 'K'] },
+  { label: 'Open or focus a panel in sidebar order', keys: [modifier, '1–9'] },
+  { label: 'Close the focused workspace tab', keys: [modifier, 'W'] },
+  { label: 'Undo the last activity dismissal when not typing', keys: [modifier, 'Z'] },
+  { label: 'Save stream info while editing it', keys: [modifier, 'S'] },
+  { label: 'Go back in Plugins or close a dialog', keys: ['Esc'] }
+]
+
+function KeyboardShortcuts() {
+  return (
+    <Section title="Keyboard shortcuts" className="p-0">
+      <dl className="divide-y divide-border">
+        {shortcuts.map(({ label, keys }) => (
+          <div key={label} className="flex min-h-11 items-center justify-between gap-4 py-2">
+            <dt className="text-sm">{label}</dt>
+            <dd className="flex shrink-0 gap-1">
+              {keys.map(key => (
+                <kbd key={key} className="inline-flex h-6 min-w-6 items-center justify-center rounded border border-strong bg-hover px-1.5 font-sans text-xs font-medium">
+                  {key}
+                </kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  )
+}
+
 const pages = [
   { title: 'Twitch', Icon: IconBrandTwitch, Page: TwitchAccountSection },
-  { title: 'OBS Studio', Icon: IconBroadcast, Page: ObsConnectionSection },
+  { title: 'OBS Studio', Icon: IconVideo, Page: ObsConnectionSection },
   { title: 'Sidebar apps', Icon: IconBrowser, Page: RailAppsSection },
   { title: 'General', Icon: IconAdjustmentsHorizontal, Page: GeneralSection },
+  { title: 'Keyboard shortcuts', Icon: IconKeyboard, Page: KeyboardShortcuts },
   { title: 'Updates', Icon: IconDownload, Page: Updates },
   { title: 'Reset', Icon: IconRestore, Page: Reset }
 ]
@@ -94,11 +126,11 @@ function SettingsContent({ close }: { close: () => void }) {
   }
 
   return (
-    <DialogContent className="h-[452px] sm:max-w-[760px]">
+    <DialogContent className="h-[452px] sm:max-w-[776px]">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><IconSettings className="size-4" /> Settings</DialogTitle>
       </DialogHeader>
-      <div className="grid min-h-0 flex-1 grid-cols-[180px_minmax(0,1fr)] max-sm:grid-cols-[124px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[196px_minmax(0,1fr)] max-sm:grid-cols-[152px_minmax(0,1fr)]">
         <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" onKeyDown={navigate}
           className="flex flex-col gap-1 overflow-y-auto border-r border-border bg-panel p-3">
           {pages.map(({ title, Icon }, i) => (

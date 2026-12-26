@@ -487,7 +487,7 @@ export function PluginsView() {
         )}
       </header>
 
-      <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto">
+      <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {reviewData && (
           <InstallReviewScreen
             preview={reviewData}

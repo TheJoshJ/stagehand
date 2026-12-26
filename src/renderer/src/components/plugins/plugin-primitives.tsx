@@ -1,11 +1,11 @@
 import * as React from 'react'
-import { IconAlertTriangle, IconPuzzle } from '@tabler/icons-react'
+import { IconAlertCircle, IconAlertTriangle, IconDownload, IconPuzzle } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
 import type { InstalledPluginView, PluginFeedEntry } from '@shared/plugin-types'
 
-import { PLUGIN_STATUS_STYLE } from './plugin-helpers'
+import { needsSetup, PLUGIN_STATUS_STYLE, runtimeLabel } from './plugin-helpers'
 
 export function Tag({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
@@ -24,10 +24,22 @@ export function PluginIcon({ icon, className }: { icon: PluginFeedEntry['icon'];
   return icon ? <AppIconView icon={icon} className={className} /> : <IconPuzzle className={className} />
 }
 
-export function StatusDot({ plugin }: { plugin: InstalledPluginView }) {
-  if (plugin.enabled && plugin.status === 'error') return <IconAlertTriangle aria-hidden className="size-4 text-danger" />
+/** Keep runtime and setup states identical in lists, the page header and the About card. */
+export function PluginStatus({ plugin, showUpdate = false }: { plugin: InstalledPluginView; showUpdate?: boolean }) {
+  const error = plugin.enabled && plugin.status === 'error'
+  const setup = !error && needsSetup(plugin)
+  const update = showUpdate && !error && !setup ? plugin.pendingUpdate : null
+  const Icon = error ? IconAlertCircle : setup ? IconAlertTriangle : update ? IconDownload : null
   const dot = plugin.enabled ? PLUGIN_STATUS_STYLE[plugin.status].dot : 'bg-muted-foreground/40'
-  return <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} />
+
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 align-middle', error ? 'text-danger' : setup || update ? 'text-warn' : 'text-foreground')}>
+      <span aria-hidden className="grid size-4 shrink-0 place-items-center">
+        {Icon ? <Icon className="size-4" /> : <span className={cn('size-1.5 rounded-full', dot)} />}
+      </span>
+      {setup ? 'Needs setup' : update ? `v${update.version} available` : runtimeLabel(plugin)}
+    </span>
+  )
 }
 
 export function BuiltInTag() {

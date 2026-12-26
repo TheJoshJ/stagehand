@@ -1,7 +1,8 @@
 import * as React from 'react'
 import {
   IconBolt,
-  IconBroadcast,
+  IconVideo,
+  IconInfoCircle,
   IconGavel,
   IconKey,
   IconKeyboard,
@@ -28,7 +29,7 @@ const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; n
   'twitch:events:read': { label: 'Read Twitch stream events (subs, redemptions, bits, raids)', Icon: IconBolt },
   'twitch:chat:read': { label: 'Read Twitch chat messages', Icon: IconMessage },
   'twitch:chat:send': { label: 'Send Twitch chat messages & announcements', Icon: IconSend },
-  'twitch:stream:read': { label: 'Read stream title, category & live status', Icon: IconBroadcast },
+  'twitch:stream:read': { label: 'Read stream title, category & live status', Icon: IconInfoCircle },
   'twitch:stream:write': { label: 'Edit stream title, category, tags & markers', Icon: IconPencil },
   'twitch:mod': { label: 'Moderate chat (delete, timeout, ban, unban)', Icon: IconGavel },
   'activity:write': {
@@ -37,17 +38,17 @@ const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; n
     Icon: IconBolt
   },
   secrets: { label: 'Access its own encrypted secrets', Icon: IconKey },
-  overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconBroadcast },
+  overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconVideo },
   hotkeys: {
     label: 'Global keyboard shortcuts',
     note: 'Trigger plugin actions with system-wide hotkeys while Stagehand is in the background',
     Icon: IconKeyboard
   },
-  'obs:read': { label: 'Read OBS scenes, audio, outputs and events', Icon: IconBroadcast },
-  'obs:scenes': { label: 'Change the live OBS scene and transition', Icon: IconBroadcast },
-  'obs:audio': { label: 'Mute and adjust OBS audio inputs', Icon: IconBroadcast },
-  'obs:outputs': { label: 'Start or stop broadcasts, recordings, replays and virtual camera', Icon: IconBroadcast },
-  'obs:sources': { label: 'Add browser overlays and change OBS source visibility', Icon: IconBroadcast },
+  'obs:read': { label: 'Read OBS scenes, audio, outputs and events', Icon: IconVideo },
+  'obs:scenes': { label: 'Change the live OBS scene and transition', Icon: IconVideo },
+  'obs:audio': { label: 'Mute and adjust OBS audio inputs', Icon: IconVideo },
+  'obs:outputs': { label: 'Start or stop broadcasts, recordings, replays and virtual camera', Icon: IconVideo },
+  'obs:sources': { label: 'Add browser overlays and change OBS source visibility', Icon: IconVideo },
   'plugins:bus': {
     label: 'Cross-plugin automation',
     note: 'Listen for events from other plugins and invoke their exposed actions',
@@ -206,7 +207,7 @@ export function InstallReviewScreen({
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" disabled={confirming} onClick={onCancel}>Cancel</Button>
-          <Button disabled={confirming} onClick={onConfirm}>
+          <Button variant="default" disabled={confirming} onClick={onConfirm}>
             {confirming && <Spinner className="text-current" />}
             {preview.alreadyInstalledVersion ? 'Approve & update' : 'Approve & install'}
           </Button>

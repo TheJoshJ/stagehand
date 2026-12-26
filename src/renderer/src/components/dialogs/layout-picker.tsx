@@ -2,7 +2,7 @@ import { BroadcasterLogin } from './settings/twitch-account-section'
 import { ObsConnection } from './settings/obs-connection'
 import { useDashboard } from '@/state/dashboard'
 import * as React from 'react'
-import { IconBrandTwitch, IconBroadcast, IconCheck, IconPlus } from '@tabler/icons-react'
+import { IconBrandTwitch, IconVideo, IconCheck, IconPlus } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BUILTIN_PANEL_LABELS, createStarterLayout, type BuiltinPanelId, type LayoutNode, type StarterLayout } from '@/lib/layout-tree'
@@ -105,12 +105,12 @@ function PickerContent({ mode, cancel, apply }: {
                 aria-pressed={selected === id}
                 onClick={() => select(id)}
                 className={cn('flex flex-col gap-1 rounded-md border bg-background p-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                  selected === id ? 'border-primary bg-primary/[0.05]' : 'border-border hover:border-muted-foreground')}
+                  selected === id ? 'border-foreground bg-raised' : 'border-border hover:border-muted-foreground')}
               >
                 <span aria-hidden className="mb-1 block h-24 w-full"><Diagram node={tree} /></span>
                 <span className="flex w-full items-center justify-between text-sm font-semibold">
                   {name}
-                  {selected === id && <IconCheck className="size-4 text-[#ff8a80]" />}
+                  {selected === id && <IconCheck className="size-4 text-foreground" />}
                 </span>
                 <span className="text-xs text-muted-foreground">{hint}</span>
               </button>
@@ -126,15 +126,15 @@ function PickerContent({ mode, cancel, apply }: {
                 <div className="mr-auto flex flex-wrap items-center gap-2">
                   <span className="text-xs text-muted-foreground">Optional</span>
                   <Button ref={twitchButton} variant="outline" onClick={() => setSetup('twitch')}>
-                    <IconBrandTwitch />{auth.status === 'connected' ? 'Twitch connected' : 'Sign in to Twitch'}
+                    <IconBrandTwitch />{auth.status === 'connected' ? 'Twitch connected' : 'Connect Twitch'}
                   </Button>
                   <Button ref={obsButton} variant="outline" onClick={() => setSetup('obs')}>
-                    <IconBroadcast />{obs?.status === 'connected' ? 'OBS connected' : 'Connect OBS Studio'}
+                    <IconVideo />{obs?.status === 'connected' ? 'OBS connected' : 'Connect OBS'}
                   </Button>
                 </div>
               )}
               {!welcome && <Button variant="ghost" onClick={cancel}>Cancel</Button>}
-              <Button onClick={() => apply(selected)}>
+              <Button variant="default" onClick={() => apply(selected)}>
                 {welcome ? 'Start workspace' : selected === 'empty' ? 'Empty layout' : 'Apply layout'}
               </Button>
             </>
