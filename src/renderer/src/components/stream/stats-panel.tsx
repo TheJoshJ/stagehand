@@ -9,8 +9,8 @@ import { readStorage, writeStorage } from '@/lib/storage'
 import { useNow } from '@/hooks/use-now'
 import { useStreamTimes } from '@/hooks/use-clock'
 import { useDashboard } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
 import { ObsDisconnected } from '@/components/stream/obs-panel'
-import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -172,13 +172,13 @@ const BAR_ICON_BTN =
   'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 data-popup-open:bg-hover data-popup-open:text-foreground'
 
 /** Height a reading gets before the chart is given any. */
-const ROW_PX = 40
+const ROW_PX = 30
 /** Group heading and padding around the readings. */
 const GROUP_PX = 40
-const PLOT_MAX_PX = 110
+const PLOT_MAX_PX = 60
 const PLOT_MIN_PX = 44
 /** Everything in the chart section but the plot itself. */
-const CHART_FRAME_PX = 76
+const CHART_FRAME_PX = 60
 /** Audience and OBS output sit side by side from here. */
 const WIDE_PX = 340
 
@@ -208,22 +208,22 @@ function StatGroup({ title, children }: { title: string; children: React.ReactNo
 function ChatRateChart({ perMinute, minutes, plotPx }: { perMinute: number; minutes: ChatMinute[]; plotPx: number }) {
   const peak = Math.max(1, ...minutes.map((m) => m.count))
   return (
-    <section className="flex shrink-0 flex-col border-t border-border px-3 pt-2 pb-3 first:border-t-0">
-      <div className="flex h-7 shrink-0 items-baseline justify-between gap-3 leading-7">
+    <section className="flex shrink-0 flex-col border-t border-border px-3 pt-1.5 pb-2.5 first:border-t-0">
+      <div className="flex h-6 shrink-0 items-baseline justify-between gap-3 leading-6">
         <h3 className="min-w-0 truncate text-xs font-semibold text-foreground">Chat messages per minute</h3>
         <span className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
           <span className="text-xs text-muted-foreground @max-[260px]:hidden">Last 60s</span>
-          <span className="text-base leading-7 font-semibold">{fmt(perMinute)}</span>
+          <span className="text-base leading-6 font-semibold">{fmt(perMinute)}</span>
         </span>
       </div>
       <div
         role="img"
         aria-label={`Messages per minute since ${formatClock(minutes[0].start)}: ${minutes.map((m) => m.count).join(', ')}`}
-        className="mt-1 flex gap-2 text-2xs text-muted-foreground tabular-nums"
-        // 20px of it is the time axis.
-        style={{ height: plotPx + 20 }}
+        className="flex gap-2 text-2xs text-muted-foreground tabular-nums"
+        // 18px of it is the time axis.
+        style={{ height: plotPx + 18 }}
       >
-        <div className="flex shrink-0 flex-col justify-between pb-5 text-right leading-none">
+        <div className="flex shrink-0 flex-col justify-between pb-[18px] text-right leading-none">
           <span>{fmt(peak)}</span>
           <span>0</span>
         </div>
@@ -244,7 +244,7 @@ function ChatRateChart({ perMinute, minutes, plotPx }: { perMinute: number; minu
               </div>
             ))}
           </div>
-          <div className="flex h-5 shrink-0 items-end justify-between leading-none">
+          <div className="flex h-[18px] shrink-0 items-end justify-between leading-none">
             <span>{formatClock(minutes[0].start)}</span>
             {minutes.length > 1 && <span>Now</span>}
           </div>
@@ -342,6 +342,7 @@ export function StatsHeaderActions() {
 export function StatsPanel() {
   const { streamInfo, auth, obsTelemetry } = useDashboard()
   const { visible } = useStatVisibility()
+  const { visiblePanels } = useLayout()
   const { uptime, recording } = useStreamTimes()
   const now = useNow(2000)
   const rate = chatRate(now)
@@ -361,6 +362,8 @@ export function StatsPanel() {
 
   const telemetry = obsTelemetry ?? (isDemo ? demoTelemetry(now) : null)
   const obsUp = Boolean(telemetry?.connected)
+  // The OBS panel on screen already offers to connect.
+  const obsPanelVisible = [...visiblePanels].some((id) => id.startsWith('obs'))
   const obsStreaming = obsUp && Boolean(telemetry?.streaming)
 
   const values: Record<StatId, StatValue> = {
@@ -429,7 +432,7 @@ export function StatsPanel() {
   }
 
   if (signedOut && !audience.length && !output.length) {
-    return <EmptyState title={<><ConnectTwitchLink /> to see your chat rate.</>} />
+    return <EmptyState title="Your chat rate will appear here." />
   }
 
   return (
@@ -440,7 +443,7 @@ export function StatsPanel() {
             {figures.length > 0 && (
               <StatGroup title="Audience">
                 {signedOut ? (
-                  <EmptyState inline className="flex-1" title={<><ConnectTwitchLink /> to see viewers, followers and subscribers.</>} />
+                  <EmptyState inline className="flex-1" title="Viewers, followers and subscribers will appear here." />
                 ) : (
                   rows(figures)
                 )}
@@ -450,6 +453,8 @@ export function StatsPanel() {
               <StatGroup title="OBS output">
                 {obsUp ? (
                   rows(output)
+                ) : obsPanelVisible ? (
+                  <EmptyState inline className="flex-1" title="Bitrate, FPS and dropped frames will appear here." />
                 ) : (
                   <ObsDisconnected panelId="stats" />
                 )}

@@ -111,8 +111,8 @@ export function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className={cn('border-b border-border px-3 pt-2 pb-3 last:border-b-0 group-data-roomy/pane:pt-3 group-data-roomy/pane:pb-4', className)}>
-      <div className="mb-1.5 flex min-h-7 items-center gap-2">
+    <section className={cn('border-b border-border px-3 pt-2 pb-3 last:border-b-0 group-data-roomy/pane:pt-3 group-data-roomy/pane:pb-4 group-data-short/pane:pt-1.5 group-data-short/pane:pb-2', className)}>
+      <div className="mb-1.5 flex min-h-7 items-center gap-2 group-data-short/pane:mb-1">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {meta && <span className="min-w-0 truncate text-xs text-muted-foreground">{meta}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>

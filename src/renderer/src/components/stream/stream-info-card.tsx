@@ -14,6 +14,11 @@ import type { StreamInfo } from '@shared/types'
 
 const MAX_TITLE = 140
 
+/** Short panes set the label beside its field. */
+const FIELD =
+  'min-w-0 @[400px]:group-data-short/pane:grid @[400px]:group-data-short/pane:grid-cols-[56px_minmax(0,1fr)] @[400px]:group-data-short/pane:items-center @[400px]:group-data-short/pane:gap-2'
+const FIELD_LABEL = '@[400px]:group-data-short/pane:mb-0'
+
 interface Draft {
   title: string
   categoryId: string
@@ -137,7 +142,7 @@ export function StreamInfoCard() {
       }
     >
       <div
-        className="grid gap-2.5 group-data-roomy/pane:gap-3"
+        className="grid grid-cols-[minmax(0,1fr)] gap-2.5 group-data-roomy/pane:gap-3 group-data-short/pane:gap-2"
         onKeyDown={(e: React.KeyboardEvent) => {
           if ((e.ctrlKey || e.metaKey) && e.key === 's') {
             e.preventDefault()
@@ -146,7 +151,12 @@ export function StreamInfoCard() {
         }}
       >
         <div>
-          <FieldLabel htmlFor="stream-title" hint={remaining <= 20 ? <span className={cn(remaining <= 10 && 'text-warn')}>{remaining} left</span> : null}>
+          <FieldLabel
+            htmlFor="stream-title"
+            // Short panes leave it to the heading right above, until the count has something to say.
+            className={cn(remaining > 20 && 'group-data-short/pane:sr-only')}
+            hint={remaining <= 20 ? <span className={cn(remaining <= 10 && 'text-warn')}>{remaining} left</span> : null}
+          >
             Title
           </FieldLabel>
           <Textarea
@@ -162,13 +172,16 @@ export function StreamInfoCard() {
                 void save()
               }
             }}
-            className={cn('resize-none text-sm', titleDirty && 'border-warn/50')}
+            className={cn(
+              'resize-none text-sm group-data-short/pane:no-scrollbar group-data-short/pane:h-9 group-data-short/pane:min-h-9 group-data-short/pane:overflow-y-hidden group-data-short/pane:py-[5px] group-data-short/pane:leading-6 group-data-short/pane:whitespace-pre',
+              titleDirty && 'border-warn/50'
+            )}
           />
         </div>
 
-        <div className="grid gap-2.5 group-data-roomy/pane:gap-3">
-          <div className="min-w-0">
-            <FieldLabel htmlFor="stream-category">Category</FieldLabel>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 group-data-roomy/pane:gap-3 group-data-short/pane:gap-2">
+          <div className={FIELD}>
+            <FieldLabel htmlFor="stream-category" className={FIELD_LABEL}>Category</FieldLabel>
             <CategoryPicker
               id="stream-category"
               value={{ id: draft.categoryId, name: draft.categoryName, boxArtUrl: draft.categoryBoxArtUrl }}
@@ -182,8 +195,8 @@ export function StreamInfoCard() {
               }
             />
           </div>
-          <div className="min-w-0">
-            <FieldLabel htmlFor="stream-tags">Tags</FieldLabel>
+          <div className={FIELD}>
+            <FieldLabel htmlFor="stream-tags" className={FIELD_LABEL}>Tags</FieldLabel>
             <TagEditor id="stream-tags" tags={draft.tags} onChange={(tags) => setDraft((d) => ({ ...d, tags }))} />
           </div>
         </div>

@@ -30,3 +30,20 @@ export function matchParts(text: string, query: string): TextPart[] {
   }
   return parts
 }
+
+/** The search words of a row that matched but are not in its visible `text`, whole, for showing beside it. */
+export function matchedAlias(text: string, keywords: string, query: string): string {
+  const q = query.trim().toLowerCase()
+  const visible = text.toLowerCase()
+  const hidden = keywords.toLowerCase()
+  if (!q || visible.includes(q)) return ''
+  const missing = q.split(/\s+/).filter((w) => !visible.includes(w))
+  const found = (hidden.includes(q) && missing.length === q.split(/\s+/).length ? [q] : missing).map((needle) => {
+    const at = find(hidden, needle)
+    if (at < 0) return ''
+    const start = hidden.lastIndexOf(' ', at) + 1
+    const end = hidden.indexOf(' ', at + needle.length)
+    return keywords.slice(start, end < 0 ? undefined : end).replace(/^[^\p{L}\p{N}#]+|[^\p{L}\p{N}]+$/gu, '')
+  })
+  return [...new Set(found)].filter(Boolean).join(' ')
+}

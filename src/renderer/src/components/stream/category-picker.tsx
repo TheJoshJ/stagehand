@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconCategory, IconCheck, IconSearch, IconSelector } from '@tabler/icons-react'
+import { IconCheck, IconDeviceGamepad2, IconSearch, IconSelector } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -19,7 +19,7 @@ function BoxArt({ url, className }: { url?: string; className?: string }) {
         className
       )}
     >
-      {src ? <img src={src} alt="" className="size-full object-cover" draggable={false} /> : <IconCategory className="size-3" />}
+      {src ? <img src={src} alt="" className="size-full object-cover" draggable={false} /> : <IconDeviceGamepad2 className="size-3" />}
     </span>
   )
 }

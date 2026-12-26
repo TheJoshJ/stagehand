@@ -10,16 +10,16 @@ import { ChatModesCard } from '@/components/stream/chat-modes-card'
 import { StreamOutput } from '@/components/stream/obs-panel'
 import { QuickActionsCard } from '@/components/stream/quick-actions-card'
 import { StreamInfoCard } from '@/components/stream/stream-info-card'
-import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 
-/** Kept free under the taller controls: opening the announce field takes exactly this. */
-const ROOMY_SPARE_PX = 40
+/** What opening the announce field takes. */
+const ANNOUNCE_PX = 40
 
 /**
  * Marks its content `data-roomy` while the taller version fits the pane without
- * scrolling. Both sizes are tried on every resize, so it cannot flip back and forth.
+ * scrolling, and `data-short` when even the normal one does not. Sizes are tried
+ * tallest first on every resize, so it cannot flip back and forth.
  */
-function RoomyWhenTall({ children }: { children: React.ReactNode }) {
+function FitHeight({ children }: { children: React.ReactNode }) {
   const ref = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     const el = ref.current
@@ -27,11 +27,16 @@ function RoomyWhenTall({ children }: { children: React.ReactNode }) {
     if (!el || !box) return
     let height = 0
     const fit = () => {
-      // In a pane that has not changed, something opened inside may use the spare room.
-      const spare = el.hasAttribute('data-roomy') && box.clientHeight === height ? 0 : ROOMY_SPARE_PX
+      // In a pane that has not changed, opening the announce field must not move the rest.
+      const same = box.clientHeight === height
+      const wasRoomy = same && el.hasAttribute('data-roomy')
+      const wasShort = el.hasAttribute('data-short')
       height = box.clientHeight
+      el.removeAttribute('data-short')
       el.toggleAttribute('data-roomy', true)
-      if (el.offsetHeight + spare > height) el.removeAttribute('data-roomy')
+      if (el.offsetHeight + (wasRoomy ? 0 : ANNOUNCE_PX) <= height) return
+      el.removeAttribute('data-roomy')
+      el.toggleAttribute('data-short', el.offsetHeight > height + (same && !wasShort ? ANNOUNCE_PX : 0))
     }
     fit()
     const size = new ResizeObserver(fit)
@@ -60,15 +65,15 @@ export function StreamColumn({ style, embedded = false }: { style?: React.CSSPro
       {readOnly ? (
         <>
           {output}
-          <EmptyState title={<><ConnectTwitchLink /> to edit your title, tags, ads and chat modes.</>} />
+          <EmptyState title="Your title, tags, ads and chat modes will appear here." />
         </>
       ) : (
-        <RoomyWhenTall>
+        <FitHeight>
           {output}
           <StreamInfoCard />
           <QuickActionsCard />
           <ChatModesCard />
-        </RoomyWhenTall>
+        </FitHeight>
       )}
     </ScrollPane>
   )

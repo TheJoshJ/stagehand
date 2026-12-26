@@ -1,10 +1,10 @@
 import type * as React from 'react'
+import { IconCircleDot } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { connectionView, TONE_DOT } from '@/lib/connection'
 import { formatNumber } from '@/lib/format'
 import { useStreamTimes } from '@/hooks/use-clock'
-import { useStatVisibility } from '@/components/stream/stats-panel'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
@@ -47,16 +47,14 @@ const Dot = ({ className }: { className: string }) => (
 /**
  * Always-visible broadcast state, in every window: stream and Twitch on the
  * left, OBS health on the right. Each item opens the panel that controls it;
- * the least urgent readings drop out first as the window narrows, and OBS
- * figures already on screen in the Stats panel are not repeated.
+ * readings keep their places whatever the workspace shows, and the least
+ * urgent drop out first as the window narrows.
  */
 export function StatusBar() {
   const { auth, obs, isBroadcastLive } = useDashboard()
-  const { openPanel, visiblePanels } = useLayout()
-  const { openSettings, pluginsOpen } = useShell()
+  const { openPanel } = useLayout()
+  const { openSettings } = useShell()
   const { uptime, recording } = useStreamTimes()
-  const stats = useStatVisibility().visible
-  const inStats = !pluginsOpen && visiblePanels.has('stats')
   const conn = connectionView(auth)
   const connected = obs?.status === 'connected'
   const t = connected ? obs.telemetry : null
@@ -103,19 +101,19 @@ export function StatusBar() {
                 onClick={() => openPanel('obs')}
                 className={cn('hidden @[560px]:flex', t.recordingPaused ? 'text-warn' : 'text-foreground')}
               >
-                <Dot className={t.recordingPaused ? 'bg-warn' : 'bg-live'} />
+                <IconCircleDot aria-hidden className={cn('size-3.5 shrink-0', !t.recordingPaused && 'text-live')} />
                 {t.recordingPaused ? 'Rec paused' : 'Rec'} {recording}
               </Item>
             )}
-            <Item label="Open Stats" onClick={() => openPanel('stats')} className="hidden gap-3.5 empty:hidden @[760px]:not-empty:flex">
-              {t.streaming && t.bitrateKbps != null && !(inStats && stats.bitrate) && <span>{formatNumber(Math.round(t.bitrateKbps))} kbps</span>}
-              {t.streaming && dropped !== null && !(inStats && stats.dropped) && (
+            <Item label="Open Stats" onClick={() => openPanel('stats')} className="hidden gap-3.5 empty:hidden @[840px]:not-empty:flex">
+              {t.streaming && t.bitrateKbps != null && <span>{formatNumber(Math.round(t.bitrateKbps))} kbps</span>}
+              {t.streaming && dropped !== null && (
                 <span className={percent > 2 ? 'text-danger' : percent > 0.5 ? 'text-warn' : undefined}>
                   Dropped {formatNumber(dropped)} ({percent.toFixed(1)}%)
                 </span>
               )}
-              {t.cpuUsage != null && !(inStats && stats.obsSystem) && <span className="hidden @[900px]:inline">CPU {t.cpuUsage.toFixed(1)}%</span>}
-              {t.fps != null && !(inStats && stats.fps) && <span>{t.fps.toFixed(1)} FPS</span>}
+              {t.cpuUsage != null && <span className="hidden min-w-[64px] text-right @[940px]:inline">CPU {t.cpuUsage.toFixed(1)}%</span>}
+              {t.fps != null && <span className="min-w-[56px] text-right">{t.fps.toFixed(1)} FPS</span>}
             </Item>
           </>
         )}

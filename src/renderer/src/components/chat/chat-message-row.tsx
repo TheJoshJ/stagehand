@@ -1,17 +1,23 @@
 import * as React from 'react'
 import {
   IconArrowBackUp,
+  IconAt,
   IconBan,
   IconCornerDownRight,
   IconCrownFilled,
   IconDiamondFilled,
+  IconHistory,
+  IconSparkles,
   IconSword,
-  IconTrash
+  IconTag,
+  IconTrash,
+  IconUser,
+  type Icon
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { formatClock, readableNameColor } from '@/lib/format'
-import { hexToRgba, type ChatHighlightRule } from '@/lib/chat-highlights'
+import { hexToRgba, type ChatHighlightRule, type HighlightConditionType } from '@/lib/chat-highlights'
 import { ChatItemTabIndex, ChatMessageContent, type ChatLinkHoverHandlers } from '@/components/chat/chat-message-content'
 import { TwitchClipCards } from '@/components/chat/twitch-clip-card'
 import { Button } from '@/components/ui/button'
@@ -121,6 +127,26 @@ export function TwitchBadges({
       {visible.map((badge) => (
         <BadgeImage key={badgeKey(badge)} badge={badge} onFail={onFail} />
       ))}
+    </span>
+  )
+}
+
+const HIGHLIGHT_ICON: Partial<Record<HighlightConditionType, Icon>> = {
+  first_message: IconSparkles,
+  messages_under: IconSparkles,
+  returning_chatter: IconHistory,
+  mentions_broadcaster: IconAt,
+  keyword: IconTag,
+  role_non_sub: IconUser
+}
+
+/** Why a row is tinted, for anyone the colour does not tell. VIPs and mods already carry a badge. */
+function HighlightMark({ rule }: { rule: ChatHighlightRule }) {
+  const MarkIcon = HIGHLIGHT_ICON[rule.condition]
+  if (!MarkIcon) return null
+  return (
+    <span role="img" aria-label={rule.label} data-tooltip-title={rule.label} className="mr-1 inline-flex align-[-0.18em] text-muted-foreground">
+      <MarkIcon aria-hidden className="size-[1.15em]" />
     </span>
   )
 }
@@ -398,7 +424,7 @@ function ModerateMenu({
  * Faded rather than removed, because an element that leaves the layout drops the focus it is about to get.
  */
 const ROW_ACTION =
-  'pointer-events-none flex size-6 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 transition-colors outline-none group-focus-visible:pointer-events-auto group-focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100 hover:bg-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80'
+  'pointer-events-none flex size-6 items-center justify-center rounded-[4px] border border-strong bg-overlay text-foreground opacity-0 shadow-md transition-colors outline-none group-focus-visible:pointer-events-auto group-focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100 hover:bg-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80'
 
 export const ChatMessageRow = React.memo(function ChatMessageRow({
   msg,
@@ -471,7 +497,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       role="article"
       data-message-id={msg.id}
       tabIndex={tabStop ? 0 : -1}
-      aria-label={`${displayName}: ${msg.text}`}
+      aria-label={`${tint ? `${tint.label}. ` : ''}${displayName}: ${msg.text}`}
       onKeyDown={onKeyDown}
       title={`Sent ${formatClock(msg.timestamp)}`}
       // Beside the pane, and only once the pointer rests: reading along never raises it.
@@ -485,9 +511,9 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       className={cn(
         'group relative min-h-6 py-[0.24em] pr-3 leading-[1.45] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
         // The left gutter holds the delete handle. Reply floats over the text, which keeps the full width.
-        readOnly || !ownRoom ? 'pl-3' : 'pl-7',
+        readOnly || !ownRoom ? 'pl-3' : 'pl-8',
         tint
-          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[26px]')
+          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[30px]')
           : 'hover:bg-raised',
         menuOpen && 'bg-raised',
         isReplyTarget && 'bg-sky-400/[0.08]',
@@ -510,6 +536,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             {formatClock(msg.timestamp)}
           </span>
         )}
+        {tint && <HighlightMark rule={tint} />}
         <TwitchBadges badges={msg.badges} user={msg} />
         <button
           type="button"
@@ -566,7 +593,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             // Pointer clicks delete on pointerup; the keyboard and assistive tech get every action by name.
             if (e.detail === 0) setMenuOpen(true)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0 left-0 touch-none hover:text-danger', drag.dragging && 'pointer-events-auto cursor-grabbing bg-strong text-danger opacity-100', menuOpen && 'pointer-events-auto bg-strong text-foreground opacity-100')}
+          className={cn(ROW_ACTION, 'absolute top-0.5 left-1 z-10 touch-none hover:text-danger', tint && 'left-0.5', drag.dragging && 'pointer-events-auto cursor-grabbing bg-strong text-danger opacity-100', menuOpen && 'pointer-events-auto bg-strong text-foreground opacity-100')}
         >
           <IconTrash className="size-3.5" />
         </button>
@@ -574,7 +601,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       {menuOpen && <ModerateMenu msg={msg} actions={actions} anchor={drag.handleRef} onClose={() => setMenuOpen(false)} />}
 
       {!readOnly && !drag.dragging && (
-        // A solid chip over the end of the first line, clear of the scrollbar.
+        // Over the end of the first line, clear of the scrollbar.
         <button
           type="button"
           tabIndex={-1}
@@ -584,7 +611,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             e.stopPropagation()
             actions.onReply(msg)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0.5 right-2 z-10 border border-strong bg-overlay text-foreground shadow-md')}
+          className={cn(ROW_ACTION, 'absolute top-0.5 right-2 z-10')}
         >
           <IconArrowBackUp className="size-3.5" />
         </button>

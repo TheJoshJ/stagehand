@@ -21,13 +21,12 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { identifyLayout, MAX_LAYOUT_PRESETS, MAX_PRESET_NAME, type CurrentLayout } from '@/lib/layout-tree'
-import { connectionView } from '@/lib/connection'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { TwitchConnectButton } from '@/components/stream/twitch-connect'
+import { SignInButton } from '@/components/stream/twitch-connect'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
 function TitleIconButton({
@@ -77,17 +76,6 @@ function CommandTrigger() {
         {COMMAND_PALETTE_SHORTCUT}
       </kbd>
     </button>
-  )
-}
-
-/** Signed out, this is the window's one primary action, whichever panels are open. */
-function SignInButton() {
-  const { ready, auth } = useDashboard()
-  if (!ready || connectionView(auth).isDemo || auth.status === 'connected') return null
-  return (
-    <span className="app-no-drag mr-1.5">
-      <TwitchConnectButton />
-    </span>
   )
 }
 

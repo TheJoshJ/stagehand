@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { matchParts } from './match-parts'
+import { matchedAlias, matchParts } from './match-parts'
 
 const marked = (text: string, query: string) =>
   matchParts(text, query)
@@ -25,5 +25,22 @@ describe('matchParts', () => {
   it('leaves text alone when only a keyword matched, or nothing was typed', () => {
     expect(matchParts('Mixer', 'au')).toEqual([{ text: 'Mixer', hit: false }])
     expect(matchParts('Mixer', '  ')).toEqual([{ text: 'Mixer', hit: false }])
+  })
+})
+
+describe('matchedAlias', () => {
+  const mixer = 'obs audio mixer volume mute'
+
+  it('names the hidden word that matched, whole', () => {
+    expect(matchedAlias('Mixer Open panel', mixer, 'au')).toBe('audio')
+    expect(matchedAlias('Mixer Open panel', mixer, 'audio mix')).toBe('audio')
+    expect(matchedAlias('Sound', mixer, 'audio mix')).toBe('audio mixer')
+    expect(matchedAlias('Mixer Open panel', mixer, 'mixer vol')).toBe('volume')
+    expect(matchedAlias('Rules', 'Connects events, (hotkeys) and more.', 'hot')).toBe('hotkeys')
+  })
+
+  it('stays empty when the visible text already matches', () => {
+    expect(matchedAlias('Mixer Open panel', mixer, 'mix')).toBe('')
+    expect(matchedAlias('Mixer Open panel', mixer, '')).toBe('')
   })
 })

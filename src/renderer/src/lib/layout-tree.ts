@@ -186,11 +186,11 @@ export function identifyLayout(tree: LayoutNode, presets: readonly LayoutPreset[
 export function createStarterLayout(layout: StarterLayout): LayoutNode {
   switch (layout) {
     case 'studio':
-      return createSplit('row', [createPane(['obs']), createSplit('col', [createPane(['controls','stats']), createPane(['activity'])], [45,55]), createPane(['chat'])], [44,28,28])
+      return createSplit('row', [createPane(['obs']), createSplit('col', [createPane(['controls','stats']), createPane(['activity'])], [33,67]), createPane(['chat'])], [44,28,28])
     case 'stream':
       return createSplit('row', [
         createPane(['controls']),
-        createSplit('col', [createPane(['stats']), createPane(['activity'])], [38, 62]),
+        createSplit('col', [createPane(['stats']), createPane(['activity'])], [31, 69]),
         createPane(['chat'])
       ], [38, 30, 32])
     case 'watch':

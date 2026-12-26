@@ -2,6 +2,7 @@ import * as React from 'react'
 import { IconArrowDown, IconSend, IconX } from '@tabler/icons-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 
+import { useFittingText } from '@/hooks/use-fitting-text'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { connectionView } from '@/lib/connection'
@@ -399,6 +400,8 @@ function ChatView({
     return () => ro.disconnect()
   }, [pinToBottom])
 
+  const hint = useFittingText(inputRef, placeholder, 'Send a message', 'Message')
+
   const rows = virtualizer.getVirtualItems()
   // Tab lands on the row last used while it is rendered, else on the newest one in view.
   const viewEnd = (virtualizer.scrollOffset ?? 0) + (virtualizer.scrollRect?.height ?? 0)
@@ -619,14 +622,14 @@ function ChatView({
       {readOnly && !channel ? null : readOnly ? (
         <div className="flex h-9 shrink-0 items-center gap-1.5 border-t border-border bg-panel px-3 text-xs text-muted-foreground/80">
           <span className="min-w-0 truncate">{channel ? `Read-only · #${channel}` : 'Read-only'}</span>
-          {/* The expired-session banner directly above already offers Reconnect. */}
-          {!sessionExpired && (
+          {/* A creator tab stays on its channel. */}
+          {canModerate && (
             <button
               type="button"
               onClick={() => openSettings()}
               className="ml-auto h-6 shrink-0 rounded-[3px] px-1.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
             >
-              Connect Twitch
+              Change channel
             </button>
           )}
         </div>
@@ -709,9 +712,9 @@ function ChatView({
                       : undefined
               }
               autoComplete="off"
-              placeholder={placeholder}
+              placeholder={hint}
               aria-label="Chat message"
-              className="h-9 min-w-0 flex-1 rounded-md border border-strong bg-field px-3 text-sm text-ellipsis text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
+              className="h-9 min-w-0 flex-1 rounded-md border border-strong bg-field px-3 text-sm text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
             />
             <EmotePickerButton
               open={pickerOpen}

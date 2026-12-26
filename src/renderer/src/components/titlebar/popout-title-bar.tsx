@@ -4,6 +4,7 @@ import { IconArrowBackUp, IconCopy, IconMinus, IconPin, IconPinFilled, IconSquar
 import { cn } from '@/lib/utils'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
+import { SignInButton } from '@/components/stream/twitch-connect'
 
 const WINDOW_BUTTON =
   'app-no-drag flex w-9 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset'
@@ -53,6 +54,7 @@ export function PopoutTitleBar() {
       </span>
 
       <div className="ml-auto flex h-full items-center gap-0.5">
+        <SignInButton size="xs" />
         <BarIconButton
           label="Dock back to Stagehand"
           description="Return every tab to the main window"

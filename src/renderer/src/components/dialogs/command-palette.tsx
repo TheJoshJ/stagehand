@@ -28,7 +28,7 @@ import {
   type BuiltinPanelId,
   type DockPanelId
 } from '@/lib/layout-tree'
-import { matchParts } from '@/lib/match-parts'
+import { matchedAlias, matchParts } from '@/lib/match-parts'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { railShortcut, useRailPanels } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
@@ -547,6 +547,8 @@ function PaletteBody({
                   row += 1
                   const index = row
                   const selected = index === activeIndex
+                  // Found by a word that is not on the row: show it.
+                  const alias = matchedAlias(`${cmd.label} ${cmd.hint ?? ''}`, cmd.keywords ?? '', query)
                   return (
                     <div
                       key={cmd.id}
@@ -570,7 +572,7 @@ function PaletteBody({
                       >
                         {cmd.icon}
                       </span>
-                      <span className="min-w-0 flex-1 truncate font-medium"><Matched text={cmd.label} query={query} /></span>
+                      <span className="min-w-0 flex-1 truncate font-medium"><Matched text={cmd.label} query={query} />{alias && ' '}{alias && <span className="ml-1 text-xs font-normal text-muted-foreground"><Matched text={alias} query={query} /></span>}</span>
                       {cmd.hint && (
                         <span className="max-w-[42%] truncate text-xs text-muted-foreground"><Matched text={cmd.hint} query={query} /></span>
                       )}
