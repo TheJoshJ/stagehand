@@ -50,7 +50,7 @@ export function TagEditor({
       {tags.map((tag) => (
         <span
           key={tag}
-          className="inline-flex h-6 items-center rounded-[5px] border border-strong bg-hover pl-2 text-xs font-medium text-foreground"
+          className="inline-flex h-6 items-center rounded-[5px] border border-strong bg-hover pl-2 text-xs group-data-short/pane:pl-1.5 font-medium text-foreground"
         >
           {tag}
           <button
@@ -60,7 +60,7 @@ export function TagEditor({
               e.stopPropagation()
               onChange(tags.filter((t) => t !== tag))
             }}
-            className="-my-px flex size-6 items-center justify-center rounded-[3px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            className="-my-px flex size-6 items-center group-data-short/pane:w-5 justify-center rounded-[3px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <IconX className="size-3" />
           </button>
@@ -86,7 +86,7 @@ export function TagEditor({
         spellCheck={false}
         maxLength={MAX_TAG_LENGTH + 1}
         className={cn(
-          'h-6 min-w-16 flex-1 bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground/80',
+          'h-6 min-w-16 flex-1 bg-transparent px-1 text-xs group-data-short/pane:min-w-[50px] group-data-short/pane:px-0.5 outline-none placeholder:text-muted-foreground/80',
           full && 'cursor-not-allowed'
         )}
       />

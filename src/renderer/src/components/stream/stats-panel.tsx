@@ -457,7 +457,7 @@ export function StatsPanel() {
                 {obsUp ? (
                   rows(output)
                 ) : obsPanelVisible ? (
-                  <EmptyState inline className={GROUP_EMPTY} title="Bitrate, FPS and dropped frames will appear here." />
+                  <EmptyState inline className={GROUP_EMPTY} title="Connect OBS to see bitrate, FPS and dropped frames." />
                 ) : (
                   <div className="flex flex-1 flex-col [&>div]:justify-start [&>div]:px-3 [&>div]:py-4">
                     <ObsDisconnected panelId="stats" />

@@ -367,11 +367,11 @@ function Mixer({ obs }: { obs: ObsState }) {
 }
 
 const OBS_PURPOSE: Record<ObsPanelId | 'stats', string> = {
-  obs: 'Go live, switch scenes and mix audio from this panel.',
-  'obs-scenes': 'Switch between OBS scenes here.',
-  'obs-audio': 'Adjust input levels and mute audio sources here.',
-  'obs-outputs': 'Manage recording, replays and your virtual camera here.',
-  stats: 'Bitrate, FPS and dropped frames will appear here.'
+  obs: 'Connect OBS to go live, switch scenes and mix audio.',
+  'obs-scenes': 'Connect OBS to switch between your scenes.',
+  'obs-audio': 'Connect OBS to adjust levels and mute audio sources.',
+  'obs-outputs': 'Connect OBS to manage recording, replays and your virtual camera.',
+  stats: 'Connect OBS to see bitrate, FPS and dropped frames.'
 }
 
 /** Shown wherever a panel needs OBS and it is not connected. */
