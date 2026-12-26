@@ -367,12 +367,13 @@ function Mixer({ obs }: { obs: ObsState }) {
   )
 }
 
+/** What follows the "Connect OBS" link. */
 const OBS_PURPOSE: Record<ObsPanelId | 'stats', string> = {
-  obs: 'Connect OBS to go live, switch scenes and mix audio.',
-  'obs-scenes': 'Connect OBS to switch between your scenes.',
-  'obs-audio': 'Connect OBS to adjust levels and mute audio sources.',
-  'obs-outputs': 'Connect OBS to manage recording, replays and your virtual camera.',
-  stats: 'Connect OBS to see bitrate, FPS and dropped frames.'
+  obs: 'to go live, switch scenes and mix audio.',
+  'obs-scenes': 'to switch between your scenes.',
+  'obs-audio': 'to adjust levels and mute audio sources.',
+  'obs-outputs': 'to manage recording, replays and your virtual camera.',
+  stats: 'to see bitrate, FPS and dropped frames.'
 }
 
 /** Set up before: connect in place. Otherwise the address and password come first. */
@@ -382,7 +383,7 @@ function useObsConnect() {
   return () => (obs?.configured ? void window.stagehand.obs.connect().catch(failure) : openSettings())
 }
 
-/** "Connect OBS" as the first words of a sentence, for a pane beside one that has the button. */
+/** "Connect OBS" as the first words of a pane's sentence, so the sentence is also the way to do it. */
 export function ConnectObsLink() {
   return <InlineLink data-settings-page="OBS Studio" onClick={useObsConnect()}>Connect OBS</InlineLink>
 }
@@ -391,21 +392,17 @@ export function ConnectObsLink() {
 export function ObsDisconnected({ panelId }: { panelId: ObsPanelId | 'stats' }) {
   const { obs } = useDashboard()
   const { openSettings } = useShell()
-  const connect = useObsConnect()
   if (obs?.status === 'connecting') return <EmptyState title="Connecting to OBS Studio…" />
   return (
     <EmptyState
-      title={OBS_PURPOSE[panelId]}
+      title={<><ConnectObsLink /> {OBS_PURPOSE[panelId]}</>}
       actions={
-        <>
-          {obs?.error && (
-            <p role="alert" className="max-w-[300px] text-xs leading-relaxed break-words text-danger">
-              <IconAlertCircle aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
-              {obs.error} <InlineLink data-settings-page="OBS Studio" onClick={openSettings}>OBS settings</InlineLink>
-            </p>
-          )}
-          <Button size="sm" variant="outline" data-settings-page="OBS Studio" onClick={connect}>Connect OBS</Button>
-        </>
+        obs?.error && (
+          <p role="alert" className="max-w-[300px] text-xs leading-relaxed break-words text-danger">
+            <IconAlertCircle aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
+            {obs.error} <InlineLink data-settings-page="OBS Studio" onClick={openSettings}>OBS settings</InlineLink>
+          </p>
+        )
       }
     />
   )

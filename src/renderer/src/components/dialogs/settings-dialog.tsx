@@ -125,7 +125,7 @@ function SettingsContent({ close }: { close: () => void }) {
 
   return (
     <DialogContent
-      className="h-[468px] sm:max-w-[804px]"
+      className="h-[468px] sm:max-w-[816px]"
       initialFocus={() => {
         const requested = document.activeElement?.getAttribute('data-settings-page')
         const index = Math.max(0, pages.findIndex(page => page.title === requested))
@@ -136,7 +136,7 @@ function SettingsContent({ close }: { close: () => void }) {
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><IconSettings className="size-4" /> Settings</DialogTitle>
       </DialogHeader>
-      <div className="grid min-h-0 flex-1 grid-cols-[224px_minmax(0,1fr)] max-sm:grid-cols-[152px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[236px_minmax(0,1fr)] max-sm:grid-cols-[152px_minmax(0,1fr)]">
         <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" onKeyDown={navigate}
           className="flex flex-col gap-1 overflow-y-auto border-r border-border bg-panel p-3">
           {pages.map(({ title, Icon }, i) => (
@@ -153,7 +153,10 @@ function SettingsContent({ close }: { close: () => void }) {
               <Icon className="size-4 shrink-0 max-sm:hidden" />
               {title}
               {connected[i] && (
-                <span className="ml-auto text-xs font-normal text-muted-foreground max-sm:sr-only">Connected</span>
+                <span className="ml-auto flex items-center gap-1.5 text-xs font-normal text-muted-foreground max-sm:sr-only">
+                  <span aria-hidden className="size-1.5 rounded-full bg-live" />
+                  Connected
+                </span>
               )}
               {title === 'Updates' && hasUpdate && <span title="Update available" className="ml-auto size-1.5 rounded-full bg-warn" />}
             </button>

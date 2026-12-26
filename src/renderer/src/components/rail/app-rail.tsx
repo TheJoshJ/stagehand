@@ -592,7 +592,7 @@ export function AppRail() {
                 {e.badge && (
                   <span
                     aria-hidden
-                    className="absolute top-0 left-1/2 ml-1.5 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-2xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
+                    className="absolute top-[3px] left-1/2 ml-2 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-2xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
                   >
                     {e.badge.slice(0, 4)}
                   </span>
@@ -636,7 +636,7 @@ export function AppRail() {
             {pluginUpdates > 0 && (
               <span
                 aria-hidden
-                className="absolute top-0 left-1/2 ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-2xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
+                className="absolute top-[3px] left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-2xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
               >
                 {pluginUpdates}
               </span>

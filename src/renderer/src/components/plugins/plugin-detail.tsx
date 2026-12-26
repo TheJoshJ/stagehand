@@ -207,7 +207,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
           </div>
         </div>
       )}
-      <div aria-live="polite" className={cn('grid gap-4', visible.length === 3 && 'grid-cols-3', visible.length === 2 && 'grid-cols-2')}>
+      <div aria-live="polite" className={cn('grid items-start gap-4', visible.length === 3 && 'grid-cols-3', visible.length === 2 && 'grid-cols-2')}>
         {visible.map(({ url, label }) => (
           <button
             key={url}
