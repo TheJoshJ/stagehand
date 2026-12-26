@@ -5,6 +5,10 @@ import type { ChatMessage, ObsTelemetry } from '@shared/types'
 import { cn } from '@/lib/utils'
 import { readStorage, writeStorage } from '@/lib/storage'
 import { useDashboard } from '@/state/dashboard'
+import { ObsDisconnected } from '@/components/stream/obs-panel'
+import { TwitchConnectButton } from '@/components/stream/twitch-connect'
+import { buttonVariants } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 
@@ -34,8 +38,8 @@ const STAT_CATALOG: readonly StatDef[] = [
   { id: 'uptime', label: 'Uptime', defaultVisible: true },
   { id: 'bitrate', label: 'Bitrate', defaultVisible: true, obs: true },
   { id: 'fps', label: 'FPS', defaultVisible: true, obs: true },
-  { id: 'dropped', label: 'Dropped Frames', defaultVisible: true, obs: true },
-  { id: 'chatRate', label: 'Chat Rate', defaultVisible: true },
+  { id: 'dropped', label: 'Dropped frames', defaultVisible: true, obs: true },
+  { id: 'chatRate', label: 'Chat rate', defaultVisible: true },
   { id: 'followers', label: 'Followers', defaultVisible: true },
   { id: 'subscribers', label: 'Subscribers', defaultVisible: true },
   { id: 'obsSystem', label: 'OBS CPU / RAM', defaultVisible: false, obs: true },
@@ -177,70 +181,72 @@ function demoTelemetry(now: number): ObsTelemetry {
   }
 }
 
-type Tone = 'default' | 'muted' | 'warn' | 'bad'
+type Tone = 'default' | 'muted' | 'warn' | 'bad' | 'live'
 
 interface StatValue {
   value: string
-  detail?: string
+  /** Secondary reading beside the value; always visible. */
+  note?: string
   tone?: Tone
 }
 
 const DASH: StatValue = { value: '—', tone: 'muted' }
 
-const BAR_ICON_BTN =
-  'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-[#1f1f1d] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1f1f1d] data-popup-open:text-foreground'
+const TONE_TEXT: Record<Tone, string> = {
+  default: 'text-foreground',
+  muted: 'text-muted-foreground',
+  warn: 'text-warn',
+  bad: 'text-danger',
+  live: 'text-live'
+}
 
-function StatTile({ label, stat }: { label: string; stat: StatValue }) {
-  const tone = stat.tone ?? 'default'
+const BAR_ICON_BTN =
+  'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 data-popup-open:bg-hover data-popup-open:text-foreground'
+
+/** One reading: label left, figure right, so every number shares an edge. Rows stretch to use the pane, up to a readable gap. */
+function StatRow({ label, stat }: { label: string; stat: StatValue }) {
   return (
-    <div
-      className={cn(
-        'flex min-w-0 flex-col gap-1 rounded-md border bg-[#111110] px-3 py-2.5',
-        tone === 'warn' ? 'border-amber-500/30' : tone === 'bad' ? 'border-red-500/35' : 'border-[#222220]'
-      )}
-    >
-      <span className="truncate text-[10.5px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
-        {label}
-      </span>
-      <span
-        className={cn(
-          'truncate font-display text-[19px] leading-none font-semibold tabular-nums',
-          tone === 'muted' && 'text-muted-foreground/70',
-          tone === 'warn' && 'text-amber-300',
-          tone === 'bad' && 'text-red-400',
-          tone === 'default' && 'text-[#faf9f5]'
-        )}
-      >
-        {stat.value}
-      </span>
-      {stat.detail && <span className="truncate text-[11px] text-muted-foreground/75">{stat.detail}</span>}
+    <div className="flex max-h-24 min-h-8 flex-1 items-center justify-between gap-3 border-b border-border last:border-b-0">
+      <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 items-baseline gap-1.5 tabular-nums">
+        {stat.note && <span className="truncate text-xs text-muted-foreground">{stat.note}</span>}
+        <span className={cn('stat-value font-semibold whitespace-nowrap', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
+      </dd>
     </div>
   )
 }
 
-function CustomizePopover({
-  open,
-  onOpenChange
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
+function StatGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-1 flex-col px-3 pt-2 pb-1">
+      <h3 className="flex h-6 shrink-0 items-center text-xs font-semibold text-foreground">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+function CustomizePopover({ labelled = false }: { labelled?: boolean }) {
   const { visible, setStat, showAll, reset } = useStatVisibility()
   const allShown = STAT_CATALOG.every((s) => visible[s.id])
   const isDefault = STAT_CATALOG.every((s) => visible[s.id] === DEFAULT_VISIBILITY[s.id])
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger aria-label="Customize stats" data-tooltip-title="Customize stats" className={BAR_ICON_BTN}>
+    <Popover>
+      <PopoverTrigger
+        aria-label="Customize stats"
+        data-tooltip-title={labelled ? undefined : 'Customize stats'}
+        className={labelled ? buttonVariants({ variant: 'outline', size: 'sm' }) : BAR_ICON_BTN}
+      >
         <IconAdjustmentsHorizontal className="size-3.5" />
+        {labelled && 'Choose stats'}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-0 select-none">
-        <div className="flex h-8 items-center border-b border-[#2e2e2c] px-3">
-          <span className="font-display text-[12.5px] font-semibold tracking-wide text-[#faf9f5]">Visible stats</span>
+        <div className="flex h-8 items-center border-b border-border px-3">
+          <span className="text-sm font-semibold text-foreground">Visible stats</span>
         </div>
-        <label className="flex cursor-pointer items-center justify-between gap-3 border-b border-[#2e2e2c] bg-[#1a1a18] px-3 py-2">
+        <label className="flex cursor-pointer items-center justify-between gap-3 border-b border-border bg-raised px-3 py-2">
           <span className="flex min-w-0 flex-col">
-            <span className="text-[12.5px] text-foreground">Hide viewers</span>
-            <span className="text-[11px] text-muted-foreground">Stream without watching the number</span>
+            <span className="text-sm text-foreground">Hide viewers</span>
+            <span className="text-2xs text-muted-foreground">Stream without watching the number</span>
           </span>
           <Switch size="sm" checked={!visible.viewers} onCheckedChange={(on) => setStat('viewers', !on)} />
         </label>
@@ -248,19 +254,19 @@ function CustomizePopover({
           {STAT_CATALOG.filter((s) => s.id !== 'viewers').map((s) => (
             <label
               key={s.id}
-              className="flex cursor-pointer items-center justify-between gap-3 px-3 py-[5px] hover:bg-[#262624]"
+              className="flex cursor-pointer items-center justify-between gap-3 px-3 py-[5px] hover:bg-hover"
             >
-              <span className="truncate text-[12.5px] text-foreground/90">{s.label}</span>
+              <span className="truncate text-sm text-foreground/90">{s.label}</span>
               <Switch size="sm" checked={visible[s.id]} onCheckedChange={(on) => setStat(s.id, on)} />
             </label>
           ))}
         </div>
-        <div className="flex items-center justify-end gap-1 border-t border-[#2e2e2c] px-2 py-1.5">
+        <div className="flex items-center justify-end gap-1 border-t border-border px-2 py-1.5">
           <button
             type="button"
             disabled={allShown}
             onClick={showAll}
-            className="rounded-[4px] px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+            className="rounded-[4px] px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
           >
             Show all
           </button>
@@ -268,7 +274,7 @@ function CustomizePopover({
             type="button"
             disabled={isDefault}
             onClick={reset}
-            className="rounded-[4px] px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+            className="rounded-[4px] px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
           >
             Reset
           </button>
@@ -278,17 +284,34 @@ function CustomizePopover({
   )
 }
 
-function StatusDot({ className }: { className: string }) {
-  return <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', className)} />
+/** Dock header controls: hide the viewer count in one click, and choose which stats show. */
+export function StatsHeaderActions() {
+  const { visible, setStat } = useStatVisibility()
+  const label = visible.viewers ? 'Hide viewers' : 'Show viewers'
+  return (
+    <>
+      <button
+        type="button"
+        aria-pressed={!visible.viewers}
+        aria-label={label}
+        data-tooltip-title={label}
+        onClick={() => setStat('viewers', !visible.viewers)}
+        className={BAR_ICON_BTN}
+      >
+        {visible.viewers ? <IconEye className="size-3.5" /> : <IconEyeOff className="size-3.5" />}
+      </button>
+      <CustomizePopover />
+    </>
+  )
 }
 
-/** Dockable Stream Stats board: live broadcast telemetry with per-stat visibility. */
+/** Dockable stream stats: what matters on air first, then audience and OBS readings in two aligned columns. */
 export function StatsPanel() {
-  const { streamInfo, chat, auth, obsTelemetry, isBroadcastLive } = useDashboard()
-  const { visible, setStat } = useStatVisibility()
-  const [customizeOpen, setCustomizeOpen] = React.useState(false)
+  const { streamInfo, chat, auth, obsTelemetry } = useDashboard()
+  const { visible } = useStatVisibility()
 
   const isDemo = auth.mode === 'demo'
+  const signedOut = !isDemo && auth.status !== 'connected'
   const isLive = streamInfo.isLive
   const startedAtMs = streamInfo.startedAt ? Date.parse(streamInfo.startedAt) : NaN
   const ticking = isLive && Number.isFinite(startedAtMs) && visible.uptime
@@ -300,111 +323,99 @@ export function StatsPanel() {
   const obsStreaming = obsUp && Boolean(telemetry?.streaming)
 
   const values: Record<StatId, StatValue> = {
-    viewers: isLive ? { value: fmt(streamInfo.viewerCount), detail: 'Watching now' } : { value: 'Offline', tone: 'muted' },
-    uptime:
-      isLive && Number.isFinite(startedAtMs)
-        ? { value: formatDuration(clock - startedAtMs), detail: 'Live' }
-        : { value: 'Offline', tone: 'muted' },
+    viewers: isLive ? { value: fmt(streamInfo.viewerCount) } : DASH,
+    uptime: ticking ? { value: formatDuration(clock - startedAtMs) } : DASH,
     bitrate:
-      obsStreaming && telemetry?.bitrateKbps != null
-        ? { value: `${fmt(telemetry.bitrateKbps)} kbps`, detail: 'OBS output' }
-        : { ...DASH, detail: obsUp ? 'Not streaming' : undefined },
-    fps:
-      obsUp && telemetry?.fps != null
-        ? { value: telemetry.fps.toFixed(1), detail: 'Render FPS' }
-        : DASH,
+      obsStreaming && telemetry?.bitrateKbps != null ? { value: `${fmt(telemetry.bitrateKbps)} kbps` } : DASH,
+    fps: obsUp && telemetry?.fps != null ? { value: telemetry.fps.toFixed(1) } : DASH,
     dropped: droppedValue(obsUp ? telemetry : null),
-    chatRate: { value: `${fmt(chatPerMinute(chat, slowClock))}/min`, detail: 'Last 60 seconds' },
+    chatRate: { value: `${fmt(chatPerMinute(chat, slowClock))}/min` },
     followers: { value: fmt(streamInfo.followerCount) },
     subscribers: { value: fmt(streamInfo.subscriberCount) },
-    obsSystem:
-      obsUp && (telemetry?.cpuUsage != null || telemetry?.memoryMb != null)
-        ? {
-            value: [
-              telemetry?.cpuUsage != null ? `${telemetry.cpuUsage.toFixed(1)}%` : null,
-              telemetry?.memoryMb != null ? `${fmt(telemetry.memoryMb)} MB` : null
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          }
-        : DASH,
-    recording: !obsUp
-      ? DASH
-      : telemetry?.recording
-        ? telemetry.recordingPaused
-          ? { value: 'Paused', tone: 'warn', detail: trimTimecode(telemetry.recordTimecode) || undefined }
-          : { value: trimTimecode(telemetry.recordTimecode) || 'Recording', detail: 'Recording' }
-        : { value: 'Off', tone: 'muted' }
+    obsSystem: obsUp
+      ? {
+          value: telemetry?.cpuUsage != null ? `${telemetry.cpuUsage.toFixed(1)}%` : '—',
+          note: telemetry?.memoryMb != null ? `${fmt(telemetry.memoryMb)} MB` : undefined
+        }
+      : DASH,
+    recording: !telemetry?.recording
+      ? { value: 'Off', tone: 'muted' }
+      : telemetry.recordingPaused
+        ? { value: trimTimecode(telemetry.recordTimecode), note: 'Paused', tone: 'warn' }
+        : { value: trimTimecode(telemetry.recordTimecode) || 'On', tone: 'live' }
   }
 
-  const shown = STAT_CATALOG.filter((s) => visible[s.id])
-  const needsObsHint = !isDemo && !obsTelemetry?.connected && shown.some((s) => s.obs)
+  const headline = (['viewers', 'uptime'] as const).filter((id) => visible[id])
+  const audience = STAT_CATALOG.filter((s) => visible[s.id] && !s.obs && s.id !== 'viewers' && s.id !== 'uptime')
+  const output = STAT_CATALOG.filter((s) => visible[s.id] && s.obs)
+  const rows = (list: readonly StatDef[]) => (
+    <dl className="stat-rows flex flex-1 flex-col" style={{ minHeight: list.length * 32 }}>
+      {list.map((s) => (
+        <StatRow key={s.id} label={s.label} stat={values[s.id]} />
+      ))}
+    </dl>
+  )
 
-  const status = isDemo
-    ? { label: 'Demo', dot: 'bg-muted-foreground/45', text: 'text-muted-foreground' }
-    : isBroadcastLive
-      ? { label: 'Live', dot: 'bg-[#ff4d4d]', text: 'text-foreground' }
-      : { label: 'Offline', dot: 'bg-muted-foreground/35', text: 'text-muted-foreground' }
+  if (!headline.length && !audience.length && !output.length) {
+    return (
+      <EmptyState
+        icon={<IconEyeOff />}
+        title="All stats are hidden"
+        description="Choose the readings you want on screen."
+        actions={<CustomizePopover labelled />}
+      />
+    )
+  }
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col bg-[#0a0a0a]">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[#1f1f1e] bg-[#0c0c0b] pr-1.5 pl-3 select-none">
-        <span className={cn('flex items-center gap-1.5 font-display text-[12.5px] font-medium tracking-wide', status.text)}>
-          <StatusDot className={status.dot} />
-          {status.label}
-        </span>
-        <span
-          className="hidden items-center gap-1.5 text-[11px] text-muted-foreground @[320px]:flex"
-          data-tooltip-title={obsUp ? 'OBS connected' : 'OBS not connected'}
-        >
-          <span aria-hidden className="text-[#3a3a38]">
-            ·
-          </span>
-          <StatusDot className={obsUp ? 'bg-emerald-400/90' : 'bg-muted-foreground/30'} />
-          OBS
-        </span>
-        <div className="ml-auto flex items-center gap-0.5">
-          <button
-            type="button"
-            aria-pressed={!visible.viewers}
-            aria-label={visible.viewers ? 'Hide viewers' : 'Show viewers'}
-            data-tooltip-title={visible.viewers ? 'Hide viewers' : 'Show viewers'}
-            onClick={() => setStat('viewers', !visible.viewers)}
-            className={BAR_ICON_BTN}
-          >
-            {visible.viewers ? <IconEye className="size-3.5" /> : <IconEyeOff className="size-3.5" />}
-          </button>
-          <CustomizePopover open={customizeOpen} onOpenChange={setCustomizeOpen} />
+    <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-full flex-col">
+        {headline.length > 0 &&
+          !signedOut &&
+          (isLive ? (
+            <dl className="flex shrink-0 border-b border-border bg-panel">
+              {headline.map((id) => (
+                <div key={id} className="min-w-0 flex-1 border-r border-border px-3 py-2 last:border-r-0">
+                  <dt className="text-xs text-muted-foreground">{id === 'viewers' ? 'Viewers' : 'Uptime'}</dt>
+                  <dd className="truncate text-lg font-semibold tabular-nums">{values[id].value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="flex min-h-10 shrink-0 items-center border-b border-border bg-panel px-3 text-xs text-muted-foreground">
+              {headline.length > 1 ? 'Viewers and uptime appear' : headline[0] === 'viewers' ? 'Viewers appear' : 'Uptime appears'}{' '}
+              here when you go live.
+            </p>
+          ))}
+        <div className="flex flex-1 flex-col @[380px]:flex-row @[380px]:divide-x @[380px]:divide-border">
+          {audience.length > 0 && (
+            <StatGroup title="Audience">
+              {signedOut ? (
+                <EmptyState
+                  inline
+                  className="flex-1"
+                  title="Twitch is not connected"
+                  description="Sign in for viewers, followers and subscribers."
+                  actions={<TwitchConnectButton variant="outline" />}
+                />
+              ) : (
+                rows(audience)
+              )}
+            </StatGroup>
+          )}
+          {output.length > 0 && (
+            <StatGroup title="OBS output">
+              {obsUp ? (
+                rows(output)
+              ) : (
+                <div className="flex flex-1 flex-col justify-center">
+                  <ObsDisconnected inline />
+                </div>
+              )}
+            </StatGroup>
+          )}
         </div>
       </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-        {shown.length === 0 ? (
-          <div className="flex h-full min-h-32 flex-col items-center justify-center gap-2.5 text-center">
-            <span className="text-[12.5px] text-muted-foreground">All stats hidden</span>
-            <button
-              type="button"
-              onClick={() => setCustomizeOpen(true)}
-              className="flex h-7 items-center gap-1.5 rounded-[5px] border border-[#2e2e2c] bg-[#151514] px-2.5 text-[12px] text-foreground transition-colors outline-none hover:bg-[#1f1f1d] focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <IconAdjustmentsHorizontal className="size-3.5" />
-              Customize
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 @[440px]:grid-cols-3 @[680px]:grid-cols-4">
-            {shown.map((s) => (
-              <StatTile key={s.id} label={s.label} stat={values[s.id]} />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {needsObsHint && (
-        <div className="shrink-0 truncate border-t border-[#1f1f1e] px-3 py-1.5 text-[11px] text-muted-foreground/75">
-          Connect OBS in Settings for bitrate, FPS &amp; dropped frames.
-        </div>
-      )}
     </div>
   )
 }
@@ -414,8 +425,8 @@ function droppedValue(t: ObsTelemetry | null | undefined): StatValue {
   const total = t.totalFrames ?? 0
   const pct = total > 0 ? (t.droppedFrames / total) * 100 : 0
   return {
-    value: `${fmt(t.droppedFrames)} (${pct.toFixed(1)}%)`,
-    detail: total > 0 ? `of ${fmt(total)} frames` : undefined,
+    value: fmt(t.droppedFrames),
+    note: `${pct.toFixed(1)}%`,
     tone: pct > 2 ? 'bad' : pct > 0.5 ? 'warn' : 'default'
   }
 }

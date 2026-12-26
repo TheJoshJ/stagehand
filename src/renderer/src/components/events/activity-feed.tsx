@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconChevronDown, IconRefresh, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconActivity, IconChevronDown, IconRefresh, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { formatNumber, formatRelativeShort } from '@/lib/format'
@@ -11,6 +11,8 @@ import { useDashboard } from '@/state/dashboard'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { Column, ColumnHeader } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { TwitchConnectButton } from '@/components/stream/twitch-connect'
 import type { StreamEvent, StreamEventType } from '@shared/types'
 
 type FilterKey = 'all' | 'subs' | 'tips' | 'redemptions' | 'bits' | 'follows' | 'raids'
@@ -43,7 +45,7 @@ function summaryLine(evt: StreamEvent): string {
   return line
 }
 
-const EventCard = React.memo(function EventCard({
+const EventRow = React.memo(function EventRow({
   evt,
   now,
   onDismiss
@@ -61,51 +63,56 @@ const EventCard = React.memo(function EventCard({
   const recipientsId = React.useId()
 
   return (
-    <div className="relative" style={eventTintVars(evt.type)}>
-      <div
-        className={cn(
-          'rounded-md border border-[var(--tint-border)] transition-[opacity,background] animate-in fade-in-0 slide-in-from-top-1 duration-300',
-          '[background:linear-gradient(var(--tint),var(--tint)),var(--card)]',
-          'hover:[background:linear-gradient(var(--tint-hover),var(--tint-hover)),var(--card)]',
-          acked && 'opacity-45 hover:opacity-70'
-        )}
-      >
+    <div
+      role="listitem"
+      className="group/event relative grid grid-cols-[minmax(0,1fr)_auto] border-b border-border transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
+    >
+      <div className="min-w-0">
         <button
           type="button"
           onClick={() => onDismiss(evt.id)}
           data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
           className={cn(
-            'block w-full rounded-md px-3.5 py-3 pr-10 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-            recipients.length > 0 && 'pb-1'
+            'grid w-full grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
+            recipients.length > 0 && 'pb-0.5'
           )}
         >
-          <span className="flex items-baseline gap-2">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Icon aria-hidden className="size-4 shrink-0 text-[var(--tint-accent)]" />
-              <span className="min-w-0 truncate text-[15px] leading-snug font-semibold text-foreground">{name}</span>
-              {evt.meta?.source && (
-                <span className="shrink-0 text-[11px] font-medium text-foreground/45">{evt.meta.source}</span>
-              )}
+          {/* The only colour in the row: type at a glance, grey once read. */}
+          <Icon
+            aria-hidden
+            className={cn('mt-px size-4', acked ? 'text-muted-foreground/80' : 'text-[var(--tint-accent)]')}
+            style={eventTintVars(evt.type)}
+          />
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className={cn('max-w-full truncate text-sm font-semibold', acked ? 'text-muted-foreground' : 'text-foreground')}>
+                {name}
+              </span>
+              <span className="text-xs leading-[1.5] break-words text-muted-foreground">
+                {summaryLine(evt)}
+                {evt.meta?.source && ` · ${evt.meta.source}`}
+              </span>
             </span>
-            <span className="ml-auto shrink-0 text-xs text-foreground/55 tabular-nums">
-              {formatRelativeShort(evt.timestamp, now)}
-            </span>
+            {evt.message && (
+              <span
+                className={cn(
+                  'mt-px block text-sm break-words select-text',
+                  acked ? 'text-muted-foreground' : 'text-foreground/90'
+                )}
+              >
+                {evt.message}
+              </span>
+            )}
           </span>
-          <span className="mt-0.5 block text-[14px] leading-snug text-foreground/85">{summaryLine(evt)}</span>
-          {evt.message && (
-            <span className="mt-1.5 block text-[13.5px] leading-snug break-words text-foreground/95 select-text">
-              {evt.message}
-            </span>
-          )}
         </button>
         {recipients.length > 0 && (
-          <div className="px-3.5 pb-2.5">
+          <div className="pb-1 pl-[34px]">
             <button
               type="button"
               aria-expanded={expanded}
               aria-controls={recipientsId}
               onClick={() => setExpanded((open) => !open)}
-              className="-ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs text-foreground/65 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="-ml-1 inline-flex h-6 items-center gap-1 rounded px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80"
             >
               <IconChevronDown aria-hidden className={cn('size-3.5 transition-transform', !expanded && '-rotate-90')} />
               {recipients.length < giftCount
@@ -115,7 +122,7 @@ const EventCard = React.memo(function EventCard({
             <ul
               id={recipientsId}
               hidden={!expanded}
-              className="mt-1 max-h-48 space-y-0.5 overflow-y-auto pl-4 text-[13.5px] leading-snug text-foreground/95 select-text"
+              className="max-h-48 space-y-0.5 overflow-y-auto pb-1.5 pl-[18px] text-xs text-foreground/90 select-text"
             >
               {recipients.map((r) => (
                 <li key={r.userId} className="break-words">{r.userDisplayName}</li>
@@ -124,24 +131,31 @@ const EventCard = React.memo(function EventCard({
           </div>
         )}
       </div>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="absolute top-2 right-2 text-muted-foreground"
-        aria-label={`Replay alert for ${name}`}
-        data-tooltip-title="Replay alert"
-        onClick={async () => {
-          try {
-            const result = await window.stagehand.twitch.replayEvent(evt.id)
-            if (result.ok) toast.info('Alert queued')
-            else toast.error(result.error || 'Unable to replay alert')
-          } catch {
-            toast.error('Unable to replay alert')
-          }
-        }}
-      >
-        <IconRefresh />
-      </Button>
+      <div className="flex h-9 items-center gap-1 pr-1.5 pl-2">
+        <time
+          dateTime={new Date(evt.timestamp).toISOString()}
+          className="min-w-7 text-right text-xs text-muted-foreground tabular-nums"
+        >
+          {formatRelativeShort(evt.timestamp, now)}
+        </time>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Replay alert for ${name}`}
+          data-tooltip-title="Replay alert"
+          onClick={async () => {
+            try {
+              const result = await window.stagehand.twitch.replayEvent(evt.id)
+              if (result.ok) toast.info('Alert queued')
+              else toast.error(result.error || 'Unable to replay alert')
+            } catch {
+              toast.error('Unable to replay alert')
+            }
+          }}
+        >
+          <IconRefresh />
+        </Button>
+      </div>
     </div>
   )
 })
@@ -185,7 +199,7 @@ function ActivitySoundToggle() {
       aria-label={label}
       aria-pressed={!enabled}
       data-tooltip-title={label}
-      className={cn(!enabled && 'text-muted-foreground/60')}
+      className={cn(!enabled && 'text-muted-foreground/80')}
     >
       {enabled ? <IconVolume /> : <IconVolumeOff />}
     </Button>
@@ -269,7 +283,8 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
     <div
       role="tablist"
       aria-label="Event filter"
-      className={cn('flex h-8 items-stretch gap-3.5 overflow-x-auto px-3 [scrollbar-width:none]')}
+      // Counts drop out before anything clips; past that the tabs wrap.
+      className="@container flex flex-wrap items-stretch px-1.5"
     >
       {FILTERS.filter((f) => !conn.readOnly || READONLY_FILTERS.includes(f.key)).map((f) => {
         const active = filter === f.key
@@ -282,15 +297,17 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
             aria-selected={active}
             onClick={() => setFilter(f.key)}
             className={cn(
-              'relative inline-flex shrink-0 items-center gap-1 text-[11.5px] transition-colors outline-none focus-visible:text-foreground',
-              active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+              'relative inline-flex h-8 min-w-6 shrink-0 items-center justify-center gap-1 rounded-[4px] px-1.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
+              active ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
             )}
           >
+            <span className="flex items-baseline gap-1">
             {f.label}
-            {count > 0 && f.key !== 'all' && <span className="text-[10.5px] text-muted-foreground/70 tabular-nums">{count}</span>}
+            {count > 0 && f.key !== 'all' && <span className="hidden text-2xs font-normal text-muted-foreground leading-none tabular-nums @[380px]:inline">{count}</span>}
+            </span>
             <span
               aria-hidden
-              className={cn('absolute inset-x-0 bottom-0 h-px bg-foreground/70', active ? 'opacity-100' : 'opacity-0')}
+              className={cn('absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-foreground', active ? 'opacity-100' : 'opacity-0')}
             />
           </button>
         )
@@ -299,31 +316,48 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
   )
 
   const list = (
-    <div className="min-h-0 flex-1 overflow-y-auto p-2">
-      {visible.length === 0 ? (
-        <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-          <p className="text-xs text-muted-foreground">
-            {events.length > 0
-              ? 'Nothing in this filter.'
-              : !conn.channel && !isDemo
-                ? 'No activity yet'
-                : conn.readOnly
-                ? `Listening for live subs, bits & raids in #${conn.channel}…`
-                : 'No events yet.'}
-          </p>
-          {isDemo && events.length === 0 && (
-            <Button size="xs" variant="outline" onClick={() => void simulate()}>
-              <IconFlask />
-              Test event
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {visible.length > 0 ? (
+        <div role="list">
           {visible.map((evt) => (
-            <EventCard key={evt.id} evt={evt} now={now} onDismiss={dismissEvent} />
+            <EventRow key={evt.id} evt={evt} now={now} onDismiss={dismissEvent} />
           ))}
         </div>
+      ) : events.length > 0 ? (
+        <EmptyState
+          title={`No ${FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} yet`}
+          description="Other events are in the All tab."
+          actions={
+            <Button size="sm" variant="outline" onClick={() => setFilter('all')}>
+              Show all events
+            </Button>
+          }
+        />
+      ) : !conn.channel && !isDemo ? (
+        <EmptyState
+          icon={<IconActivity />}
+          title="No activity yet"
+          description="Sign in and follows, subs, tips, rewards and raids arrive here as they happen."
+          actions={<TwitchConnectButton variant="outline" />}
+        />
+      ) : (
+        <EmptyState
+          icon={<IconActivity />}
+          title="No events yet"
+          description={
+            conn.readOnly
+              ? `Listening for subs, bits and raids in #${conn.channel}.`
+              : 'Follows, subs, tips, rewards and raids arrive here as they happen.'
+          }
+          actions={
+            isDemo && (
+              <Button size="sm" variant="outline" onClick={() => void simulate()}>
+                <IconFlask />
+                Send a test event
+              </Button>
+            )
+          }
+        />
       )}
     </div>
   )
@@ -331,7 +365,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
   if (embedded) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" style={style}>
-        <div className="shrink-0 border-b border-border bg-[#0d0d0d]">{filterBar}</div>
+        <div className="shrink-0 border-b border-border bg-panel">{filterBar}</div>
         {list}
       </div>
     )

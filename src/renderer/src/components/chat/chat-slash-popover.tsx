@@ -49,7 +49,7 @@ export function SlashCommandList({
       id={id}
       role="listbox"
       aria-label="Chat commands"
-      className="absolute right-2 bottom-full left-2 z-30 mb-1 max-h-60 overflow-y-auto rounded-md border border-[#3a3a38] bg-[#161615] p-1 shadow-2xl select-none animate-in fade-in-0 slide-in-from-bottom-1"
+      className="absolute right-2 bottom-full left-2 z-30 mb-1 max-h-60 overflow-y-auto rounded-md border border-strong bg-raised p-1 shadow-2xl select-none animate-in fade-in-0 slide-in-from-bottom-1"
     >
       {commands.map((cmd, i) => (
         <div
@@ -65,18 +65,18 @@ export function SlashCommandList({
           }}
           onMouseMove={() => i !== activeIndex && onHover(i)}
           className={cn(
-            'flex h-7 cursor-pointer items-center gap-2 rounded-[5px] px-2 text-[12px]',
-            i === activeIndex ? 'bg-[#2a2927]' : ''
+            'flex h-7 cursor-pointer items-center gap-2 rounded-[5px] px-2 text-xs',
+            i === activeIndex ? 'bg-hover' : ''
           )}
         >
-          <span className="shrink-0 font-semibold text-[#faf9f5]">/{cmd.name}</span>
+          <span className="shrink-0 font-semibold text-foreground">/{cmd.name}</span>
           {cmd.usage && (
-            <span className="min-w-0 shrink truncate font-mono text-[10.5px] text-muted-foreground/70">{cmd.usage}</span>
+            <span className="min-w-0 shrink truncate font-mono text-2xs text-muted-foreground/80">{cmd.usage}</span>
           )}
           <span
             className={cn(
-              'ml-auto min-w-0 shrink-[2] truncate pl-2 text-right text-[11px]',
-              i === activeIndex ? 'text-muted-foreground' : 'text-muted-foreground/60'
+              'ml-auto min-w-0 shrink-[2] truncate pl-2 text-right text-2xs',
+              i === activeIndex ? 'text-muted-foreground' : 'text-muted-foreground/80'
             )}
           >
             {cmd.description}

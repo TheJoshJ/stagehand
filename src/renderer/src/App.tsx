@@ -12,6 +12,7 @@ import { TitleBar } from '@/components/titlebar/title-bar'
 import { PopoutTitleBar } from '@/components/titlebar/popout-title-bar'
 import { AppRail } from '@/components/rail/app-rail'
 import { DockWorkspace } from '@/components/layout/dock-workspace'
+import { StatusBar } from '@/components/layout/status-bar'
 import { AppErrorBoundary } from '@/components/layout/pane-error-boundary'
 import { PluginsView } from '@/components/plugins/plugins-view'
 import { LayoutPicker } from '@/components/dialogs/layout-picker'
@@ -62,6 +63,7 @@ function Shell() {
         <div className="flex h-full flex-col overflow-hidden bg-background text-foreground">
           <TitleBar />
           <Workspace />
+          <StatusBar />
         </div>
         <LayoutPicker />
         <SettingsDialog />
@@ -89,6 +91,7 @@ function PopoutShell() {
           <main className="flex min-h-0 flex-1">
             <DockWorkspace />
           </main>
+          <StatusBar />
         </div>
         <Toaster />
       </TooltipProvider>

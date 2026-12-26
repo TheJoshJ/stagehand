@@ -26,8 +26,8 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        'flex w-fit items-center justify-between gap-1.5 rounded-md border border-border bg-[#121212] pr-1.5 pl-2.5 text-xs whitespace-nowrap text-foreground transition-[color,border-color,box-shadow] outline-none select-none',
-        'hover:border-[#363634] focus-visible:border-[#4a4945] focus-visible:ring-2 focus-visible:ring-ring/35 data-disabled:cursor-not-allowed data-disabled:opacity-50 data-popup-open:border-[#4a4945]',
+        'flex w-fit items-center justify-between gap-1.5 rounded-md border border-border bg-field pr-1.5 pl-2.5 text-xs whitespace-nowrap text-foreground transition-[color,border-color,box-shadow] outline-none select-none',
+        'hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 data-disabled:cursor-not-allowed data-disabled:opacity-50 data-popup-open:border-strong',
         'data-[size=default]:h-8 data-[size=sm]:h-7',
         className
       )}
@@ -66,7 +66,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            'relative isolate z-50 max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md border border-[#3a3a38] bg-[#1f1f1d] p-1 text-popover-foreground shadow-2xl',
+            'relative isolate z-50 max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md border border-strong bg-overlay p-1 text-popover-foreground shadow-2xl',
             'transition-[opacity,transform] duration-100 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0',
             className
           )}
@@ -84,7 +84,7 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-[4px] py-1.5 pr-7 pl-2 text-xs outline-none select-none data-highlighted:bg-[#2c2c2a] data-highlighted:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "relative flex w-full cursor-default items-center gap-2 rounded-[4px] py-1.5 pr-7 pl-2 text-xs outline-none select-none data-highlighted:bg-hover data-highlighted:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
         className
       )}
       {...props}
@@ -95,7 +95,7 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
       <SelectPrimitive.ItemIndicator
         render={<span className="pointer-events-none absolute right-2 flex size-3.5 items-center justify-center" />}
       >
-        <IconCheck className="text-primary" />
+        <IconCheck className="text-foreground" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   )

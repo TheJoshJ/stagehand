@@ -20,6 +20,7 @@ import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { UserCard } from '@/components/chat/user-card'
 import {
   ChannelChatHeaderActions,
@@ -32,7 +33,8 @@ import { ControlsStatus, StreamColumn } from '@/components/stream/stream-column'
 import { AppPanelActions, AppPanelView, AppsLauncher } from '@/components/slot/app-slot'
 import { PanelIcon, usePanelLabel } from '@/components/layout/panel-info'
 import { TwitchPlayerPanel } from '@/components/player/twitch-player-panel'
-import { StatsPanel } from '@/components/stream/stats-panel'
+import { StatsHeaderActions, StatsPanel } from '@/components/stream/stats-panel'
+import { WorkspaceStart } from '@/components/layout/workspace-start'
 import { PaneErrorBoundary } from '@/components/layout/pane-error-boundary'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
@@ -141,9 +143,10 @@ function PanelActions({ panelId }: { panelId: DockPanelId }) {
       return <ViewerHeaderActions />
     case 'obs': case 'obs-scenes': case 'obs-audio': case 'obs-outputs':
       return <ObsSettingsButton />
-    case 'player':
     case 'stats':
-      // Player & Stats controls live in each panel's own top bar (channel / mute, viewers toggle / Customize).
+      return <StatsHeaderActions />
+    case 'player':
+      // Channel, mute and reload live in the player's own bar, next to the channel they act on.
       return null
     default:
       return <EmptyAppsHeaderActions />
@@ -154,7 +157,7 @@ function ActivityBadge() {
   const { events } = useDashboard()
   const pending = React.useMemo(() => events.filter((e) => !e.acknowledged).length, [events])
   if (!pending) return null
-  return <span className="text-[11px] font-normal text-[#ff8a80] tabular-nums">{pending}</span>
+  return <span className="min-w-4 rounded-[4px] bg-strong px-1 text-center text-2xs leading-4 font-semibold text-foreground tabular-nums">{pending}</span>
 }
 
 function DockTab({
@@ -187,9 +190,21 @@ function DockTab({
   }, [plugins.plugins, pluginId])
 
   const close = () => (panelId === 'viewer' ? closeUserCard() : closePanel(paneId, panelId))
+  const tabRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    // Not scrollIntoView: that also moves where the next Tab press starts from.
+    const tab = tabRef.current
+    const strip = tab?.parentElement
+    if (!active || !tab || !strip) return
+    const t = tab.getBoundingClientRect()
+    const s = strip.getBoundingClientRect()
+    if (t.left < s.left) strip.scrollLeft -= s.left - t.left
+    else if (t.right > s.right) strip.scrollLeft += t.right - s.right
+  }, [active])
 
   return (
     <div
+      ref={tabRef}
       data-dock-tab
       // Middle-click anywhere on the tab closes it, browser-style. The mousedown
       // preventDefault suppresses Chromium's autoscroll cursor; the close itself
@@ -205,10 +220,10 @@ function DockTab({
         close()
       }}
       className={cn(
-        'group relative flex h-full shrink-0 items-center gap-0.5 rounded-t-[6px] border-x border-t pr-1 pl-2.5 transition-colors select-none',
+        'group relative flex h-full min-w-[64px] shrink items-center rounded-t-[6px] border-x border-t pr-0.5 pl-2.5 transition-colors select-none',
         active
-          ? 'z-10 -mb-px border-border bg-background text-[#faf9f5]'
-          : 'border-transparent text-muted-foreground hover:bg-[#1c1c1a] hover:text-foreground',
+          ? 'z-10 -mb-px shrink-0 border-border bg-background text-foreground'
+          : 'border-transparent text-muted-foreground hover:bg-raised hover:text-foreground',
         dragging && 'opacity-40'
       )}
     >
@@ -223,21 +238,19 @@ function DockTab({
         }
         onPointerDown={(e) => draggable && beginPanelDrag(e, panelId, label)}
         onClick={() => !dragJustEnded() && activateTab(paneId, panelId)}
-        className="relative inline-flex h-full min-w-0 items-center gap-1.5 font-display text-[13px] font-medium tracking-wide whitespace-nowrap outline-none focus-visible:text-foreground"
+        className="relative inline-flex h-full min-w-0 items-center gap-1.5 rounded-[4px] text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
       >
         {isApp && <PanelIcon panelId={panelId} className={cn('shrink-0', !active && 'opacity-80')} />}
         <span className="max-w-[160px] truncate">{label}</span>
         {/* Healthy apps stay quiet; only a failure earns a mark. */}
         {failed && <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-destructive" />}
         {pluginBadge && (
-          <span className="max-w-[12ch] truncate text-[11px] font-normal text-muted-foreground tabular-nums">
+          <span className="max-w-[12ch] truncate text-2xs font-normal text-muted-foreground tabular-nums">
             {pluginBadge.length > 12 ? pluginBadge.slice(0, 12) : pluginBadge}
           </span>
         )}
         {panelId === 'activity' && (
-          <span className={cn('contents', active && 'invisible')}>
-            <ActivityBadge />
-          </span>
+          <ActivityBadge />
         )}
       </button>
       {canClose ? (
@@ -247,8 +260,8 @@ function DockTab({
           title={`Close ${label}`}
           onClick={close}
           className={cn(
-            'ml-0.5 flex size-4 items-center justify-center rounded-[3px] text-muted-foreground/70 transition-[opacity,color,background] outline-none group-hover:opacity-100 hover:bg-[#262624] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring',
-            active ? 'opacity-70' : 'opacity-0'
+            'flex size-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-[opacity,color,background] outline-none group-hover:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/80',
+            active ? 'opacity-100' : 'opacity-0'
           )}
         >
           <IconX className="size-3" />
@@ -277,10 +290,11 @@ function PaneHeader({ node }: { node: PaneNode }) {
   return (
     <header
       data-dock-header
-      className="flex h-9 shrink-0 items-stretch gap-2 border-b border-border bg-[#131312] px-1.5 pt-1 select-none"
+      className="@container/pane flex h-9 shrink-0 items-stretch gap-3 border-b border-border bg-panel px-1.5 pt-1 select-none"
     >
       {node.tabs.length > 0 && (
-        <div role="tablist" className="-mb-px flex min-w-0 items-stretch gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+        // Tabs give way first (shrink, then scroll); the actions never move over them.
+        <div role="tablist" className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           {node.tabs.map((tab) => (
             <DockTab
               key={tab}
@@ -296,7 +310,7 @@ function PaneHeader({ node }: { node: PaneNode }) {
       )}
       {empty && (
         // 11px inset lines the label up with a tab's label (border + left padding).
-        <span className="flex items-center pb-1 pl-[11px] font-display text-[13px] tracking-wide text-muted-foreground/50">
+        <span className="flex items-center pb-1 pl-[11px] text-sm text-muted-foreground">
           Empty
         </span>
       )}
@@ -384,40 +398,33 @@ function ViewerCardView({
   if (!active) return null
   if (!signedIn) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 bg-background px-5 text-center">
-        <IconBrandTwitch className="size-5 text-[#a970ff]" />
-        <div className="space-y-1.5">
-          <p className="text-[13px] font-medium text-foreground">Sign in to Twitch</p>
-          <p className="max-w-[260px] text-[11.5px] leading-relaxed text-muted-foreground">
-            Sign in once to view full chat history, mod actions, and mod comments for @{userName}.
-          </p>
-        </div>
-        <div className="flex flex-col items-center gap-1.5">
-          <Button size="sm" disabled={signingIn} onClick={() => void signIn()}>
-            {signingIn ? <IconLoader2 className="animate-spin" /> : <IconBrandTwitch />}
-            Sign in to Twitch
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground"
-            onClick={() => void window.stagehand.window.openExternal(url)}
-          >
-            Open in browser
-          </Button>
-        </div>
-      </div>
+      <EmptyState
+        icon={<IconBrandTwitch />}
+        title="Sign in to the Twitch website"
+        description={`Sign in once to view full chat history, mod actions and mod comments for @${userName}.`}
+        actions={
+          <>
+            <Button size="sm" disabled={signingIn} onClick={() => void signIn()}>
+              {signingIn ? <IconLoader2 className="animate-spin" /> : <IconBrandTwitch />}
+              Sign in to Twitch
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void window.stagehand.window.openExternal(url)}>
+              Open in browser
+            </Button>
+          </>
+        }
+      />
     )
   }
   return (
-    <div ref={slotRef} className="relative flex min-h-0 flex-1 flex-col bg-[#0b0b0b]">
+    <div ref={slotRef} className="relative flex min-h-0 flex-1 flex-col bg-background">
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         {error ? (
           <>
-            <IconAlertTriangle className="size-5 text-[#ff7a70]" />
+            <IconAlertTriangle className="size-5 text-danger" />
             <div className="space-y-1">
-              <p className="text-[12.5px] font-medium text-foreground">Viewer Card failed to load</p>
-              <p className="max-w-xs text-[11.5px] break-words text-muted-foreground">{error}</p>
+              <p className="text-sm font-medium text-foreground">Viewer Card failed to load</p>
+              <p className="max-w-xs text-xs break-words text-muted-foreground">{error}</p>
             </div>
             <Button size="sm" variant="outline" onClick={reloadViewerCard}>
               <IconRefresh />
@@ -426,8 +433,8 @@ function ViewerCardView({
           </>
         ) : (
           <>
-            <span className="text-[13px] font-medium text-muted-foreground">@{userName}</span>
-            {loading && <IconLoader2 className="size-4 animate-spin text-muted-foreground/70" />}
+            <span className="text-sm font-medium text-muted-foreground">@{userName}</span>
+            {loading && <IconLoader2 className="size-4 animate-spin text-muted-foreground/80" />}
           </>
         )}
       </div>
@@ -440,9 +447,11 @@ function ViewerContent({ active }: { active: boolean }) {
   const viewerCardUrl = useViewerCardUrl()
   if (!selectedUser) {
     return (
-      <div className="flex flex-1 items-center justify-center px-4 text-center text-[12px] text-muted-foreground">
-        Click a name in Chat to inspect a viewer.
-      </div>
+      <EmptyState
+        icon={<PanelIcon panelId="viewer" />}
+        title="No viewer selected"
+        description="Click a name in chat to see their history and moderation options."
+      />
     )
   }
   if (viewerCardUrl) {
@@ -536,24 +545,19 @@ function EmptyPaneBody() {
   const { isMainWindow } = useLayout()
   // Popout windows have no command palette: tabs arrive by drag only.
   if (!isMainWindow) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-background px-6 text-center text-[12px] text-muted-foreground/60 select-none">
-        Drop a panel here
-      </div>
-    )
+    return <EmptyState title="Empty pane" description="Drag a tab here from any Stagehand window." />
   }
   return (
-    <div className="flex flex-1 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 bg-background px-6 text-center text-[12px] text-muted-foreground/60 select-none">
-      <span>Drop a panel here, or press</span>
-      <button
-        type="button"
-        aria-label="Open command palette"
-        onClick={openCommandPalette}
-        className="rounded-[3px] border border-[#2a2a28] px-1 text-[10px] leading-[15px] whitespace-nowrap text-muted-foreground/80 transition-colors outline-none hover:border-[#3a3937] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        {COMMAND_PALETTE_SHORTCUT}
-      </button>
-    </div>
+    <EmptyState
+      title="Empty pane"
+      description="Drag a panel here from the sidebar, or search for one."
+      actions={
+        <Button size="sm" variant="outline" aria-label="Open command palette" onClick={openCommandPalette}>
+          Open a panel
+          <kbd className="font-sans text-2xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
+        </Button>
+      }
+    />
   )
 }
 
@@ -577,9 +581,7 @@ export function DockPane({ node }: { node: PaneNode }) {
       <div className="relative flex min-h-0 flex-1 flex-col">
         {node.tabs.length === 0 ? (
           blank ? (
-            <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
-              Click or drag a panel from the sidebar to begin.
-            </div>
+            <WorkspaceStart />
           ) : <EmptyPaneBody />
         ) : (
           node.tabs.map((tab) => (

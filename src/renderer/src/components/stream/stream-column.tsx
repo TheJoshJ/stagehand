@@ -1,42 +1,43 @@
 import type * as React from 'react'
-import { IconBrandTwitch, IconLock } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 
-import { cn } from '@/lib/utils'
 import { connectionView, TONE_DOT } from '@/lib/connection'
+import { cn } from '@/lib/utils'
 import { useDashboard } from '@/state/dashboard'
 import { Column } from '@/components/ui/panel'
-import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
-import { useTwitchConnect } from '@/hooks/use-twitch-connect'
+import { EmptyState } from '@/components/ui/empty-state'
 import { ChatModesCard } from '@/components/stream/chat-modes-card'
+import { StreamOutput } from '@/components/stream/obs-panel'
 import { QuickActionsCard } from '@/components/stream/quick-actions-card'
 import { StreamInfoCard } from '@/components/stream/stream-info-card'
+import { TwitchConnectButton } from '@/components/stream/twitch-connect'
 
 /**
- * Stream Info, Quick Controls and Chat Modes.
- * `embedded` renders without the Column wrapper or the locked banner (the host header shows status).
+ * Go live (with OBS connected), stream info, quick actions and chat modes.
+ * `embedded` renders without the Column wrapper (the dock pane supplies one).
  */
 export function StreamColumn({ style, embedded = false }: { style?: React.CSSProperties; embedded?: boolean }) {
-  const { auth } = useDashboard()
+  const { auth, obs } = useDashboard()
   const { readOnly } = connectionView(auth)
-  const showConnect = auth.mode === 'live' && auth.status !== 'connected'
+  const expired = auth.status === 'error'
 
   const body = (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      {showConnect && <ConnectCard />}
-      <div
-        inert={readOnly}
-        aria-disabled={readOnly || undefined}
-        className={cn(
-          'flex flex-col gap-2 p-2 transition-opacity',
-          showConnect && 'pt-0',
-          readOnly && 'opacity-40 select-none'
-        )}
-      >
-        <StreamInfoCard />
-        <QuickActionsCard />
-        <ChatModesCard />
-      </div>
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {obs?.status === 'connected' && <StreamOutput obs={obs} />}
+      {readOnly ? (
+        <EmptyState
+          icon={<IconLock />}
+          title={expired ? 'Your Twitch session expired' : 'Sign in to control your stream'}
+          description="Edit the title, category and tags, run ads, send announcements and set chat modes."
+          actions={<TwitchConnectButton variant="outline" />}
+        />
+      ) : (
+        <>
+          <StreamInfoCard />
+          <QuickActionsCard />
+          <ChatModesCard />
+        </>
+      )}
     </div>
   )
 
@@ -55,56 +56,14 @@ export function StreamColumn({ style, embedded = false }: { style?: React.CSSPro
   )
 }
 
-/** Compact sign-in prompt explaining why Controls are read-only in Live Mode. */
-function ConnectCard() {
-  const { auth } = useDashboard()
-  const { connect, connecting } = useTwitchConnect()
-  const expired = auth.status === 'error'
-
-  return (
-    <div className="p-2">
-      <div
-        className={cn(
-          'flex h-9 items-center gap-2 rounded-md border pr-1 pl-2.5 select-none',
-          expired ? 'border-amber-500/25 bg-amber-500/[0.07]' : 'border-[#2e2e2c] bg-[#141414]'
-        )}
-      >
-        <IconLock className={cn('size-3.5 shrink-0', expired ? 'text-amber-300/80' : 'text-muted-foreground/70')} />
-        <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted-foreground">
-          {expired ? 'Session expired · controls locked' : 'Sign in to unlock controls'}
-        </span>
-        <Button size="xs" disabled={connecting} onClick={() => void connect()}>
-          {connecting ? <Spinner className="text-current" /> : <IconBrandTwitch />}
-          {expired ? 'Reconnect' : 'Connect with Twitch'}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-/** Right-side dock header status for the Controls panel (live / offline / demo, or locked). */
+/** Dock header status for Controls: only what the status bar does not already say. */
 export function ControlsStatus() {
-  const { auth, streamInfo } = useDashboard()
-  const conn = connectionView(auth)
-
-  // Read-only always renders ConnectCard at the top of the pane, which owns the
-  // sign-in action — the header only states the lock.
-  if (conn.readOnly) {
-    return (
-      <span className="flex items-center gap-1.5 pr-1 text-[11px] text-muted-foreground">
-        <IconLock className="size-3 text-muted-foreground/70" />
-        Locked
-      </span>
-    )
-  }
-
-  const live = conn.isAuthed && streamInfo.isLive
-  const label = conn.isDemo ? 'Demo' : live ? 'Live' : 'Offline'
-  const dot = conn.isDemo ? TONE_DOT.demo : live ? 'bg-primary' : TONE_DOT.offline
+  const { auth } = useDashboard()
+  if (!connectionView(auth).isDemo) return null
   return (
-    <span className={cn('flex items-center gap-1.5 pr-1 text-[11px]', live ? 'text-foreground/90' : 'text-muted-foreground')}>
-      <span className={cn('size-1.5 rounded-full', dot)} />
-      {label}
+    <span className="flex items-center gap-1.5 pr-1 text-xs text-muted-foreground">
+      <span className={cn('size-1.5 rounded-full', TONE_DOT.demo)} />
+      Demo
     </span>
   )
 }

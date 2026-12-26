@@ -41,14 +41,14 @@ function Avatar({ url, name, color }: { url?: string; name: string; color: strin
         alt=""
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="size-11 shrink-0 rounded-full border border-[#2e2e2c] bg-[#1a1a19] object-cover"
+        className="size-11 shrink-0 rounded-full border border-border bg-raised object-cover"
       />
     )
   }
   return (
     <div
       aria-hidden
-      className="flex size-11 shrink-0 items-center justify-center rounded-full font-display text-lg font-semibold"
+      className="flex size-11 shrink-0 items-center justify-center rounded-full text-lg font-semibold"
       style={{ background: `${color}22`, color, boxShadow: `inset 0 0 0 1px ${color}55` }}
     >
       {(name.trim()[0] ?? '?').toUpperCase()}
@@ -61,10 +61,10 @@ function MetaLine({ items }: { items: Array<{ key: string; node: React.ReactNode
   const list = items.filter(Boolean) as Array<{ key: string; node: React.ReactNode; title?: string }>
   if (!list.length) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted-foreground">
       {list.map((it, i) => (
         <React.Fragment key={it.key}>
-          {i > 0 && <span className="text-muted-foreground/35">·</span>}
+          {i > 0 && <span className="text-muted-foreground/80">·</span>}
           <span title={it.title} className="whitespace-nowrap">
             {it.node}
           </span>
@@ -77,7 +77,7 @@ function MetaLine({ items }: { items: Array<{ key: string; node: React.ReactNode
 function SectionLabel({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between px-3 pt-2.5 pb-1">
-      <span className="text-[10px] font-semibold tracking-[0.1em] text-muted-foreground/70 uppercase">{children}</span>
+      <span className="text-2xs font-semibold tracking-[0.1em] text-muted-foreground/80 uppercase">{children}</span>
       {right}
     </div>
   )
@@ -262,15 +262,15 @@ export function UserCard({
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar url={card?.profileImageUrl} name={displayName} color={color} />
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center text-[15px] leading-tight font-semibold">
+            <div className="flex min-w-0 items-center text-base leading-tight font-semibold">
               <TwitchBadges badges={badges} user={roles} className="shrink-0" />
               <span className="truncate" style={{ color }}>
                 {displayName}
               </span>
             </div>
-            <div className="truncate text-[11.5px] text-muted-foreground">
+            <div className="truncate text-xs text-muted-foreground">
               @{login}
-              {roleText && <span className="text-muted-foreground/60"> · {roleText}</span>}
+              {roleText && <span className="text-muted-foreground/80"> · {roleText}</span>}
             </div>
           </div>
           {loading && <Spinner className="size-3.5 text-muted-foreground" />}
@@ -314,7 +314,7 @@ export function UserCard({
                 maxLength={500}
                 placeholder="Reason (optional)"
                 aria-label="Moderation reason"
-                className="h-7 w-full min-w-0 rounded-md border border-border bg-[#121212] px-2 text-[11.5px] text-foreground outline-none placeholder:text-muted-foreground/50 hover:border-[#363634] focus-visible:border-[#4a4945] focus-visible:ring-2 focus-visible:ring-ring/35"
+                className="h-7 w-full min-w-0 rounded-md border border-border bg-field px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35"
               />
               <div className="flex flex-wrap items-center gap-1">
                 {TIMEOUTS.map((s) => (
@@ -352,7 +352,7 @@ export function UserCard({
               </div>
             </div>
           ) : (
-            <p className="text-[11.5px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Read-only.{' '}
               <button
                 type="button"
@@ -378,14 +378,14 @@ export function UserCard({
                 <li
                   key={evt.id}
                   style={eventTintVars(evt.type)}
-                  className="flex min-w-0 items-center gap-2 rounded-md border border-[var(--tint-border)] px-2.5 py-1.5 text-[13px] leading-snug [background:linear-gradient(var(--tint),var(--tint)),var(--card)]"
+                  className="flex min-w-0 items-center gap-2 rounded-md border border-[var(--tint-border)] px-2.5 py-1.5 text-sm leading-snug [background:linear-gradient(var(--tint),var(--tint)),var(--card)]"
                 >
                   <EvtIcon aria-hidden className="size-3.5 shrink-0 text-[var(--tint-accent)]" />
                   <span className="min-w-0 flex-1 truncate text-foreground/90" title={evt.message ? `${evt.headline} — ${evt.message}` : evt.headline}>
                     {evt.headline}
-                    {evt.message && <span className="text-foreground/60"> · {evt.message}</span>}
+                    {evt.message && <span className="text-foreground/75"> · {evt.message}</span>}
                   </span>
-                  <span className="shrink-0 text-[11.5px] text-foreground/55 tabular-nums">{formatClock(evt.timestamp)}</span>
+                  <span className="shrink-0 text-xs text-foreground/75 tabular-nums">{formatClock(evt.timestamp)}</span>
                 </li>
                 )
               })}
@@ -396,7 +396,7 @@ export function UserCard({
         <SectionLabel
           right={
             messages.length > 0 ? (
-              <span className="text-[10.5px] text-muted-foreground/60 tabular-nums">{messages.length}</span>
+              <span className="text-2xs text-muted-foreground/80 tabular-nums">{messages.length}</span>
             ) : undefined
           }
         >
@@ -416,15 +416,15 @@ export function UserCard({
                 {loading ? (
                   <Spinner />
                 ) : (
-                  <p className="text-[11.5px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {loadError ? `Could not load history: ${loadError}` : 'No messages this session.'}
                   </p>
                 )}
               </div>
             ) : (
               messages.map((m) => (
-                <div key={m.id} className="group/hist relative flex gap-2 px-3 py-[3px] text-[12px] leading-[1.45] hover:bg-[#161615]">
-                  <span className="shrink-0 pt-px text-[10.5px] text-muted-foreground/55 tabular-nums">{formatClock(m.timestamp)}</span>
+                <div key={m.id} className="group/hist relative flex gap-2 px-3 py-[3px] text-xs leading-[1.45] hover:bg-raised">
+                  <span className="shrink-0 pt-px text-2xs text-muted-foreground/80 tabular-nums">{formatClock(m.timestamp)}</span>
                   <span
                     className={cn(
                       'min-w-0 flex-1 break-words select-text',
@@ -439,7 +439,7 @@ export function UserCard({
                       safeLinkViewer={safeLinkViewer}
                       hover={preview.hover}
                     />
-                    {m.deleted && <span className="ml-1.5 text-[10.5px] no-underline">(deleted)</span>}
+                    {m.deleted && <span className="ml-1.5 text-2xs no-underline">(deleted)</span>}
                   </span>
                   {canModerate && !m.deleted && (
                     <button
@@ -447,7 +447,7 @@ export function UserCard({
                       aria-label="Delete message"
                       title="Delete message"
                       onClick={() => void deleteOne(m)}
-                      className="absolute top-0.5 right-2 hidden size-5 items-center justify-center rounded-[4px] border border-[#3a3a38] bg-[#1f1f1d] text-muted-foreground shadow-sm outline-none group-hover/hist:flex hover:border-[#c83232]/60 hover:bg-[#2a1716] hover:text-[#ff8a80] focus-visible:flex focus-visible:ring-1 focus-visible:ring-ring"
+                      className="absolute top-0.5 right-2 hidden size-5 items-center justify-center rounded-[4px] border border-strong bg-overlay text-muted-foreground shadow-sm outline-none group-hover/hist:flex hover:border-[#c83232]/60 hover:bg-[#2a1716] hover:text-danger focus-visible:flex focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       <IconTrash className="size-3" />
                     </button>

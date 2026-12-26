@@ -4,23 +4,27 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-xs font-medium whitespace-nowrap select-none transition-[color,background-color,border-color,box-shadow,opacity] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+  "group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-xs font-medium whitespace-nowrap select-none transition-[color,background-color,border-color,box-shadow,opacity] outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/88 active:bg-primary/80',
+        // The one action to take next. Disabled drops the crimson, so it never reads as an error.
+        default:
+          'bg-primary text-primary-foreground hover:bg-[#d63c3c] active:bg-[#b42a2a] disabled:border-border disabled:bg-raised disabled:text-muted-foreground disabled:opacity-80',
         outline:
-          'border-border bg-card/60 text-foreground hover:border-[#3a3a38] hover:bg-[#222220] active:bg-[#262624]',
+          'border-strong/80 bg-raised text-foreground hover:border-strong hover:bg-hover active:bg-hover',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/85',
-        ghost: 'text-muted-foreground hover:bg-[#222220] hover:text-foreground active:bg-[#262624]',
-        subtle: 'bg-[#222220] text-foreground hover:bg-[#2a2a28] active:bg-[#2f2f2d]',
+        ghost: 'text-muted-foreground hover:bg-hover hover:text-foreground active:bg-hover',
+        subtle: 'bg-hover text-foreground hover:bg-hover active:bg-hover',
         destructive:
-          'bg-destructive/12 text-[#ff7a70] border-destructive/25 hover:bg-destructive/20 hover:border-destructive/40',
-        link: 'text-primary underline-offset-4 hover:underline'
+          'border-danger/40 bg-transparent text-danger hover:border-danger/70 hover:bg-danger/12 active:bg-danger/18',
+        /** Armed, click again to confirm. */
+        warning: 'border-warn/50 bg-warn/15 text-warn hover:bg-warn/22',
+        link: 'text-foreground underline underline-offset-4 decoration-muted-foreground/60 hover:decoration-current'
       },
       size: {
         default: 'h-8 px-3',
-        xs: "h-6 gap-1 rounded-[5px] px-2 text-[11px] [&_svg:not([class*='size-'])]:size-3",
+        xs: "h-6 gap-1 rounded-[5px] px-2 text-2xs [&_svg:not([class*='size-'])]:size-3",
         sm: 'h-7 px-2.5',
         lg: 'h-9 px-4 text-sm',
         icon: 'size-8',

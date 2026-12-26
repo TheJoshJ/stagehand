@@ -151,7 +151,7 @@ export function ChatAutocompleteList({
       id={id}
       role="listbox"
       aria-label="Suggestions"
-      className="absolute right-2 bottom-full left-2 z-30 mb-1 max-h-60 overflow-y-auto rounded-md border border-[#3a3a38] bg-[#161615] p-1 shadow-2xl select-none animate-in fade-in-0 slide-in-from-bottom-1"
+      className="absolute right-2 bottom-full left-2 z-30 mb-1 max-h-60 overflow-y-auto rounded-md border border-strong bg-raised p-1 shadow-2xl select-none animate-in fade-in-0 slide-in-from-bottom-1"
     >
       {suggestions.map((s, i) => (
         <div
@@ -167,8 +167,8 @@ export function ChatAutocompleteList({
           }}
           onMouseMove={() => i !== activeIndex && onHover(i)}
           className={cn(
-            'flex h-7 cursor-pointer items-center gap-2 rounded-[5px] px-2 text-[12px]',
-            i === activeIndex ? 'bg-[#2a2927] text-foreground' : 'text-foreground/85'
+            'flex h-7 cursor-pointer items-center gap-2 rounded-[5px] px-2 text-xs',
+            i === activeIndex ? 'bg-hover text-foreground' : 'text-foreground/85'
           )}
         >
           {s.kind === 'user' ? (
@@ -177,7 +177,7 @@ export function ChatAutocompleteList({
                 {s.display}
               </span>
               {s.display.toLowerCase() !== s.login.toLowerCase() && (
-                <span className="min-w-0 truncate text-[11px] text-muted-foreground/70">@{s.login}</span>
+                <span className="min-w-0 truncate text-2xs text-muted-foreground/80">@{s.login}</span>
               )}
             </>
           ) : (

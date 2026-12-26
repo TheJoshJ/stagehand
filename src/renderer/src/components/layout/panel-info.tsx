@@ -1,13 +1,16 @@
-import { IconVideo, IconAdjustments, IconBroadcast } from '@tabler/icons-react'
 import * as React from 'react'
 import {
+  IconActivity,
   IconAdjustmentsHorizontal,
-  IconBolt,
+  IconBroadcast,
+  IconChartBar,
   IconDeviceTv,
-  IconGauge,
   IconLayoutGrid,
   IconMessage,
-  IconUser
+  IconMovie,
+  IconUser,
+  IconVideo,
+  IconVolume
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
@@ -17,13 +20,16 @@ import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
 
 const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.ComponentType<{ className?: string }>> = {
-  activity: IconBolt,
+  activity: IconActivity,
   viewer: IconUser,
   controls: IconAdjustmentsHorizontal,
   chat: IconMessage,
   player: IconDeviceTv,
-  stats: IconGauge,
-  obs: IconVideo, 'obs-scenes': IconLayoutGrid, 'obs-audio': IconAdjustments, 'obs-outputs': IconBroadcast,
+  stats: IconChartBar,
+  obs: IconVideo,
+  'obs-scenes': IconMovie,
+  'obs-audio': IconVolume,
+  'obs-outputs': IconBroadcast,
   'apps-empty': IconLayoutGrid
 }
 

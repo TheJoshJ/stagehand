@@ -21,7 +21,7 @@ import { useShell } from '@/state/shell'
 import { Switch } from '@/components/ui/switch'
 
 const INLINE_INPUT =
-  'h-5 rounded-[4px] border border-[#363634] bg-[#141413] px-1 text-[11.5px] text-foreground outline-none placeholder:text-muted-foreground/50 hover:border-[#4a4945] focus-visible:border-[#5a5955] focus-visible:ring-1 focus-visible:ring-ring/40'
+  'h-5 rounded-[4px] border border-strong bg-raised px-1 text-xs text-foreground outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-[#5a5955] focus-visible:ring-1 focus-visible:ring-ring/40'
 
 const MAX_THRESHOLD = 100000
 
@@ -123,7 +123,7 @@ function ColorEditor({
         ))}
         <label
           title="Custom color"
-          className="relative ml-auto flex size-4 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[3px] border border-dashed border-[#5a5955] text-[10px] text-muted-foreground hover:border-foreground/60 hover:text-foreground"
+          className="relative ml-auto flex size-4 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[3px] border border-dashed border-[#5a5955] text-2xs text-muted-foreground hover:border-foreground/60 hover:text-foreground"
         >
           +
           <input
@@ -148,7 +148,7 @@ function ColorEditor({
             className="h-1 min-w-0 flex-1 cursor-pointer"
             style={{ accentColor: color }}
           />
-          <span className="w-7 text-right text-[10.5px] text-muted-foreground tabular-nums">{Math.round(opacity * 100)}%</span>
+          <span className="w-7 text-right text-2xs text-muted-foreground tabular-nums">{Math.round(opacity * 100)}%</span>
         </div>
       )}
     </div>
@@ -212,7 +212,7 @@ function RuleRow({
           onClick={onToggleExpand}
           label={expanded ? 'Close color picker' : 'Change color'}
         />
-        <div className={cn('flex min-w-0 flex-1 items-center text-[12px]', rule.enabled ? 'text-foreground/90' : 'text-muted-foreground')}>
+        <div className={cn('flex min-w-0 flex-1 items-center text-xs', rule.enabled ? 'text-foreground/90' : 'text-muted-foreground')}>
           {body}
         </div>
         <button
@@ -220,7 +220,7 @@ function RuleRow({
           aria-label={`Remove ${rule.label}`}
           title="Remove rule"
           onClick={onDelete}
-          className="flex size-5 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground/0 transition-colors outline-none group-hover/rule:text-muted-foreground hover:bg-[#2a2a28] hover:text-foreground focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex size-5 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground/0 transition-colors outline-none group-hover/rule:text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
         >
           <IconX className="size-3" />
         </button>
@@ -278,7 +278,7 @@ function AddRuleForm({ onAdd, usedColors }: { onAdd: (rule: ChatHighlightRule) =
           value={condition}
           onChange={(e) => setCondition(e.target.value as HighlightConditionType)}
           aria-label="Condition"
-          className="h-6 min-w-0 flex-1 rounded-[4px] border border-[#363634] bg-[#141413] px-1 text-[11.5px] text-foreground [color-scheme:dark] outline-none hover:border-[#4a4945] focus-visible:ring-1 focus-visible:ring-ring/40"
+          className="h-6 min-w-0 flex-1 rounded-[4px] border border-strong bg-raised px-1 text-xs text-foreground [color-scheme:dark] outline-none hover:border-strong focus-visible:ring-1 focus-visible:ring-ring/40"
         >
           {HIGHLIGHT_CONDITIONS.map((c) => (
             <option key={c.value} value={c.value}>
@@ -297,7 +297,7 @@ function AddRuleForm({ onAdd, usedColors }: { onAdd: (rule: ChatHighlightRule) =
         <button
           type="submit"
           disabled={!canAdd}
-          className="flex h-6 shrink-0 items-center gap-0.5 rounded-[4px] px-1.5 text-[11.5px] text-foreground/85 transition-colors outline-none hover:bg-[#2a2a28] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          className="flex h-6 shrink-0 items-center gap-0.5 rounded-[4px] px-1.5 text-xs text-foreground/85 transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
           <IconPlus className="size-3" />
           Add
@@ -332,11 +332,11 @@ export function ChatHighlightSettings() {
 
   return (
     <div className="flex flex-col">
-      <p className="px-3 pt-2 pb-1 text-[11px] leading-snug text-muted-foreground/80">
+      <p className="px-3 pt-2 pb-1 text-2xs leading-snug text-muted-foreground/80">
         First matching rule wins, top to bottom.
       </p>
       {rules.length === 0 ? (
-        <p className="px-3 py-3 text-[11.5px] text-muted-foreground">No rules.</p>
+        <p className="px-3 py-3 text-xs text-muted-foreground">No rules.</p>
       ) : (
         <ul className="max-h-[260px] space-y-px overflow-y-auto px-1.5 pb-1.5">
           {rules.map((rule) => (
@@ -351,10 +351,10 @@ export function ChatHighlightSettings() {
           ))}
         </ul>
       )}
-      <div className="border-t border-[#2e2e2c] px-3 py-2">
+      <div className="border-t border-border px-3 py-2">
         <AddRuleForm onAdd={(r) => setChatHighlightRules((prev) => [...prev, r])} usedColors={usedColors} />
       </div>
-      <div className="flex justify-end border-t border-[#2e2e2c] px-2 py-1">
+      <div className="flex justify-end border-t border-border px-2 py-1">
         <button
           type="button"
           disabled={rulesEqualDefaults(rules)}
@@ -362,7 +362,7 @@ export function ChatHighlightSettings() {
             setExpandedId(null)
             resetChatHighlightRules()
           }}
-          className="rounded-[4px] px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          className="rounded-[4px] px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
           Reset
         </button>

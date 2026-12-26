@@ -145,10 +145,10 @@ function DragGhost({ panelId, x, y }: { panelId: Parameters<typeof PanelIcon>[0]
   const label = usePanelLabel(panelId)
   return (
     <div
-      className="absolute flex max-w-[220px] items-center gap-1.5 rounded-md border border-[#3a3a38] bg-[#1f1f1d]/95 px-2 py-1 text-[12px] font-medium text-foreground shadow-2xl"
+      className="absolute flex max-w-[220px] items-center gap-1.5 rounded-md border border-strong bg-overlay/95 px-2 py-1 text-xs font-medium text-foreground shadow-2xl"
       style={{ left: x + 14, top: y + 12 }}
     >
-      <PanelIcon panelId={panelId} className="shrink-0 text-primary" />
+      <PanelIcon panelId={panelId} className="shrink-0" />
       <span className="truncate">{label}</span>
     </div>
   )

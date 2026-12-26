@@ -20,11 +20,13 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { MAX_LAYOUT_PRESETS, MAX_PRESET_NAME } from '@/lib/layout-tree'
+import { connectionView } from '@/lib/connection'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { TwitchConnectButton } from '@/components/stream/twitch-connect'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
 
 function TitleIconButton({
@@ -49,7 +51,7 @@ function TitleIconButton({
       data-tooltip-title={label}
       data-tooltip-side="bottom"
       onClick={onClick}
-      className={cn('app-no-drag', active && 'bg-primary/12 text-[#ff8a80] hover:bg-primary/18 hover:text-[#ffa59d]', className)}
+      className={cn('app-no-drag', active && 'bg-strong text-foreground hover:bg-strong', className)}
     >
       {children}
     </Button>
@@ -66,13 +68,25 @@ function CommandTrigger() {
       data-tooltip-desc="Jump to panels, apps, layouts & actions"
       data-tooltip-side="bottom"
       onClick={openCommandPalette}
-      className="app-no-drag group/cmd inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground transition-colors outline-none hover:bg-[#1e1e1c] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="app-no-drag group/cmd flex h-7 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-field px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:border-strong hover:bg-raised hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80"
     >
-      <IconSearch className="size-4" />
-      <kbd className="rounded-[3px] border border-[#2a2a28] px-1 font-sans text-[10px] leading-[15px] whitespace-nowrap text-muted-foreground/75 transition-colors group-hover/cmd:border-[#3a3937] group-hover/cmd:text-foreground/85">
+      <IconSearch className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-left">Search panels, apps and actions</span>
+      <kbd className="font-sans text-2xs whitespace-nowrap">
         {COMMAND_PALETTE_SHORTCUT}
       </kbd>
     </button>
+  )
+}
+
+/** Signed out, this is the window's one primary action, whichever panels are open. */
+function SignInButton() {
+  const { ready, auth } = useDashboard()
+  if (!ready || connectionView(auth).isDemo || auth.status === 'connected') return null
+  return (
+    <span className="app-no-drag mr-1.5">
+      <TwitchConnectButton />
+    </span>
   )
 }
 
@@ -86,7 +100,7 @@ function UpdatePill() {
       <button
         type="button"
         onClick={() => openSettings()}
-        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60"
+        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60"
       >
         <IconCloudDownload className="size-3.5" />
         <span className="tabular-nums">Updating {pct}%</span>
@@ -103,7 +117,7 @@ function UpdatePill() {
           data-tooltip-title="Update ready"
           data-tooltip-desc={`v${update.availableVersion} installs after the stream ends — nothing restarts mid-broadcast.`}
           data-tooltip-side="bottom"
-          className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-[12px] text-emerald-300/85 outline-none hover:text-emerald-200 focus-visible:ring-1 focus-visible:ring-ring/60"
+          className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-emerald-300/85 outline-none hover:text-emerald-200 focus-visible:ring-1 focus-visible:ring-ring/60"
         >
           <IconCloudDownload className="size-3.5" />
           Update ready
@@ -113,7 +127,7 @@ function UpdatePill() {
     return (
       <button
         type="button"
-        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-[12px] text-emerald-300/90 outline-none hover:text-emerald-200 focus-visible:ring-1 focus-visible:ring-ring/60"
+        className="app-no-drag mr-1 inline-flex h-6 items-center gap-1.5 rounded-[3px] px-1 text-xs text-emerald-300/90 outline-none hover:text-emerald-200 focus-visible:ring-1 focus-visible:ring-ring/60"
         onClick={() => void window.stagehand.updater.quitAndInstall()}
       >
         <IconRefresh className="size-3.5" />
@@ -126,9 +140,9 @@ function UpdatePill() {
 }
 
 const MENU_ROW =
-  'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[12.5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
+  'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-sm transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
 
-const SECTION_LABEL = 'px-2 pt-1 pb-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase'
+const SECTION_LABEL = 'px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground'
 
 /** Saved named layouts: apply, delete, save current. */
 function LayoutPresets() {
@@ -168,7 +182,7 @@ function LayoutPresets() {
             data-tooltip-title="Apply layout"
             data-tooltip-desc={p.name}
             data-tooltip-side="left"
-            className={cn(MENU_ROW, 'pr-7 text-foreground/90 hover:bg-[#2a2927]')}
+            className={cn(MENU_ROW, 'pr-7 text-foreground/90 hover:bg-hover')}
           >
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
           </button>
@@ -178,7 +192,7 @@ function LayoutPresets() {
             data-tooltip-title="Delete layout"
             data-tooltip-side="right"
             onClick={() => deletePreset(p.id)}
-            className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 transition-[opacity,color,background-color] outline-none group-hover/preset:opacity-100 hover:bg-[#3a3937] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring"
+            className="absolute top-1/2 right-0.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 transition-[opacity,color,background-color] outline-none group-hover/preset:opacity-100 hover:bg-[#3a3937] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring"
           >
             <IconX className="size-3" />
           </button>
@@ -206,7 +220,7 @@ function LayoutPresets() {
                 cancel()
               }
             }}
-            className="h-6 min-w-0 flex-1 rounded-[4px] border border-[#2e2e2c] bg-[#0a0a0a] px-1.5 text-[12px] text-foreground outline-none select-text placeholder:text-muted-foreground/55 focus-visible:border-[#4a4945]"
+            className="h-6 min-w-0 flex-1 rounded-[4px] border border-border bg-background px-1.5 text-xs text-foreground outline-none select-text placeholder:text-muted-foreground/80 focus-visible:border-strong"
           />
           <button
             type="submit"
@@ -214,7 +228,7 @@ function LayoutPresets() {
             data-tooltip-title="Save layout"
             data-tooltip-side="right"
             disabled={!name.trim()}
-            className="flex size-6 shrink-0 items-center justify-center rounded-[4px] text-primary transition-colors outline-none hover:bg-[#2a2927] focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+            className="flex size-6 shrink-0 items-center justify-center rounded-[4px] text-foreground transition-colors outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
           >
             <IconCheck className="size-3.5" />
           </button>
@@ -223,7 +237,7 @@ function LayoutPresets() {
         <button
           type="button"
           onClick={() => setNaming(true)}
-          className={cn(MENU_ROW, 'text-muted-foreground hover:bg-[#2a2927] hover:text-foreground')}
+          className={cn(MENU_ROW, 'text-muted-foreground hover:bg-hover hover:text-foreground')}
         >
           <IconPlus className="size-3.5" />
           Save current layout
@@ -248,16 +262,16 @@ function LayoutMenu() {
         aria-label="Layouts"
         data-tooltip-title="Layouts"
         data-tooltip-side="bottom"
-        className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-[#1e1e1c] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1e1e1c] data-popup-open:text-foreground [&_svg]:size-4"
+        className="app-no-drag inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-hover data-popup-open:text-foreground [&_svg]:size-4"
       >
         <IconLayoutDashboard />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-56 rounded-md p-1 select-none">
-        <button type="button" className={cn(MENU_ROW, 'hover:bg-[#2a2927]')} onClick={() => choose('choose')}>
+        <button type="button" className={cn(MENU_ROW, 'hover:bg-hover')} onClick={() => choose('choose')}>
           <IconLayoutDashboard className="size-3.5" />
           Starter layouts…
         </button>
-        <button type="button" className={cn(MENU_ROW, 'hover:bg-[#2a2927]')} onClick={() => choose('empty')}>
+        <button type="button" className={cn(MENU_ROW, 'hover:bg-hover')} onClick={() => choose('empty')}>
           <IconSquareDashed className="size-3.5" />
           Empty layout…
         </button>
@@ -275,15 +289,22 @@ export function TitleBar() {
 
   return (
     <header
-      className="app-drag relative flex h-10 shrink-0 items-center gap-3 border-b border-border bg-[#0d0d0d] pl-3 select-none"
+      className="app-drag relative flex h-10 shrink-0 items-center gap-3 border-b border-border bg-panel pl-3 select-none"
     >
-      <span className="pr-2 font-display text-[13px] font-medium tracking-wide whitespace-nowrap text-foreground/85">
+      <span className="w-[188px] shrink-0 text-sm font-semibold whitespace-nowrap text-foreground">
         Stagehand
       </span>
 
-      <div className="ml-auto flex h-full items-center gap-1">
+      {/* Centred on the window like VS Code and Slack, and squeezed before it can touch either side. */}
+      <div className="flex min-w-0 flex-1 justify-center">
+        <div className="w-full max-w-[380px] min-w-0">
+          <CommandTrigger />
+        </div>
+      </div>
+
+      <div className="flex h-full shrink-0 items-center gap-1">
+        <SignInButton />
         <UpdatePill />
-        <CommandTrigger />
         <LayoutMenu />
         <TitleIconButton
           label={locked ? 'Unlock layout' : 'Lock layout'}
@@ -305,7 +326,7 @@ export function TitleBar() {
             type="button"
             aria-label="Minimize"
             onClick={() => void api.window.minimize()}
-            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-[#1e1e1c] hover:text-foreground focus-visible:bg-[#1e1e1c]"
+            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:bg-hover"
           >
             <IconMinus className="size-3.5" />
           </button>
@@ -313,7 +334,7 @@ export function TitleBar() {
             type="button"
             aria-label={windowState.isMaximized ? 'Restore' : 'Maximize'}
             onClick={() => void api.window.toggleMaximize()}
-            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-[#1e1e1c] hover:text-foreground focus-visible:bg-[#1e1e1c]"
+            className="app-no-drag flex w-11 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:bg-hover"
           >
             {windowState.isMaximized ? <IconCopy className="size-3.5 -scale-x-100" /> : <IconSquare className="size-3" />}
           </button>

@@ -1,12 +1,11 @@
-/* Clash Display from Fontshare - must be first */
-@import url('https://api.fontshare.com/v2/css?f[]=clash-display@200,300,400,500,600,700&display=swap');
-
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/figtree";
 
 @custom-variant dark (&:is(.dark *));
+/* Tall enough for a captioned rail. */
+@custom-variant rail-tall (@media (height >= 900px));
 
 :root {
   --background: #0a0a0a;
@@ -25,9 +24,24 @@
   --accent-foreground: #faf9f5;
   --destructive: #f44336;
   --destructive-foreground: #ffffff;
-  --border: #2a2a2a;
+  --border: #2a2a28;
   --input: #52514a;
-  --ring: #8a8880;
+  --ring: #d3d0c4;
+  /* Surfaces, darkest to lightest: pane body, input well, headers and bars, raised control, popup, hover. */
+  --field: #0f0f0e;
+  --panel: #121211;
+  --raised: #1a1a19;
+  --overlay: #1f1f1d;
+  --hover: #282826;
+  --strong: #3d3d3a;
+  /*
+   * State colours. Crimson (`primary`) is the brand and the one action to take next.
+   * `live` = running or connected, `warn` = needs attention or a second click,
+   * `danger` = destructive or failed. Selected / switched on is neutral `foreground`.
+   */
+  --live: #34d399;
+  --warn: #fbbf24;
+  --danger: #ff7a70;
   --chart-1: #b05730;
   --chart-2: #9c87f5;
   --chart-3: #1a1915;
@@ -63,7 +77,25 @@
 
 @theme inline {
   --font-sans: 'Figtree Variable', sans-serif;
-  --font-display: 'Clash Display', sans-serif;
+  --font-display: 'Figtree Variable', sans-serif;
+  /* Type scale: 11 caption, 12 control, 13 body, 15 title, 20 figure. */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+  --text-base: 15px;
+  --text-base--line-height: 1.4;
+  --text-lg: 20px;
+  --text-lg--line-height: 1.2;
+  --color-field: var(--field);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-overlay: var(--overlay);
+  --color-hover: var(--hover);
+  --color-strong: var(--strong);
+  --color-live: var(--live);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -138,18 +170,20 @@
 
 /* Subtle dark scrollbars for side-monitor dashboard */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a2a2a;
+  background: #353533;
+  border: 1px solid transparent;
+  background-clip: padding-box;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3d3d3a;
+  background-color: #52514a;
 }
 
 /* Hero animations */
@@ -245,4 +279,17 @@ html.dock-resizing-col,
 html.dock-resizing-col * {
   cursor: row-resize !important;
   user-select: none !important;
+}
+
+/* Stats: figures step up to the largest size once the pane gives each row the height for it. */
+.stat-rows {
+  container-type: size;
+}
+.stat-value {
+  font-size: var(--text-base);
+}
+@container (height >= 168px) {
+  .stat-value {
+    font-size: var(--text-lg);
+  }
 }

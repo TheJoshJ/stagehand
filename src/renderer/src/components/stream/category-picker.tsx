@@ -15,7 +15,7 @@ function BoxArt({ url, className }: { url?: string; className?: string }) {
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center overflow-hidden rounded-[3px] border border-border bg-[#151515] text-muted-foreground',
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-[3px] border border-border bg-raised text-muted-foreground',
         className
       )}
     >
@@ -83,10 +83,11 @@ export function CategoryPicker({
     >
       <PopoverTrigger
         id={id}
-        className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-[#121212] pr-1.5 pl-1.5 text-left text-xs transition-colors outline-none hover:border-[#363634] focus-visible:ring-2 focus-visible:ring-ring/35 data-popup-open:border-[#4a4945]"
+        aria-label={value.name ? `Category: ${value.name}` : 'Category'}
+        className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-field pr-1.5 pl-1.5 text-left text-xs transition-colors outline-none hover:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 data-popup-open:border-strong"
       >
         <BoxArt url={value.boxArtUrl} className="h-[26px] w-[19px]" />
-        <span className={cn('min-w-0 flex-1 truncate', !value.name && 'text-muted-foreground/60')}>
+        <span className={cn('min-w-0 flex-1 truncate', !value.name && 'text-muted-foreground/80')}>
           {value.name || 'Category'}
         </span>
         <IconSelector className="size-3.5 shrink-0 text-muted-foreground" />
@@ -101,7 +102,7 @@ export function CategoryPicker({
             placeholder="Search categories…"
             aria-label="Search categories"
             spellCheck={false}
-            className="h-9 w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/60"
+            className="h-9 w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
@@ -119,10 +120,10 @@ export function CategoryPicker({
         </div>
         <div role="listbox" aria-label="Categories" className="max-h-64 overflow-y-auto p-1">
           {!query.trim() && (
-            <p className="px-2 py-3 text-center text-[11px] text-muted-foreground">Type to search</p>
+            <p className="px-2 py-3 text-center text-2xs text-muted-foreground">Type to search</p>
           )}
           {query.trim() && !loading && results.length === 0 && (
-            <p className="px-2 py-3 text-center text-[11px] text-muted-foreground">No categories found.</p>
+            <p className="px-2 py-3 text-center text-2xs text-muted-foreground">No categories found.</p>
           )}
           {results.map((cat, i) => (
             <button
@@ -134,12 +135,12 @@ export function CategoryPicker({
               onClick={() => choose(cat)}
               className={cn(
                 'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs outline-none',
-                i === highlight && 'bg-[#2c2c2a]'
+                i === highlight && 'bg-hover'
               )}
             >
               <BoxArt url={cat.boxArtUrl} className="h-[26px] w-[19px]" />
               <span className="min-w-0 flex-1 truncate">{cat.name}</span>
-              {cat.id === value.id && <IconCheck className="size-3.5 text-primary" />}
+              {cat.id === value.id && <IconCheck className="size-3.5 text-foreground" />}
             </button>
           ))}
         </div>

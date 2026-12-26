@@ -26,17 +26,17 @@ export const EVENT_ICON: Record<StreamEventType, Icon> = {
   custom: IconSparkles
 }
 
-/** Base RGB per event type, used as a transparent wash over the card gray. */
+/** Base RGB per event type, used only for the row's icon. */
 const EVENT_RGB: Record<StreamEventType, string> = {
   sub: '156, 135, 245', // #9c87f5
   resub: '156, 135, 245',
   gift_sub: '232, 121, 249', // #e879f9
-  raid: '200, 50, 50', // #c83232
+  raid: '251, 146, 60', // #fb923c
   cheer: '245, 184, 61', // #f5b83d
   redemption: '56, 189, 248', // #38bdf8
   follow: '52, 211, 153', // #34d399
   tip: '16, 185, 129', // #10b981
-  custom: '251, 146, 60' // #fb923c
+  custom: '148, 163, 184' // #94a3b8
 }
 
 /** CSS custom properties for a tinted event surface (see `.event-tint` usage). */

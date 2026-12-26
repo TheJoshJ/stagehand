@@ -59,8 +59,8 @@ export function EmotePickerButton({
       aria-haspopup="dialog"
       data-tooltip-title="Emotes"
       className={cn(
-        'flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none select-none hover:bg-[#1c1c1a] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40',
-        open && 'bg-[#1c1c1a] text-foreground'
+        'flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none select-none hover:bg-raised hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40',
+        open && 'bg-raised text-foreground'
       )}
     >
       <IconMoodSmile className="size-4" />
@@ -145,10 +145,10 @@ export function EmotePicker({
       role="dialog"
       aria-label="Emote picker"
       style={{ height }}
-      className="absolute right-2 bottom-full left-2 z-20 mb-1.5 ml-auto flex max-w-[340px] flex-col overflow-hidden rounded-md border border-[#2a2a2a] bg-[#131312] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] select-none animate-in fade-in-0 slide-in-from-bottom-1 duration-150"
+      className="absolute right-2 bottom-full left-2 z-20 mb-1.5 ml-auto flex max-w-[340px] flex-col overflow-hidden rounded-md border border-border bg-panel shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] select-none animate-in fade-in-0 slide-in-from-bottom-1 duration-150"
     >
-      <div className="flex shrink-0 items-center gap-2 border-b border-[#2a2a2a] px-2.5">
-        <IconSearch className="size-3.5 shrink-0 text-muted-foreground/70" />
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-2.5">
+        <IconSearch className="size-3.5 shrink-0 text-muted-foreground/80" />
         <input
           id={searchId}
           ref={searchRef}
@@ -164,12 +164,12 @@ export function EmotePicker({
           aria-label="Search emotes"
           autoComplete="off"
           spellCheck={false}
-          className="h-8 min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground/55"
+          className="h-8 min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/80"
         />
-        <span className="shrink-0 text-[10.5px] text-muted-foreground/60 tabular-nums">{results.length}</span>
+        <span className="shrink-0 text-2xs text-muted-foreground/80 tabular-nums">{results.length}</span>
       </div>
       {tabs.length > 1 && (
-        <div role="tablist" aria-label="Emote provider" className="flex shrink-0 items-center gap-1 border-b border-[#2a2a2a] px-1.5 py-1">
+        <div role="tablist" aria-label="Emote provider" className="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1">
           {([{ id: 'all', label: 'All' }, ...tabs] as ReadonlyArray<{ id: PickerFilter; label: string }>).map(({ id, label }) => {
             const active = activeFilter === id
             const count = id === 'all' ? emotes.length : counts[id]
@@ -185,12 +185,12 @@ export function EmotePicker({
                   searchRef.current?.focus()
                 }}
                 className={cn(
-                  'flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring/60',
-                  active ? 'bg-[#262624] text-foreground' : 'text-muted-foreground hover:bg-[#1c1c1a] hover:text-foreground'
+                  'flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-2xs font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring/60',
+                  active ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-raised hover:text-foreground'
                 )}
               >
                 {label}
-                <span className={cn('tabular-nums', active ? 'text-muted-foreground' : 'text-muted-foreground/55')}>{count}</span>
+                <span className={cn('tabular-nums', active ? 'text-muted-foreground' : 'text-muted-foreground/80')}>{count}</span>
               </button>
             )
           })}
@@ -198,16 +198,16 @@ export function EmotePicker({
       )}
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5 [scrollbar-width:thin]">
         {allDisabled && emotes.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">
+          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
             Third-party emotes disabled in Chat settings
           </p>
         ) : scoped.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">
+          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
             No {activeFilter === 'all' ? '7TV / BTTV / FFZ' : PROVIDER_TABS.find((t) => t.id === activeFilter)?.label}{' '}
             emotes loaded yet.
           </p>
         ) : results.length === 0 ? (
-          <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">No emotes match “{query.trim()}”.</p>
+          <p className="px-2 py-6 text-center text-xs text-muted-foreground">No emotes match “{query.trim()}”.</p>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-0.5">
             {results.map((emote) => (
@@ -218,7 +218,7 @@ export function EmotePicker({
                 aria-label={emote.name}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => onPick(emote, e.shiftKey)}
-                className="flex aspect-square items-center justify-center rounded-[4px] p-1 transition-colors outline-none hover:bg-[#1c1c1a] focus-visible:bg-[#1c1c1a] focus-visible:ring-1 focus-visible:ring-ring/60"
+                className="flex aspect-square items-center justify-center rounded-[4px] p-1 transition-colors outline-none hover:bg-raised focus-visible:bg-raised focus-visible:ring-1 focus-visible:ring-ring/60"
               >
                 <img
                   src={emote.url}
