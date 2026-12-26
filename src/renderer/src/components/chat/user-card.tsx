@@ -314,7 +314,7 @@ export function UserCard({
                 maxLength={500}
                 placeholder="Reason (optional)"
                 aria-label="Moderation reason"
-                className="h-7 w-full min-w-0 rounded-md border border-border bg-field px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35"
+                className="h-7 w-full min-w-0 rounded-md border border-input bg-field px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground/80 hover:border-muted-foreground/70 focus-visible:border-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/35"
               />
               <div className="flex flex-wrap items-center gap-1">
                 {TIMEOUTS.map((s) => (

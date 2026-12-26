@@ -44,7 +44,7 @@ export function TagEditor({
 
   return (
     <div
-      className="flex min-h-9 w-full cursor-text flex-wrap items-center gap-1 group-data-roomy/pane:min-h-10 rounded-md border border-border bg-field p-1 transition-colors focus-within:border-strong focus-within:ring-2 focus-within:ring-ring/35 hover:border-strong"
+      className="flex min-h-9 w-full cursor-text flex-wrap items-center gap-1 group-data-roomy/pane:min-h-10 rounded-md border border-input bg-field p-1 transition-colors focus-within:border-muted-foreground focus-within:ring-2 focus-within:ring-ring/35 hover:border-muted-foreground/70"
       onClick={() => inputRef.current?.focus()}
     >
       {tags.map((tag) => (

@@ -15,6 +15,7 @@ import {
   useShell,
   type EmoteProviderPrefs
 } from '@/state/shell'
+import { useChatTabChannel } from '@/components/layout/panel-info'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
@@ -326,7 +327,7 @@ export function AddCreatorChatButton() {
                 aria-invalid={showError || undefined}
                 autoComplete="off"
                 spellCheck={false}
-                className="h-7 w-full rounded-[5px] border border-border bg-background pr-2 pl-5 text-xs text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-[#8a8880] focus-visible:ring-1 focus-visible:ring-[#8a8880]/40 aria-invalid:border-[#7a3a36]"
+                className="h-7 w-full rounded-[5px] border border-input bg-background pr-2 pl-5 text-xs text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-muted-foreground/70 focus-visible:border-[#8a8880] focus-visible:ring-1 focus-visible:ring-[#8a8880]/40 aria-invalid:border-[#7a3a36]"
               />
             </div>
             <Button type="submit" size="xs" disabled={!valid} className="h-7 px-2.5">
@@ -343,12 +344,19 @@ export function AddCreatorChatButton() {
 }
 
 /** Connection dot, with its text once the pane header has room for it beside the tabs. */
-function ChatStatus({ tone, label, full = false }: { tone: ConnectionTone; label: string; full?: boolean }) {
+function ChatStatus({ tone, label, full = false, named = false }: {
+  tone: ConnectionTone
+  label: string
+  full?: boolean
+  /** The tab already names the channel: connected needs only the dot, and a narrow header not even that. */
+  named?: boolean
+}) {
+  const dotOnly = named && tone === 'live'
   return (
-    <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground" data-tooltip-title={label}>
-      <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone])} />
-      <span className={cn('truncate', !full && 'hidden max-w-[180px] @[400px]/pane:inline')}>{label}</span>
-      {!full && <span className="sr-only @[400px]/pane:hidden">{label}</span>}
+    <span className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', dotOnly ? '@[400px]/pane:px-1' : 'px-1')} data-tooltip-title={label}>
+      <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone], dotOnly && 'hidden @[400px]/pane:block')} />
+      <span className={cn('truncate', !full && 'hidden max-w-[180px]', !full && !dotOnly && '@[400px]/pane:inline')}>{label}</span>
+      {!full && <span className={cn('sr-only', !dotOnly && '@[400px]/pane:hidden')}>{label}</span>}
     </span>
   )
 }
@@ -357,6 +365,7 @@ function ChatStatus({ tone, label, full = false }: { tone: ConnectionTone; label
 export function ChatChannelBar() {
   const { auth } = useDashboard()
   const conn = connectionView(auth)
+  if (useChatTabChannel()) return null
   return (
     <div className="flex h-7 shrink-0 items-center border-b border-border bg-panel px-2 @[400px]/chat:hidden">
       <ChatStatus full tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
@@ -368,11 +377,12 @@ export function ChatChannelBar() {
 export function ChatHeaderActions() {
   const { auth, emotes } = useDashboard()
   const conn = connectionView(auth)
+  const named = useChatTabChannel() !== null
   return (
     <>
       {/* Narrow panes name the channel in a bar of its own (see `ChatChannelBar`). */}
-      <span className="hidden min-w-0 @[400px]/pane:block">
-        <ChatStatus tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
+      <span className={cn('min-w-0', (!named || conn.tone === 'live') && 'hidden @[400px]/pane:block')}>
+        <ChatStatus named={named} tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
       </span>
       <AddCreatorChatButton />
       {/* With no channel there are no messages to change the look of. */}
@@ -387,7 +397,7 @@ export function ChannelChatHeaderActions({ channel }: { channel: string }) {
   const emotes = useChannelEmotes(channel)
   return (
     <>
-      <ChatStatus tone={tone} label={statusLabel(tone, channel)} />
+      <ChatStatus named tone={tone} label={statusLabel(tone, channel)} />
       <AddCreatorChatButton />
       <ChatSettingsControl catalog={emotes} />
     </>

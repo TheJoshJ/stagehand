@@ -33,7 +33,7 @@ import {
 import { ActivityFeed, ActivityFeedActions } from '@/components/events/activity-feed'
 import { ControlsStatus, StreamColumn } from '@/components/stream/stream-column'
 import { AppPanelActions, AppPanelView, AppsLauncher } from '@/components/slot/app-slot'
-import { PanelIcon, usePanelLabel } from '@/components/layout/panel-info'
+import { PanelIcon, useChatTabChannel, usePanelLabel } from '@/components/layout/panel-info'
 import { TwitchPlayerPanel } from '@/components/player/twitch-player-panel'
 import { StatsHeaderActions, StatsPanel } from '@/components/stream/stats-panel'
 import { WorkspaceStart } from '@/components/layout/workspace-start'
@@ -180,7 +180,9 @@ function DockTab({
   const { activateTab, closePanel, beginPanelDrag, isMainWindow } = useLayout()
   const { closeUserCard } = useShell()
   const { apps, plugins } = useDashboard()
-  const label = usePanelLabel(panelId)
+  const panelLabel = usePanelLabel(panelId)
+  const chatChannel = useChatTabChannel()
+  const label = panelId === 'chat' && chatChannel ? `#${chatChannel}` : panelLabel
   const isApp = isAppPanel(panelId)
   const appId = appIdOf(panelId)
   const failed = appId != null && Boolean(apps.appErrors[appId])
@@ -247,7 +249,10 @@ function DockTab({
         className="relative inline-flex h-full min-w-0 items-center gap-1.5 rounded-[4px] text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
       >
         {isApp && <PanelIcon panelId={panelId} className={cn('shrink-0', !active && 'opacity-80')} />}
-        <span className="max-w-[160px] truncate">{label}</span>
+        <span className="max-w-[160px] truncate">
+          {/* A tight header needs the room for the names themselves. */}
+          {label.startsWith('#') ? <><span className="sr-only @[380px]/pane:not-sr-only">#</span>{label.slice(1)}</> : label}
+        </span>
         {/* Healthy apps stay quiet; only a failure earns a mark. */}
         {failed && <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-destructive" />}
         {pluginBadge && (
@@ -331,7 +336,7 @@ function PaneHeader({ node }: { node: PaneNode }) {
   return (
     <header
       data-dock-header
-      className="@container/pane flex h-9 shrink-0 items-stretch gap-3 border-b border-border bg-panel px-1.5 pt-1 select-none"
+      className="@container/pane flex h-9 shrink-0 items-stretch border-b border-border bg-panel px-1.5 pt-1 select-none"
     >
       {node.tabs.length > 0 && (
         // Tabs give way first (shrink, then scroll); the actions never move over them.
@@ -364,7 +369,8 @@ function PaneHeader({ node }: { node: PaneNode }) {
           Empty
         </span>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-0.5 pb-1">
+      {/* A tight header spends the gap on tab names. */}
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 pb-1 @[380px]/pane:pl-3">
         {node.activeTab ? (
           <PanelActions panelId={node.activeTab} />
         ) : (

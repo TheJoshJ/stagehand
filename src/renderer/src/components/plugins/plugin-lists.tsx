@@ -22,28 +22,28 @@ import { PluginRow, rowLayout, type ListTab } from './plugin-card'
 
 function PluginList({ mode, count, children }: { mode: ListTab; count: number; children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-border">
-      <div className={cn(rowLayout(mode), 'sticky top-0 z-10 h-8 rounded-t-md border-b border-border bg-raised text-xs font-medium text-muted-foreground')}>
-        <span>Plugin ({count})</span>
+    <div role="table" aria-label={mode === 'installed' ? 'Installed plugins' : 'Plugins'} className="rounded-md border border-border">
+      <div role="row" className={cn(rowLayout(mode), 'sticky top-0 z-10 h-8 rounded-t-md border-b border-border bg-raised text-xs font-medium text-muted-foreground')}>
+        <span role="columnheader">Plugin ({count})</span>
         {mode === 'installed' ? (
           <>
-            <span>Version</span>
-            <span className="hidden @min-[1300px]:block">Updated</span>
-            <span>Status</span>
-            <span>Details</span>
-            <span className="col-span-2">Actions</span>
-            <span className="text-center">Enabled</span>
+            <span role="columnheader">Version</span>
+            <span role="columnheader" className="hidden @min-[1300px]:block">Updated</span>
+            <span role="columnheader">Status</span>
+            <span role="columnheader">Details</span>
+            <span role="columnheader" aria-colspan={2} className="col-span-2">Actions</span>
+            <span role="columnheader" className="text-center">Enabled</span>
           </>
         ) : (
           <>
-            <span>Description</span>
-            <span className="hidden @min-[1300px]:block">Category</span>
-            <span>Status</span>
-            <span>Action</span>
+            <span role="columnheader">Description</span>
+            <span role="columnheader" className="hidden @min-[1300px]:block">Category</span>
+            <span role="columnheader">Status</span>
+            <span role="columnheader">Action</span>
           </>
         )}
       </div>
-      <ul className="divide-y divide-border overflow-hidden rounded-b-md">{children}</ul>
+      <ul role="rowgroup" className="divide-y divide-border overflow-hidden rounded-b-md">{children}</ul>
     </div>
   )
 }

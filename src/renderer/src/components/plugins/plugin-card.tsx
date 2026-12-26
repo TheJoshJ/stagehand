@@ -118,8 +118,8 @@ export function PluginRow({
   )
 
   return (
-    <li data-plugin-id={item.id} className={cn(rowLayout(mode), 'group relative min-h-14 scroll-mt-8 bg-panel py-1.5 hover:bg-raised focus-within:bg-raised')}>
-      <div className="flex min-w-0 items-center gap-3">
+    <li role="row" data-plugin-id={item.id} className={cn(rowLayout(mode), 'group relative min-h-14 scroll-mt-8 bg-panel py-1.5 hover:bg-raised focus-within:bg-raised')}>
+      <div role="cell" className="flex min-w-0 items-center gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-md border border-strong bg-overlay">
           <PluginIcon icon={item.icon} className="size-5" />
         </span>
@@ -130,7 +130,7 @@ export function PluginRow({
               data-list-control="details"
               onClick={() => onOpen(item.id)}
               aria-label={`${item.name} details`}
-              className="min-h-6 cursor-pointer text-left wrap-anywhere outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+              className="min-h-6 cursor-pointer text-left wrap-anywhere decoration-muted-foreground underline-offset-[3px] outline-none hover:underline after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
             >{item.name}</button>
           </h3>
           <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
@@ -146,12 +146,12 @@ export function PluginRow({
       </div>
       {managing && installed ? (
         <>
-          <span className="text-sm tabular-nums wrap-anywhere">v{item.version}</span>
-          <span className="hidden text-sm text-muted-foreground tabular-nums @min-[1300px]:block" title={new Date(installed.updatedAt).toLocaleString()}>
+          <span role="cell" className="text-sm tabular-nums wrap-anywhere">v{item.version}</span>
+          <span role="cell" className="hidden text-sm text-muted-foreground tabular-nums @min-[1300px]:block" title={new Date(installed.updatedAt).toLocaleString()}>
             {dateFormat.format(installed.updatedAt)}
           </span>
-          <div className="flex text-sm">{status}</div>
-          <div className="flex min-w-0 flex-col gap-1 text-sm wrap-anywhere text-muted-foreground">
+          <div role="cell" className="flex text-sm">{status}</div>
+          <div role="cell" className="flex min-w-0 flex-col gap-1 text-sm wrap-anywhere text-muted-foreground">
             {!error && !unfinished && !update && (upToDate ? 'Up to date' : sourceSummary(installed.source))}
             {error && installed.error && <span className="text-danger">{installed.error}</span>}
             {unfinished && <span className="text-warn">Missing {missingSettings(installed).join(', ')}</span>}
@@ -163,24 +163,28 @@ export function PluginRow({
         </>
       ) : (
         <>
-          <p className="max-w-[690px] text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85">
+          <p role="cell" className="max-w-[690px] text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85">
             {item.description || 'No description provided.'}
           </p>
-          <span className="hidden text-xs wrap-anywhere text-muted-foreground @min-[1300px]:block" title={tags.join(', ')}>{tags[0] || '—'}</span>
-          <div className="flex text-xs">{status}</div>
+          <span role="cell" className="hidden text-xs wrap-anywhere text-muted-foreground @min-[1300px]:block" title={tags.join(', ')}>{tags[0] || '—'}</span>
+          <div role="cell" className="flex text-xs">{status}</div>
         </>
       )}
-      <div className="relative grid grid-cols-1">{action}</div>
+      <div role="cell" className="relative grid grid-cols-1">{action}</div>
       {managing && installed && (
         <>
-          <Button
-            className="relative" size="sm" variant="ghost" data-list-control="settings"
-            onClick={() => onOpen(item.id, 'settings')}
-            aria-label={`${item.name} settings`}
-          >
-            <IconSettings /> Settings
-          </Button>
-          <PluginEnabledSwitch bare plugin={installed} disabled={!!busy} onChange={setEnabled} />
+          <div role="cell" className="relative grid grid-cols-1">
+            <Button
+              size="sm" variant="ghost" data-list-control="settings"
+              onClick={() => onOpen(item.id, 'settings')}
+              aria-label={`${item.name} settings`}
+            >
+              <IconSettings /> Settings
+            </Button>
+          </div>
+          <div role="cell" className="grid">
+            <PluginEnabledSwitch bare plugin={installed} disabled={!!busy} onChange={setEnabled} />
+          </div>
         </>
       )}
     </li>

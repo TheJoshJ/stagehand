@@ -15,8 +15,10 @@ import {
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
-import { appIdOf, BUILTIN_PANEL_LABELS, channelOfPanel, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
+import { connectionView } from '@/lib/connection'
+import { appIdOf, BUILTIN_PANEL_LABELS, channelOfPanel, findPaneWithPanel, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 
 const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.ComponentType<{ className?: string }>> = {
@@ -44,6 +46,14 @@ export function usePanelLabel(panelId: DockPanelId): string {
   if (panelId === 'apps-empty') return 'Apps'
   if (panelId === 'viewer') return selectedUser ? `@${selectedUser.userName}` : 'Viewer'
   return BUILTIN_PANEL_LABELS[panelId as BuiltinPanelId]
+}
+
+/** Your own channel, when the Chat tab sits beside other channels and has to say which one it is. */
+export function useChatTabChannel(): string | null {
+  const { auth } = useDashboard()
+  const { tree } = useLayout()
+  const beside = findPaneWithPanel(tree, 'chat')?.tabs.some((tab) => channelOfPanel(tab))
+  return (beside && connectionView(auth).channel) || null
 }
 
 export function PanelIcon({ panelId, className }: { panelId: DockPanelId; className?: string }) {

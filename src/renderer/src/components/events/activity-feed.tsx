@@ -13,7 +13,6 @@ import { Column, ColumnHeader } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ScrollPane } from '@/components/ui/scroll-pane'
-import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { ActivityFilters } from '@/components/events/activity-filters'
 import type { StreamEvent, StreamEventType } from '@shared/types'
 
@@ -380,7 +379,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           }
         />
       ) : !hasFeed ? (
-        <EmptyState title={<><ConnectTwitchLink /> to see follows, subs, tips and raids.</>} />
+        <EmptyState title="Follows, subs, tips and raids show here." />
       ) : (
         <EmptyState
           icon={<IconActivity />}

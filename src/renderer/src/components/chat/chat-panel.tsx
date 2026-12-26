@@ -715,7 +715,7 @@ function ChatView({
               autoComplete="off"
               placeholder={hint}
               aria-label={channel ? `Message #${channel}` : 'Chat message'}
-              className="h-9 min-w-0 flex-1 rounded-md border border-strong bg-field px-3 text-sm text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
+              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-field px-3 text-sm text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-muted-foreground/70 focus-visible:border-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
             />
             <EmotePickerButton
               open={pickerOpen}

@@ -174,7 +174,7 @@ export function QuickActionsCard() {
             }}
           >
             <div
-              className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-field pr-1 pl-2 transition-colors focus-within:border-strong focus-within:ring-2 focus-within:ring-ring/35"
+              className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-input bg-field pr-1 pl-2 transition-colors focus-within:border-muted-foreground focus-within:ring-2 focus-within:ring-ring/35"
               style={panel === 'announce' ? { borderLeftColor: color.swatch, borderLeftWidth: 2 } : undefined}
             >
               {panel === 'announce' ? (
