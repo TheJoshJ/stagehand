@@ -100,8 +100,8 @@ const EventRow = React.memo(function EventRow({
               <span className={cn('mr-2 font-semibold', acked ? 'text-muted-foreground' : 'text-foreground')}>
                 {name}
               </span>
-              {/* Whole on the first line, or whole below it: never a stray last word. */}
-              <span className="inline-block max-w-full text-xs leading-5 text-pretty text-muted-foreground">
+              {/* Narrow panes always put it under the name; wider ones keep it whole on the first line, or whole below it. */}
+              <span className="block max-w-full @[360px]:inline-block text-xs leading-5 text-pretty text-muted-foreground">
                 {summaryLine(evt)}
                 {evt.meta?.source && ` · ${evt.meta.source}`}
               </span>

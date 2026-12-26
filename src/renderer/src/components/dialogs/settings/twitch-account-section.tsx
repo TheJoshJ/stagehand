@@ -13,12 +13,9 @@ import { formatRelativeLong } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { TWITCH_REDIRECT_URI } from '@shared/constants'
-import { isValidTwitchLogin, normalizeTwitchLogin } from '@shared/twitch'
+import { normalizeTwitchLogin } from '@shared/twitch'
 import type { TwitchAuthMethod } from '@shared/types'
-import { channelChatPanelId } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
-import { useLayout } from '@/state/layout'
-import { useShell } from '@/state/shell'
 import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,16 +24,6 @@ import { errMsg, SubLabel } from './general-section'
 
 const CREATE_APP_URL = 'https://dev.twitch.tv/console/apps/create'
 const LOGIN_CANCELLED = 'Login cancelled.'
-
-function WatchChannelRow() {
-  const { auth } = useDashboard()
-  // Signed in: main Chat is pinned to your own channel; other creators open as tabs.
-  return auth.mode === 'live' && auth.status === 'connected' ? (
-    <OpenCreatorChatRow broadcaster={auth.broadcaster?.login || auth.watchChannel} />
-  ) : (
-    <WatchLiveChannelRow />
-  )
-}
 
 function ChannelInput({
   id,
@@ -62,46 +49,6 @@ function ChannelInput({
         placeholder="e.g. speedrunslive"
         className={cn(value && 'pl-6')}
       />
-    </div>
-  )
-}
-
-/** Signed in: open another creator's chat in its own dock tab. */
-function OpenCreatorChatRow({ broadcaster }: { broadcaster: string }) {
-  const { setSettingsOpen } = useShell()
-  const { openPanel } = useLayout()
-  const [channel, setChannel] = React.useState('')
-  const clean = normalizeTwitchLogin(channel)
-  const valid = isValidTwitchLogin(clean)
-  const own = Boolean(broadcaster) && clean === broadcaster.toLowerCase()
-
-  const open = () => {
-    if (!valid) return
-    // Your own room is the main Chat tab.
-    openPanel(own ? 'chat' : channelChatPanelId(clean))
-    setChannel('')
-    setSettingsOpen(false)
-  }
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <SubLabel htmlFor="open-creator-chat-settings">Open creator chat</SubLabel>
-      <form
-        className="flex gap-1.5"
-        onSubmit={(e) => {
-          e.preventDefault()
-          open()
-        }}
-      >
-        <ChannelInput id="open-creator-chat-settings" value={channel} onChange={setChannel} />
-        <Button type="submit" variant="outline" disabled={!valid}>
-          Open tab
-        </Button>
-      </form>
-      <p className="text-xs text-muted-foreground">
-        {broadcaster ? `Your main Chat stays on #${broadcaster}. ` : 'Your main Chat stays on your channel. '}
-        Other channels open in new tabs.
-      </p>
     </div>
   )
 }
@@ -540,11 +487,18 @@ export function BroadcasterLogin() {
 }
 
 export function TwitchAccountSection() {
+  const { auth } = useDashboard()
+  // Signed in, Chat is pinned to your own channel; other creators open from Chat's header or search.
+  const signedIn = auth.mode === 'live' && auth.status === 'connected'
   return (
     <Section title="Twitch account" className="p-0">
       <BroadcasterLogin />
-      <div className="my-4 h-px bg-border" />
-      <WatchChannelRow />
+      {!signedIn && (
+        <>
+          <div className="my-4 h-px bg-border" />
+          <WatchLiveChannelRow />
+        </>
+      )}
     </Section>
   )
 }

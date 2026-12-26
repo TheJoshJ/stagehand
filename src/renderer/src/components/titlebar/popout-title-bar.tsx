@@ -49,7 +49,7 @@ export function PopoutTitleBar() {
 
   return (
     <header className="app-drag relative flex h-8 shrink-0 items-center border-b border-border bg-panel pl-2.5 select-none">
-      <span className="text-xs font-medium whitespace-nowrap text-muted-foreground/80">
+      <span className="text-xs font-semibold whitespace-nowrap text-foreground">
         Stagehand
       </span>
 

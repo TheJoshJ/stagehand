@@ -92,6 +92,7 @@ function RailButton({
     <button
       type="button"
       aria-label={label}
+      aria-description={note}
       aria-keyshortcuts={shortcut?.replace('Ctrl ', 'Control+').replace('⌘ ', 'Meta+')}
       onClick={onClick}
       data-tooltip-focus="off"
@@ -496,7 +497,7 @@ export function AppRail() {
     const active = !pluginsOpen && visiblePanels.has(panelId)
     const docked = active || panelsInTree.has(panelId)
     const poppedOut = !docked && Boolean(poppedOutPanels[panelId])
-    return { active, open: docked || poppedOut, note: poppedOut ? 'Open in its own window' : undefined }
+    return { active, open: docked || poppedOut, note: poppedOut ? 'Open in its own window' : docked && !active && !pluginsOpen ? 'Open behind another tab' : undefined }
   }
 
   const builtin = (id: BuiltinPanelId): RailEntry => {
@@ -583,7 +584,7 @@ export function AppRail() {
                 note={e.note}
                 active={e.active}
                 // Open behind another tab: a fainter tile than one on screen, and unlike one that is closed.
-                className={cn(e.open && !e.active && 'bg-raised text-foreground')}
+                className={cn(e.open && !e.active && !pluginsOpen && 'bg-raised text-foreground')}
                 aria-pressed={e.onPointerDown ? Boolean(e.active) : undefined}
                 onClick={e.onClick}
                 onPointerDown={e.onPointerDown}
