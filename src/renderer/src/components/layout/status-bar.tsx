@@ -109,7 +109,7 @@ export function StatusBar() {
               {t.streaming && t.bitrateKbps != null && <span>{formatNumber(Math.round(t.bitrateKbps))} kbps</span>}
               {t.streaming && dropped !== null && (
                 <span className={percent > 2 ? 'text-danger' : percent > 0.5 ? 'text-warn' : undefined}>
-                  Dropped {percent.toFixed(1)}% ({formatNumber(dropped)})
+                  Dropped {formatNumber(dropped)} ({percent.toFixed(1)}%)
                 </span>
               )}
               {t.cpuUsage != null && <span className="hidden min-w-[64px] text-right @[940px]:inline">CPU {t.cpuUsage.toFixed(1)}%</span>}

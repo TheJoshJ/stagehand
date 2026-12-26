@@ -156,6 +156,8 @@ interface StatValue {
   value: string
   /** Secondary reading beside the value; always visible. */
   note?: string
+  /** Longer reading, on hover. */
+  title?: string
   tone?: Tone
 }
 
@@ -193,7 +195,7 @@ function StatRow({ label, stat, compact }: { label: string; stat: StatValue; com
   return (
     <div className="flex min-h-7 flex-1 flex-wrap content-center items-center justify-between gap-x-2">
       <dt className="min-w-0 truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className="ml-auto flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
+      <dd title={stat.title} className="ml-auto flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
         {stat.note && <span className="text-xs text-muted-foreground">{stat.note}</span>}
         <span className={cn(compact ? 'text-sm' : 'text-lg', 'font-semibold', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
       </dd>
@@ -421,13 +423,7 @@ export function StatsPanel() {
       <>
         <dl className="flex flex-col" style={{ flex: `${list.length} 1 0%` }}>
           {list.map((s) => (
-            <StatRow
-              key={s.id}
-              label={s.label}
-              // The status bar carries the percentage when there is no room for it here.
-              stat={compact && s.id === 'dropped' ? { ...values.dropped, note: undefined } : values[s.id]}
-              compact={compact}
-            />
+            <StatRow key={s.id} label={s.label} stat={values[s.id]} compact={compact} />
           ))}
         </dl>
         {missing > 0 && <div aria-hidden style={{ flex: `${missing} 1 0%` }} />}
@@ -491,7 +487,8 @@ function droppedValue(t: ObsTelemetry | null | undefined): StatValue {
   const pct = total > 0 ? (t.droppedFrames / total) * 100 : 0
   return {
     value: fmt(t.droppedFrames),
-    note: `${pct.toFixed(1)}%`,
+    // The status bar shows the rate; here one figure keeps the column edge.
+    title: `${pct.toFixed(1)}% of ${fmt(total)} frames`,
     tone: pct > 2 ? 'bad' : pct > 0.5 ? 'warn' : 'default'
   }
 }

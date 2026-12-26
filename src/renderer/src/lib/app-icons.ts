@@ -23,6 +23,9 @@ function toSearchLabel(name: string): string {
     .toLowerCase()
 }
 
+/** Heroicons are drawn lighter than the Tabler icons they sit beside; this matches them. */
+const LINE_ICON = { strokeWidth: 2, 'aria-hidden': true } as const
+
 const HERO_ICON_MAP = HeroOutline as unknown as Record<string, HeroIconComponent>
 
 export const HERO_ICON_LIST: HeroIconEntry[] = Object.keys(HERO_ICON_MAP)
@@ -50,7 +53,7 @@ function FaviconImage({ url, className }: { url?: string; className?: string }) 
   React.useEffect(() => setFailed(false), [url])
 
   if (!url || failed || !SAFE_FAVICON_URL.test(url)) {
-    return React.createElement(GlobeAltIcon, { className, 'aria-hidden': true })
+    return React.createElement(GlobeAltIcon, { ...LINE_ICON, className })
   }
   return React.createElement('img', {
     src: url,
@@ -64,14 +67,14 @@ function FaviconImage({ url, className }: { url?: string; className?: string }) 
 
 /** Renders any plugin icon (site favicon, Heroicon, or uploaded image). */
 export function AppIconView({ icon, className }: { icon: AppIcon | undefined; className?: string }) {
-  if (!icon) return React.createElement(GlobeAltIcon, { className, 'aria-hidden': true })
+  if (!icon) return React.createElement(GlobeAltIcon, { ...LINE_ICON, className })
 
   switch (icon.type) {
     case 'favicon':
       return React.createElement(FaviconImage, { url: icon.url, className })
     case 'image':
       if (typeof icon.dataUrl !== 'string' || !SAFE_IMAGE_DATA_URL.test(icon.dataUrl)) {
-        return React.createElement(GlobeAltIcon, { className, 'aria-hidden': true })
+        return React.createElement(GlobeAltIcon, { ...LINE_ICON, className })
       }
       return React.createElement('img', {
         src: icon.dataUrl,
@@ -82,8 +85,8 @@ export function AppIconView({ icon, className }: { icon: AppIcon | undefined; cl
     case 'heroicon':
     default:
       return React.createElement(getHeroIcon(icon.type === 'heroicon' ? icon.name : undefined), {
-        className,
-        'aria-hidden': true
+        ...LINE_ICON,
+        className
       })
   }
 }
