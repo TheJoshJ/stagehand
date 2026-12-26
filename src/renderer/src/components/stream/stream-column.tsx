@@ -3,6 +3,7 @@ import * as React from 'react'
 import { connectionView, TONE_DOT } from '@/lib/connection'
 import { cn } from '@/lib/utils'
 import { useDashboard } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
 import { Column } from '@/components/ui/panel'
 import { ScrollPane } from '@/components/ui/scroll-pane'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -60,7 +61,12 @@ export function StreamColumn({ style, embedded = false }: { style?: React.CSSPro
   const { auth, obs } = useDashboard()
   const { readOnly } = connectionView(auth)
 
-  const output = obs?.status === 'connected' && <StreamOutput obs={obs} />
+  const { visiblePanels } = useLayout()
+
+  // An OBS or Outputs panel on screen already has Go live, unless its stream row is hidden.
+  const streamRow = obs?.telemetry?.streaming || !obs?.prefs.hideOutputs.includes('stream')
+  const launchVisible = streamRow && [...visiblePanels].some((id) => id === 'obs' || id === 'obs-outputs')
+  const output = obs?.status === 'connected' && !launchVisible && <StreamOutput obs={obs} />
   const body = (
     <ScrollPane>
       {readOnly ? (
