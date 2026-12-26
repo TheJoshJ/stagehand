@@ -59,6 +59,7 @@ function useAction() {
 function Tile({
   icon: TileIcon,
   label,
+  hint,
   active,
   busy,
   disabled,
@@ -66,6 +67,7 @@ function Tile({
 }: {
   icon: Icon
   label: string
+  hint: string
   active?: boolean
   busy?: boolean
   disabled?: boolean
@@ -77,6 +79,8 @@ function Tile({
       onClick={onClick}
       disabled={disabled}
       aria-pressed={active}
+      data-tooltip-title={label}
+      data-tooltip-desc={hint}
       className={cn(
         'flex h-9 group-data-roomy/pane:h-10 min-w-0 items-center justify-center gap-2 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45',
         active
@@ -85,7 +89,8 @@ function Tile({
       )}
     >
       {busy ? <Spinner /> : <TileIcon className={cn('size-4', !active && 'text-muted-foreground')} />}
-      {label}
+      {/* Narrow panes keep the icon; the name stays for assistive tech and the tooltip. */}
+      <span className="truncate @max-[320px]:sr-only">{label}</span>
     </button>
   )
 }
@@ -153,9 +158,9 @@ export function QuickActionsCard() {
     <Section title="Quick actions">
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-3 gap-2">
-          <Tile icon={IconBookmark} label="Marker" busy={busy === 'marker'} disabled={busy === 'marker'} onClick={createMarker} />
-          <Tile icon={IconSpeakerphone} label="Announce" active={panel === 'announce'} onClick={() => toggle('announce')} />
-          <Tile icon={IconUserShare} label="Shoutout" active={panel === 'shoutout'} onClick={() => toggle('shoutout')} />
+          <Tile icon={IconBookmark} label="Marker" hint="Mark this moment in the recording" busy={busy === 'marker'} disabled={busy === 'marker'} onClick={createMarker} />
+          <Tile icon={IconSpeakerphone} label="Announce" hint="Post a highlighted message in chat" active={panel === 'announce'} onClick={() => toggle('announce')} />
+          <Tile icon={IconUserShare} label="Shoutout" hint="Recommend another channel" active={panel === 'shoutout'} onClick={() => toggle('shoutout')} />
         </div>
 
         {panel && (
@@ -210,10 +215,10 @@ export function QuickActionsCard() {
           </form>
         )}
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 @max-[320px]:flex-wrap">
           <span
             className={cn(
-              'flex w-20 shrink-0 items-center gap-1.5 text-xs',
+              'flex w-20 shrink-0 items-center gap-1.5 text-xs whitespace-nowrap @max-[320px]:w-full',
               armedAd ? 'text-warn' : 'text-muted-foreground'
             )}
             title="Run an ad break (click twice to confirm)"
@@ -221,7 +226,7 @@ export function QuickActionsCard() {
             <IconAd2 className="size-3.5" />
             Ad break
           </span>
-          <div className="grid flex-1 grid-cols-4 gap-2">
+          <div className="grid flex-1 grid-cols-4 gap-2 @max-[230px]:grid-cols-2">
             {COMMERCIALS.map(({ length, label }) => {
               const armed = armedAd === length
               const loading = busy === `ad-${length}`

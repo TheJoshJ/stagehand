@@ -1,8 +1,6 @@
 import * as React from 'react'
 import {
-  IconAdjustmentsHorizontal,
   IconBookmark,
-  IconLayoutBoard,
   IconLock,
   IconLockOpen,
   IconMessagePlus,
@@ -13,6 +11,7 @@ import {
   IconRestore,
   IconSearch,
   IconSettings,
+  IconStar,
   IconVolume,
   IconVolumeOff
 } from '@tabler/icons-react'
@@ -22,12 +21,14 @@ import { toast } from '@/lib/toast'
 import { AppIconView } from '@/lib/app-icons'
 import {
   appPanelId,
+  BUILTIN_PANEL_LABELS,
   channelChatPanelId,
   channelOfPanel,
   isChannelChatPanel,
   type BuiltinPanelId,
   type DockPanelId
 } from '@/lib/layout-tree'
+import { matchParts } from '@/lib/match-parts'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { railShortcut, useRailPanels } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
@@ -43,7 +44,7 @@ type GroupId = 'panels' | 'layouts' | 'actions' | 'plugin-commands'
 
 const GROUPS: ReadonlyArray<{ id: GroupId; label: string }> = [
   { id: 'panels', label: 'Panels, plugins & sidebar apps' },
-  { id: 'layouts', label: 'Layout presets' },
+  { id: 'layouts', label: 'Saved layouts' },
   { id: 'actions', label: 'Quick actions' },
   { id: 'plugin-commands', label: 'Plugin commands' }
 ]
@@ -63,27 +64,30 @@ interface Command {
   pinned?: boolean
 }
 
-/** In rail order, so the Ctrl+1 to 9 keycaps count up. */
-const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywords: string }> = [
-  { id: 'activity', label: 'Activity', keywords: 'events feed alerts follows subs' },
-  { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' },
-  { id: 'chat', label: 'Chat', keywords: 'messages twitch' },
-  { id: 'player', label: 'Player', keywords: 'twitch player watch stream video embed follows subs live' },
-  {
-    id: 'stats',
-    label: 'Stream Stats',
-    keywords: 'stats viewers bitrate fps uptime dropped frames followers subs telemetry obs'
-  },
-  { id: 'obs', label: 'OBS Studio', keywords: 'obs deck' },
-  { id: 'obs-scenes', label: 'OBS Scenes', keywords: 'obs transition' },
-  { id: 'obs-audio', label: 'OBS Audio Mixer', keywords: 'obs volume mute' },
-  { id: 'obs-outputs', label: 'OBS Outputs', keywords: 'obs record replay camera stream' }
+/** In rail order, so the Ctrl+1 to 9 keycaps count up. Search still finds the names panels used to have. */
+const PANEL_KEYWORDS: ReadonlyArray<[id: BuiltinPanelId, keywords: string]> = [
+  ['activity', 'events feed alerts follows subs'],
+  ['controls', 'stream controls title category tags marker ads'],
+  ['chat', 'messages twitch'],
+  ['player', 'twitch player watch stream video embed follows subs live'],
+  ['stats', 'stream stats viewers bitrate fps uptime dropped frames followers subs telemetry obs'],
+  ['obs', 'obs studio deck'],
+  ['obs-scenes', 'obs scenes transition'],
+  ['obs-audio', 'obs audio mixer volume mute'],
+  ['obs-outputs', 'obs outputs record replay camera stream']
 ]
 
 const ICON = 'size-4'
 
 function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+/** `text` with what the search matched marked. */
+function Matched({ text, query }: { text: string; query: string }) {
+  return matchParts(text, query).map((part, i) =>
+    part.hit ? <mark key={i} className="rounded-[2px] bg-white/20 text-foreground">{part.text}</mark> : part.text
+  )
 }
 
 /** 0 = no match; higher is better. */
@@ -152,20 +156,21 @@ function useCommands(close: () => void): Command[] {
         run: () => popoutPanel(panelId)
       })
 
-    for (const b of BUILTIN_COMMANDS) {
-      const poppedOut = isPoppedOut(b.id)
+    for (const [id, keywords] of PANEL_KEYWORDS) {
+      const label = BUILTIN_PANEL_LABELS[id]
+      const poppedOut = isPoppedOut(id)
       cmds.push({
-        id: `panel:${b.id}`,
+        id: `panel:${id}`,
         group: 'panels',
-        label: b.label,
-        keywords: b.keywords,
+        label,
+        keywords,
         // Running a popped-out panel focuses its window.
-        hint: poppedOut ? 'Switch to window' : panelsInTree.has(b.id) ? 'Switch to panel' : 'Open panel',
-        shortcut: railShortcut(rail, b.id),
-        icon: <PanelIcon panelId={b.id} className={ICON} />,
-        run: () => openPanel(b.id)
+        hint: poppedOut ? 'Switch to window' : panelsInTree.has(id) ? 'Switch to panel' : 'Open panel',
+        shortcut: railShortcut(rail, id),
+        icon: <PanelIcon panelId={id} className={ICON} />,
+        run: () => openPanel(id)
       })
-      if (!poppedOut) addPopout(b.id, b.label)
+      if (!poppedOut) addPopout(id, label)
     }
     // Creator chat tabs that are open here or in a popout window.
     const creatorPanels = new Set<DockPanelId>(
@@ -222,10 +227,10 @@ function useCommands(close: () => void): Command[] {
       cmds.push({
         id: `plugin-settings:${plugin.id}`,
         group: 'panels',
-        label: `${plugin.manifest.name} Settings`,
+        label: `${plugin.manifest.name} settings`,
         keywords: 'plugin setup configure customize window open',
         hint: needsSetup(plugin) ? 'Finish setup' : 'Configure plugin',
-        icon: <IconAdjustmentsHorizontal className={ICON} />,
+        icon: <IconSettings className={ICON} />,
         run: () => showPluginSettings(plugin.id)
       })
     }
@@ -237,7 +242,7 @@ function useCommands(close: () => void): Command[] {
         label: p.name,
         keywords: 'layout preset workspace apply',
         hint: 'Apply layout',
-        icon: <IconLayoutBoard className={ICON} />,
+        icon: <IconStar className={ICON} />,
         run: () => {
           applyPreset(p.id)
           toast.success('Layout applied', p.name)
@@ -251,7 +256,7 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:marker',
         group: 'actions',
-        label: 'Drop Stream Marker',
+        label: 'Drop stream marker',
         keywords: 'bookmark highlight vod',
         icon: <IconBookmark className={ICON} />,
         run: () => {
@@ -264,7 +269,7 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:lock',
         group: 'actions',
-        label: locked ? 'Unlock Layout' : 'Lock Layout',
+        label: locked ? 'Unlock layout' : 'Lock layout',
         keywords: 'lock unlock layout panes drag',
         hint: locked ? 'Locked' : 'Unlocked',
         icon: locked ? <IconLockOpen className={ICON} /> : <IconLock className={ICON} />,
@@ -273,7 +278,7 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:on-top',
         group: 'actions',
-        label: 'Toggle Always on Top',
+        label: 'Toggle always on top',
         keywords: 'pin window float',
         hint: windowState.alwaysOnTop ? 'On' : 'Off',
         icon: <IconPin className={ICON} />,
@@ -282,7 +287,7 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:sound',
         group: 'actions',
-        label: soundOn ? 'Mute Activity Sounds' : 'Unmute Activity Sounds',
+        label: soundOn ? 'Mute activity sounds' : 'Unmute activity sounds',
         keywords: 'sound audio chime volume mute unmute alerts',
         hint: soundOn ? 'On' : 'Muted',
         icon: soundOn ? <IconVolumeOff className={ICON} /> : <IconVolume className={ICON} />,
@@ -293,7 +298,7 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:settings',
         group: 'actions',
-        label: 'Open Settings',
+        label: 'Open settings',
         keywords: 'preferences twitch account updates',
         icon: <IconSettings className={ICON} />,
         run: () => openSettings()
@@ -301,7 +306,7 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:plugin-updates',
         group: 'actions',
-        label: 'Check for Plugin Updates',
+        label: 'Check for plugin updates',
         keywords: 'plugins upgrade refresh',
         icon: <IconRefresh className={ICON} />,
         run: () => {
@@ -320,7 +325,7 @@ function useCommands(close: () => void): Command[] {
       {
         id: 'action:reset-layout',
         group: 'actions',
-        label: 'Empty Layout…',
+        label: 'Empty layout…',
         keywords: 'reset clear scratch workspace panes',
         icon: <IconRestore className={ICON} />,
         run: () => setLayoutPicker('empty')
@@ -392,7 +397,7 @@ function Shortcut({ keys }: { keys: string }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1" aria-label={keys}>
       {keys.split(/[+ ]/).map((key, i) => (
-        <kbd key={i} className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-strong bg-hover px-1 font-sans text-xs font-medium text-foreground">
+        <kbd key={i} className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-strong bg-hover px-1 font-sans text-2xs font-medium text-foreground">
           {key}
         </kbd>
       ))}
@@ -440,7 +445,7 @@ function PaletteBody({
       : {
           id: 'action:creator-chat',
           group: 'actions',
-          label: 'Open Creator Chat…',
+          label: 'Open creator chat…',
           keywords: 'channel creator streamer chat tab twitch watch #',
           hint: 'Type #channel',
           icon: <IconMessagePlus className={ICON} />,
@@ -565,9 +570,9 @@ function PaletteBody({
                       >
                         {cmd.icon}
                       </span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{cmd.label}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium"><Matched text={cmd.label} query={query} /></span>
                       {cmd.hint && (
-                        <span className="max-w-[42%] truncate text-xs text-muted-foreground">{cmd.hint}</span>
+                        <span className="max-w-[42%] truncate text-xs text-muted-foreground"><Matched text={cmd.hint} query={query} /></span>
                       )}
                       {/* A column of its own, wide enough for three keys, so hints and keycaps each keep one edge. */}
                       <span className="flex w-24 shrink-0 justify-end">{cmd.shortcut && <Shortcut keys={cmd.shortcut} />}</span>

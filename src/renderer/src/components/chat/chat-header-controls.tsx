@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAdjustmentsHorizontal, IconMessagePlus, IconMinus, IconPlus } from '@tabler/icons-react'
+import { IconDotsVertical, IconMessagePlus, IconMinus, IconPlus } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { connectionView, TONE_DOT, type ConnectionTone } from '@/lib/connection'
@@ -163,7 +163,7 @@ export function ChatSettingsControl({ catalog }: { catalog?: EmoteCatalog } = {}
         data-tooltip-title="Chat settings"
         className="flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-hover data-popup-open:text-foreground"
       >
-        <IconAdjustmentsHorizontal className="size-3.5" />
+        <IconDotsVertical className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent align="end" className={cn('p-0', tab === 'display' ? 'w-64' : 'w-80')}>
         <div role="tablist" aria-label="Chat settings" onKeyDown={navigateChoices} className="flex h-8 items-stretch gap-3 border-b border-border px-3">
@@ -377,7 +377,8 @@ export function ChatHeaderActions() {
         <ChatStatus tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
       </span>
       <AddCreatorChatButton />
-      <ChatSettingsControl catalog={emotes} />
+      {/* With no channel there are no messages to change the look of. */}
+      {(conn.channel || conn.isDemo) && <ChatSettingsControl catalog={emotes} />}
     </>
   )
 }

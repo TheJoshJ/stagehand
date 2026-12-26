@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { IconMovie, IconPlayerPlayFilled } from '@tabler/icons-react'
 
-import { openChatLink } from '@/components/chat/chat-message-content'
+import { ChatItemTabIndex, openChatLink } from '@/components/chat/chat-message-content'
 import { formatCompact } from '@/lib/format'
 import { extractTwitchClipLinks, sanitizeTwitchClipThumbnailUrl } from '@shared/twitchClip'
 import type { TwitchClipPreview } from '@shared/types'
@@ -119,7 +119,7 @@ function ClipThumbnail({ clip }: { clip: TwitchClipPreview }) {
         <IconPlayerPlayFilled className="size-[15px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
       </span>
       {clip.durationSeconds != null && clip.durationSeconds > 0 && (
-        <span className="absolute right-[2px] bottom-[2px] rounded-[2px] bg-black/75 px-1 text-xs leading-[15px] text-foreground tabular-nums">
+        <span className="absolute right-[2px] bottom-[2px] rounded-[2px] bg-black/75 px-1 text-2xs leading-[15px] text-foreground tabular-nums">
           {formatDuration(clip.durationSeconds)}
         </span>
       )}
@@ -129,6 +129,7 @@ function ClipThumbnail({ clip }: { clip: TwitchClipPreview }) {
 
 function TwitchClipCard({ slug, url, safeLinkViewer }: { slug: string; url: string; safeLinkViewer: boolean }) {
   const state = useTwitchClip(slug)
+  const tabIndex = React.useContext(ChatItemTabIndex)
 
   if (state.status === 'pending') {
     return <div aria-hidden className={`${CARD_SHELL} border-[#1f1f1d] bg-[#121211]`} />
@@ -142,6 +143,7 @@ function TwitchClipCard({ slug, url, safeLinkViewer }: { slug: string; url: stri
   return (
     <button
       type="button"
+      tabIndex={tabIndex}
       onPointerDown={stop}
       onMouseDown={stop}
       onClick={(e) => {

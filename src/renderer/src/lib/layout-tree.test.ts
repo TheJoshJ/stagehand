@@ -17,9 +17,12 @@ import {
   moveOrInsertAtRootEdge,
   moveOrInsertPanel,
   openOrFocusPanel,
+  openPanelInWidth,
   parseLayout,
   resizeSplit,
   stripViewerPanel,
+  READABLE_PANE_PX,
+  type LayoutNode,
   type SplitNode
 } from './layout-tree'
 
@@ -32,6 +35,47 @@ describe('layout-tree', () => {
     expect(identifyLayout(openOrFocusPanel(split, 'viewer'), []).name).toBe('Stream desk')
     expect(identifyLayout(openOrFocusPanel(split, 'player'), []).kind).toBe('custom')
     expect(identifyLayout(createPane([]), []).name).toBe('Empty layout')
+  })
+
+  describe('opening a panel in a given width', () => {
+    /** Every pane's width in px. */
+    const widths = (node: LayoutNode, width: number): number[] =>
+      node.type === 'pane'
+        ? [width]
+        : node.children.flatMap((c, i) => widths(c, node.direction === 'row' ? (width * node.sizes[i]) / 100 : width))
+
+    it('opens a tab in the pane used last when a column would not be readable', () => {
+      const tree = createStarterLayout('stream')
+      const activity = findPaneWithPanel(tree, 'activity')!
+      const next = openPanelInWidth(tree, 'player', { width: 1088, lastPaneId: activity.id })
+      expect(listPanes(next)).toHaveLength(4)
+      expect(findPaneWithPanel(next, 'player')).toMatchObject({ id: activity.id, tabs: ['activity', 'player'], activeTab: 'player' })
+      const third = openPanelInWidth(next, 'app:site', { width: 1088, lastPaneId: activity.id })
+      expect(widths(third, 1088)).toEqual(widths(tree, 1088))
+    })
+
+    it('falls back to the widest pane when the last one is gone', () => {
+      const next = openPanelInWidth(createStarterLayout('stream'), 'player', { width: 1088, lastPaneId: 'gone' })
+      expect(findPaneWithPanel(next, 'player')!.tabs).toEqual(['controls', 'player'])
+    })
+
+    it('adds a column when there is room, with no pane below the readable width', () => {
+      const next = openPanelInWidth(createStarterLayout('stream'), 'player', { width: 1200 })
+      expect(findPaneWithPanel(next, 'player')!.tabs).toEqual(['player'])
+      expect(Math.min(...widths(next, 1200))).toBeGreaterThanOrEqual(READABLE_PANE_PX - 1)
+      expect((next as SplitNode).sizes.reduce((a, b) => a + b)).toBeCloseTo(100)
+    })
+
+    it('leaves sizes alone when everything is wide enough', () => {
+      const tree = createStarterLayout('stream')
+      expect(widths(openPanelInWidth(tree, 'player', { width: 2400 }), 2400)).toEqual(widths(openOrFocusPanel(tree, 'player'), 2400))
+    })
+
+    it('still focuses a docked panel and stacks Stats above Chat in a narrow window', () => {
+      const tree = createStarterLayout('watch')
+      expect(listPanes(openPanelInWidth(tree, 'chat', { width: 400 }))).toHaveLength(2)
+      expect(findPaneWithPanel(openPanelInWidth(tree, 'stats', { width: 400 }), 'stats')!.tabs).toEqual(['stats'])
+    })
   })
 
   it('migrates docked OBS tabs without losing focus', () => {

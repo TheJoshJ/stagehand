@@ -15,7 +15,6 @@ import {
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
-import { hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { appPanelId, appIdOf, BUILTIN_PANEL_LABELS, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
@@ -37,7 +36,7 @@ const RAIL_ITEM =
 
 function RailCaption({ children }: { children: React.ReactNode }) {
   return (
-    <span aria-hidden className="line-clamp-2 w-full px-1 text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
+    <span aria-hidden className="line-clamp-2 w-full px-1 text-center text-2xs leading-[15px] font-medium tracking-[-0.01em] break-words">
       {children}
     </span>
   )
@@ -59,11 +58,18 @@ function RailMarker({ active }: { active: boolean }) {
   )
 }
 
+/** Longer captions may be cut at two lines, so their tooltip spells the name out. */
+const CAPTION_FITS = 20
+
+/**
+ * The caption already names the button, so a tooltip only shows on hover and
+ * only when it adds something: the shortcut, a state, or a name that was cut.
+ */
 function RailButton({
   label,
   caption,
-  description,
-  hint,
+  shortcut,
+  note,
   onClick,
   active,
   children,
@@ -72,30 +78,32 @@ function RailButton({
 }: {
   label: string
   /** Visible text under the icon. */
-  caption?: string
-  /** Plain-text secondary line in the overlay tooltip. */
-  description?: string
-  /** Muted interaction hint shown under the description. */
-  hint?: string
+  caption: string
+  shortcut?: string
+  /** State the caption does not show, such as a failure or waiting updates. */
+  note?: string
   onClick: () => void
   active?: boolean
   children: React.ReactNode
   className?: string
 } & Omit<React.ComponentProps<'button'>, 'onClick' | 'children' | 'title'>) {
+  const adds = shortcut || note || label !== caption || caption.length > CAPTION_FITS
   return (
     <button
       type="button"
       aria-label={label}
+      aria-keyshortcuts={shortcut?.replace('Ctrl ', 'Control+').replace('⌘ ', 'Meta+')}
       onClick={onClick}
-      data-tooltip-title={label}
-      data-tooltip-desc={description || undefined}
-      data-tooltip-hint={hint || undefined}
+      data-tooltip-focus="off"
+      data-tooltip-title={adds ? label : undefined}
+      data-tooltip-desc={note}
+      data-tooltip-hint={shortcut}
       data-tooltip-side="right"
       className={cn(RAIL_ITEM, active && 'bg-strong/70 text-foreground hover:bg-strong', className)}
       {...rest}
     >
       {children}
-      {caption && <RailCaption>{caption}</RailCaption>}
+      <RailCaption>{caption}</RailCaption>
     </button>
   )
 }
@@ -286,6 +294,7 @@ function UpdateRailButton() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={version ? `Update Stagehand to v${version}` : 'Update Stagehand'}
+        data-tooltip-focus="off"
         data-tooltip-title={version ? `Update to v${version}` : 'App update'}
         data-tooltip-desc={tooltip}
         data-tooltip-side="right"
@@ -320,24 +329,13 @@ function UpdateRailButton() {
   )
 }
 
-const descriptions: Record<BuiltinPanelId, string> = {
-  activity: 'Follows, subs, raids and rewards',
-  controls: 'Stream information and controls',
-  chat: 'Your Twitch chat',
-  player: 'Watch your follows and subscriptions',
-  obs: 'Scenes, audio and outputs together',
-  'obs-scenes': 'Switch scenes and transitions',
-  'obs-audio': 'Mix and mute OBS inputs',
-  'obs-outputs': 'Stream, record, save replays and control the virtual camera',
-  stats: 'Viewers, bitrate, FPS and dropped frames'
-}
 /** One thing the rail can open, drawn as a rail button or, when the window is too short, as a More menu row. */
 interface RailEntry {
   key: string
   label: string
   caption: string
-  description?: string
-  hint?: string
+  shortcut?: string
+  note?: string
   icon: React.ReactNode
   /** On screen now. */
   active?: boolean
@@ -394,6 +392,7 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           aria-label={`More panels and apps (${entries.length})`}
+          data-tooltip-focus="off"
           data-tooltip-title="More"
           data-tooltip-desc={entries.map((e) => e.label).join(', ')}
           data-tooltip-side="right"
@@ -497,19 +496,17 @@ export function AppRail() {
     const active = !pluginsOpen && visiblePanels.has(panelId)
     const docked = active || panelsInTree.has(panelId)
     const poppedOut = !docked && Boolean(poppedOutPanels[panelId])
-    return { active, open: docked || poppedOut, poppedOut }
+    return { active, open: docked || poppedOut, note: poppedOut ? 'Open in its own window' : undefined }
   }
 
-  const hintFor = (panelId: DockPanelId, hint: string) => [railShortcut(panels, panelId), hint].filter(Boolean).join(' · ')
-
   const builtin = (id: BuiltinPanelId): RailEntry => {
-    const { active, open, poppedOut } = presence(id)
+    const { active, open, note } = presence(id)
     return {
       key: id,
-      label: id === 'player' ? 'Twitch Player' : id === 'stats' ? 'Stream Stats' : BUILTIN_PANEL_LABELS[id],
-      caption: id === 'obs' ? 'OBS' : id === 'obs-audio' ? 'Mixer' : BUILTIN_PANEL_LABELS[id],
-      description: descriptions[id],
-      hint: hintFor(id, poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out'),
+      label: BUILTIN_PANEL_LABELS[id],
+      caption: BUILTIN_PANEL_LABELS[id],
+      shortcut: railShortcut(panels, id),
+      note,
       icon: <PanelIcon panelId={id} />,
       active,
       open,
@@ -522,16 +519,16 @@ export function AppRail() {
   const appEntry = (app: LeftAppItem): RailEntry => {
     const panelId = appPanelId(app.id)
     // A popped-out app lives in its own window: clicking focuses it (see `openPanel`).
-    const { active, open, poppedOut } = presence(panelId)
+    const { active, open, note } = presence(panelId)
     const failed = Boolean(apps.appErrors[app.id])
     const badge = app.pluginId ? pluginBadges.get(app.pluginId) : undefined
-    const about = app.description ?? hostFromUrl(app.url)
     return {
       key: app.id,
       label: app.name,
       caption: app.name,
-      description: failed ? 'Failed to load' : badge ? `${about} · ${badge}` : about,
-      hint: hintFor(panelId, poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out · Right-click for options'),
+      shortcut: railShortcut(panels, panelId),
+      // The badge shows four characters; the tooltip has room for all of it.
+      note: failed ? 'Failed to load' : badge && badge.length > 4 ? badge : note,
       icon: <AppIconView icon={app.icon} className="size-[18px]" />,
       active,
       open,
@@ -553,9 +550,8 @@ export function AppRail() {
     }),
     {
       key: 'add-website',
-      label: 'Add Website',
+      label: 'Add website',
       caption: 'Add',
-      description: 'Pin a site to the rail',
       icon: <IconPlus />,
       divider: apps.apps.length === 0,
       onClick: openAddApp
@@ -583,8 +579,8 @@ export function AppRail() {
               <RailButton
                 label={e.label}
                 caption={e.caption}
-                description={e.description}
-                hint={e.hint}
+                shortcut={e.shortcut}
+                note={e.note}
                 active={e.active}
                 aria-pressed={e.onPointerDown ? Boolean(e.active) : undefined}
                 onClick={e.onClick}
@@ -596,7 +592,7 @@ export function AppRail() {
                 {e.badge && (
                   <span
                     aria-hidden
-                    className="absolute top-0 left-1/2 ml-1.5 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
+                    className="absolute top-0 left-1/2 ml-1.5 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-2xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
                   >
                     {e.badge.slice(0, 4)}
                   </span>
@@ -617,9 +613,9 @@ export function AppRail() {
       <div className="flex w-full flex-col items-center gap-0.5 px-1">
         {apps.manifestUrl && (
           <RailButton
-            label="Sync Manifest"
+            label="Sync website list"
             caption="Sync"
-            description={manifestSyncing ? 'Syncing…' : 'Pull the latest app list'}
+            note={manifestSyncing ? 'Syncing…' : undefined}
             onClick={() => void syncManifest()}
             disabled={manifestSyncing}
           >
@@ -631,12 +627,7 @@ export function AppRail() {
           <RailButton
             label="Plugins"
             caption="Plugins"
-            description={
-              pluginUpdates
-                ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready`
-                : 'Browse & manage'
-            }
-            hint={pluginsOpen ? 'Esc to return' : undefined}
+            note={pluginUpdates ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready` : undefined}
             active={pluginsOpen}
             aria-pressed={pluginsOpen}
             onClick={onPluginsClick}
@@ -645,14 +636,14 @@ export function AppRail() {
             {pluginUpdates > 0 && (
               <span
                 aria-hidden
-                className="absolute top-0 left-1/2 ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
+                className="absolute top-0 left-1/2 ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-2xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
               >
                 {pluginUpdates}
               </span>
             )}
           </RailButton>
         </div>
-        <RailButton label="Settings" caption="Settings" description="Account, apps & updates" onClick={() => openSettings()}>
+        <RailButton label="Settings" caption="Settings" onClick={() => openSettings()}>
           <IconSettings />
         </RailButton>
         <UpdateRailButton />

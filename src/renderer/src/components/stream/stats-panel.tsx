@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAdjustmentsHorizontal, IconEye, IconEyeOff } from '@tabler/icons-react'
+import { IconDotsVertical, IconEye, IconEyeOff, IconListCheck } from '@tabler/icons-react'
 
 import type { ObsTelemetry } from '@shared/types'
 import { chatRate, type ChatMinute } from '@/lib/chat-rate'
@@ -185,9 +185,9 @@ const WIDE_PX = 340
 /** One reading: label left, figure right, so every number in a column shares an edge. */
 function StatRow({ label, stat }: { label: string; stat: StatValue }) {
   return (
-    <div className="flex min-h-7 flex-1 items-center justify-between gap-3">
+    <div className="flex min-h-7 flex-1 flex-wrap content-center items-center justify-between gap-x-3">
       <dt className="min-w-0 truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className="flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
+      <dd className="ml-auto flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
         {stat.note && <span className="text-xs text-muted-foreground">{stat.note}</span>}
         <span className={cn('text-lg font-semibold', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
       </dd>
@@ -210,16 +210,16 @@ function ChatRateChart({ perMinute, minutes, plotPx }: { perMinute: number; minu
   return (
     <section className="flex shrink-0 flex-col border-t border-border px-3 pt-2 pb-3 first:border-t-0">
       <div className="flex h-7 shrink-0 items-baseline justify-between gap-3 leading-7">
-        <h3 className="text-xs font-semibold text-foreground">Chat messages per minute</h3>
+        <h3 className="min-w-0 truncate text-xs font-semibold text-foreground">Chat messages per minute</h3>
         <span className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
-          <span className="text-xs text-muted-foreground">Last 60s</span>
+          <span className="text-xs text-muted-foreground @max-[260px]:hidden">Last 60s</span>
           <span className="text-base leading-7 font-semibold">{fmt(perMinute)}</span>
         </span>
       </div>
       <div
         role="img"
         aria-label={`Messages per minute since ${formatClock(minutes[0].start)}: ${minutes.map((m) => m.count).join(', ')}`}
-        className="mt-1 flex gap-2 text-xs text-muted-foreground tabular-nums"
+        className="mt-1 flex gap-2 text-2xs text-muted-foreground tabular-nums"
         // 20px of it is the time axis.
         style={{ height: plotPx + 20 }}
       >
@@ -265,7 +265,7 @@ function CustomizePopover({ labelled = false }: { labelled?: boolean }) {
         data-tooltip-title={labelled ? undefined : 'Customize stats'}
         className={labelled ? buttonVariants({ variant: 'outline', size: 'sm' }) : BAR_ICON_BTN}
       >
-        <IconAdjustmentsHorizontal className="size-3.5" />
+        {labelled ? <IconListCheck className="size-3.5" /> : <IconDotsVertical className="size-3.5" />}
         {labelled && 'Choose stats'}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-0 select-none">
@@ -316,10 +316,14 @@ function CustomizePopover({ labelled = false }: { labelled?: boolean }) {
 /** Dock header controls: hide the viewer count in one click, and choose which stats show. */
 export function StatsHeaderActions() {
   const { visible, setStat } = useStatVisibility()
+  const { auth, obsTelemetry } = useDashboard()
+  const signedOut = auth.mode !== 'demo' && auth.status !== 'connected'
+  // Signed out there is no viewer count to hide, and without OBS as well no figure to choose.
+  if (signedOut && !obsTelemetry?.connected) return null
   const label = visible.viewers ? 'Hide viewers' : 'Show viewers'
   return (
     <>
-      <button
+      {!signedOut && <button
         type="button"
         aria-pressed={!visible.viewers}
         aria-label={label}
@@ -328,7 +332,7 @@ export function StatsHeaderActions() {
         className={BAR_ICON_BTN}
       >
         {visible.viewers ? <IconEye className="size-3.5" /> : <IconEyeOff className="size-3.5" />}
-      </button>
+      </button>}
       <CustomizePopover />
     </>
   )

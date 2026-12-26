@@ -1,7 +1,7 @@
 import { ObsOverlayButtons } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
-  IconAdjustmentsHorizontal,
+  IconDotsVertical,
   IconAlertCircle,
   IconArrowLeft,
   IconDownload,
@@ -168,7 +168,7 @@ export function AppPanelActions({ appId }: { appId: string }) {
           pressed={isSettingsOpen}
           className={cn('relative', isSettingsOpen && 'bg-hover text-foreground hover:bg-hover')}
         >
-          <IconAdjustmentsHorizontal />
+          <IconDotsVertical />
           {unfinished && <span aria-hidden className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-amber-400" />}
         </PaneIconButton>
       )}
@@ -601,9 +601,9 @@ export function AppsLauncher() {
           <span className="mr-1.5 hidden text-xs text-muted-foreground/80 @[720px]:inline">
             Drag any app to split
           </span>
-          <Button size="xs" variant="ghost" onClick={openAddApp} aria-label="Add Website" title="Add Website">
+          <Button size="xs" variant="ghost" onClick={openAddApp} aria-label="Add website" title="Add website">
             <IconPlus />
-            <span className="hidden @[460px]:inline">Add Website</span>
+            <span className="hidden @[460px]:inline">Add website</span>
           </Button>
           <Button
             size="xs"

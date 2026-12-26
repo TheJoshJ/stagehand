@@ -77,7 +77,7 @@ function MetaLine({ items }: { items: Array<{ key: string; node: React.ReactNode
 function SectionLabel({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between px-3 pt-2.5 pb-1">
-      <span className="text-xs font-semibold tracking-[0.1em] text-muted-foreground/80 uppercase">{children}</span>
+      <span className="text-xs font-semibold text-muted-foreground">{children}</span>
       {right}
     </div>
   )

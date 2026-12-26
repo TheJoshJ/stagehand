@@ -9,6 +9,7 @@ import type { TooltipPayload, TooltipSide } from '@shared/types'
  *
  * Opt in with rich attributes:
  *   data-tooltip-title, data-tooltip-desc?, data-tooltip-hint?, data-tooltip-side?
+ *   data-tooltip-focus="off"? (hover only: for controls whose visible text already names them)
  *   data-tooltip-delay? (ms, never shortened: for large passive areas such as a chat row)
  * or just use a plain `title` attribute — it is intercepted (moved to `data-st-title`)
  * the moment the element is hovered/focused, so the native tooltip never renders.
@@ -263,7 +264,7 @@ function attach(): () => void {
     }
     if (!focusVisible || isDockDragging()) return
     const target = resolveTarget(el)
-    if (!target) {
+    if (!target || target.dataset.tooltipFocus === 'off') {
       if (state.source === 'focus') deactivate()
       return
     }
