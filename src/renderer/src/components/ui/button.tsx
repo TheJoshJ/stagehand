@@ -11,8 +11,6 @@ const buttonVariants = cva(
         /** Light fill: the one action to take next. */
         default:
           'bg-secondary text-secondary-foreground hover:bg-secondary/85 active:bg-secondary/75 disabled:border-border disabled:bg-raised disabled:text-muted-foreground disabled:opacity-80',
-        /** Go live: the same light fill. Drop this once the OBS panel uses `default`. */
-        live: 'bg-secondary text-secondary-foreground hover:bg-secondary/85 active:bg-secondary/75 disabled:border-border disabled:bg-raised disabled:text-muted-foreground disabled:opacity-80',
         outline:
           'border-strong/80 bg-raised text-foreground hover:border-strong hover:bg-hover active:bg-hover',
         ghost: 'text-muted-foreground hover:bg-hover hover:text-foreground active:bg-hover',

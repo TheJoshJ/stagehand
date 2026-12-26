@@ -35,7 +35,7 @@ function buildTooltipHtml(): string {
       border: 1px solid #3a3a37;
       box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.45);
       color: #faf9f5;
-      font-size: 11.5px;
+      font-size: 13px;
       line-height: 1.38;
       word-wrap: break-word;
     }
@@ -46,14 +46,14 @@ function buildTooltipHtml(): string {
     }
     .desc {
       margin-top: 2px;
-      font-size: 11px;
+      font-size: 12px;
       color: #aba9a0;
       white-space: pre-wrap;
     }
     .hint {
       margin-top: 4px;
-      font-size: 10px;
-      color: #7c7a72;
+      font-size: 12px;
+      color: #98968c;
       white-space: pre-wrap;
     }
   </style>

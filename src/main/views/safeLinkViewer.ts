@@ -80,7 +80,7 @@ function buildToolbarHtml(): string {
       background: rgba(52, 211, 153, 0.12);
       border: 1px solid rgba(52, 211, 153, 0.28);
       color: #6ee7b7;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
       white-space: nowrap;
       flex-shrink: 0;
@@ -109,11 +109,11 @@ function buildToolbarHtml(): string {
       text-overflow: ellipsis;
       white-space: nowrap;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 11.5px;
+      font-size: 13px;
       user-select: text;
     }
     .warn-tag {
-      font-size: 10px;
+      font-size: 12px;
       color: #fbbf24;
       font-weight: 600;
       flex-shrink: 0;
@@ -125,7 +125,7 @@ function buildToolbarHtml(): string {
       border: 1px solid transparent;
       background: transparent;
       color: #b7b5a9;
-      font-size: 11.5px;
+      font-size: 13px;
       font-weight: 500;
       cursor: pointer;
       display: inline-flex;
