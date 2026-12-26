@@ -26,6 +26,7 @@ import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { applyPluginUpdate } from '@/components/plugins/plugin-actions'
@@ -163,7 +164,7 @@ export function AppPanelActions({ appId }: { appId: string }) {
           }
           onClick={() => togglePluginSettings(pluginId)}
           pressed={isSettingsOpen}
-          className={cn('relative', isSettingsOpen && 'bg-[#242422] text-foreground hover:bg-[#2a2927]')}
+          className={cn('relative', isSettingsOpen && 'bg-hover text-foreground hover:bg-hover')}
         >
           <IconAdjustmentsHorizontal />
           {unfinished && <span aria-hidden className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-amber-400" />}
@@ -184,7 +185,7 @@ export function AppPanelActions({ appId }: { appId: string }) {
           label={removeArmed ? `Click again to remove ${app.name}` : `Remove ${app.name}`}
           onClick={() => void remove()}
           disabled={removing}
-          className={cn(removeArmed && 'bg-destructive/15 text-[#ff7a70] hover:bg-destructive/25 hover:text-[#ff7a70]')}
+          className={cn(removeArmed && 'bg-destructive/15 text-danger hover:bg-destructive/25 hover:text-danger')}
         >
           <IconTrash />
         </PaneIconButton>
@@ -208,12 +209,12 @@ function AppErrorState({
   return (
     <div
       role="alert"
-      className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0a0a0a] px-6 text-center"
+      className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center"
     >
-      <IconAlertTriangle className="size-5 text-[#ff7a70]" />
+      <IconAlertTriangle className="size-5 text-danger" />
       <div className="space-y-1">
-        <p className="text-[12.5px] font-medium text-foreground">{appName} failed to load</p>
-        <p className="max-w-xs text-[11.5px] break-words text-muted-foreground select-text">{error}</p>
+        <p className="text-sm font-medium text-foreground">{appName} failed to load</p>
+        <p className="max-w-xs text-xs break-words text-muted-foreground select-text">{error}</p>
       </div>
       <div className="flex items-center gap-1.5">
         <Button size="sm" variant="outline" onClick={onReload}>
@@ -285,12 +286,12 @@ function PluginSettingsSurface({
       }}
       className="absolute inset-0 z-10 flex flex-col overflow-hidden bg-background outline-none"
     >
-      <div className="@container flex h-9 shrink-0 items-stretch border-b border-[#282826] bg-[#0d0d0c] pr-1.5 select-none">
+      <div className="@container flex h-9 shrink-0 items-stretch border-b border-border bg-panel pr-1.5 select-none">
         <button
           type="button"
           onClick={onBack}
           title={`Back to ${name} (Esc)`}
-          className="group/exit flex min-w-0 items-center gap-1.5 border-r border-[#282826] pr-3 pl-2.5 text-[12px] font-medium text-muted-foreground transition-colors outline-none hover:bg-[#161615] hover:text-foreground focus-visible:bg-[#161615] focus-visible:text-foreground"
+          className="group/exit flex min-w-0 items-center gap-1.5 border-r border-border pr-3 pl-2.5 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-raised hover:text-foreground focus-visible:bg-raised focus-visible:text-foreground"
         >
           <IconArrowLeft className="size-3.5 shrink-0 transition-transform duration-150 group-hover/exit:-translate-x-0.5" />
           <span className="max-w-[140px] truncate">{name}</span>
@@ -311,12 +312,12 @@ function PluginSettingsSurface({
         <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
           {plugin && status && (
             <span
-              className="mr-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"
+              className="mr-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground"
               title={plugin.status === 'error' && plugin.error ? plugin.error : status.label}
             >
               <span aria-hidden className={cn('size-1.5 rounded-full', status.dot)} />
               <span className="hidden @md:inline">{status.label}</span>
-              <span className="hidden font-mono text-[10.5px] text-muted-foreground/70 @lg:inline">
+              <span className="hidden font-mono text-2xs text-muted-foreground/80 @lg:inline">
                 v{plugin.manifest.version}
               </span>
             </span>
@@ -349,7 +350,7 @@ function PluginSettingsSurface({
         </div>
       </div>
       {!plugin ? (
-        <p className="px-4 py-3 text-[11.5px] text-muted-foreground">This plugin is no longer installed.</p>
+        <p className="px-4 py-3 text-xs text-muted-foreground">This plugin is no longer installed.</p>
       ) : tab === 'logs' ? (
         <div className="flex min-h-0 flex-1 flex-col px-4 py-3">
           <PluginLogsView plugin={plugin} />
@@ -406,7 +407,7 @@ export function AppPanelView({ appId, onClose }: { appId: string; onClose: () =>
   if (!app) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center select-none">
-        <span className="text-[12px] text-muted-foreground">This app is no longer available</span>
+        <span className="text-xs text-muted-foreground">This app is no longer available</span>
         <Button size="sm" variant="outline" onClick={onClose}>
           Close panel
         </Button>
@@ -415,10 +416,10 @@ export function AppPanelView({ appId, onClose }: { appId: string; onClose: () =>
   }
 
   return (
-    <div ref={hostRef} className="relative min-h-0 flex-1 bg-[#0a0a0a]">
+    <div ref={hostRef} className="relative min-h-0 flex-1 bg-background">
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-muted-foreground select-none">
-        <AppIconView icon={app.icon} className="size-5 text-foreground/55" />
-        <span className="font-display text-[13px] tracking-wide text-foreground/70">{app.name}</span>
+        <AppIconView icon={app.icon} className="size-5 text-foreground/75" />
+        <span className="text-sm text-foreground/70">{app.name}</span>
         <span className="flex h-4 items-center">{loading && <Spinner className="size-3.5" />}</span>
       </div>
       {error && <AppErrorState appName={app.name} error={error} onReload={() => reloadApp(app)} onClose={onClose} />}
@@ -439,8 +440,8 @@ const LAUNCHER_SEARCH_MIN = 5
 type LauncherStatus = 'error' | 'open' | 'popout' | null
 
 const LAUNCHER_STATUS: Record<Exclude<LauncherStatus, null>, { dot: string; label: string; text: string }> = {
-  error: { dot: 'bg-primary', label: 'Error', text: 'text-[#ff7a70]' },
-  open: { dot: 'bg-emerald-400/80', label: 'Open', text: 'text-muted-foreground' },
+  error: { dot: 'bg-danger', label: 'Error', text: 'text-danger' },
+  open: { dot: 'bg-live', label: 'Open', text: 'text-muted-foreground' },
   popout: { dot: 'bg-muted-foreground/50', label: 'Popout', text: 'text-muted-foreground' }
 }
 
@@ -462,13 +463,13 @@ function LauncherTile({ app, status }: { app: LeftAppItem; status: LauncherStatu
       onPointerDown={(e) => beginPanelDrag(e, panelId, app.name)}
       onClick={() => !dragJustEnded() && openPanel(panelId)}
       title={status === 'popout' ? 'Click to focus its window' : 'Click to open · Drag to split'}
-      className="group relative flex min-w-0 items-start gap-3 rounded-md border border-[#222220] bg-[#111110] py-3 pr-3 pl-4 text-left transition-colors outline-none hover:border-[#32322f] hover:bg-[#161615] focus-visible:border-[#4a4945] focus-visible:bg-[#161615] focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-[#1a1a19]"
+      className="group relative flex min-w-0 items-start gap-3 rounded-md border border-border bg-panel py-3 pr-3 pl-4 text-left transition-colors outline-none hover:border-strong hover:bg-raised focus-visible:border-strong focus-visible:bg-raised focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-raised"
     >
       <IconGripVertical
         aria-hidden
-        className="absolute top-1/2 left-[3px] size-3 -translate-y-1/2 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/55"
+        className="absolute top-1/2 left-[3px] size-3 -translate-y-1/2 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/80"
       />
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-[5px] border border-[#262624] bg-[#161615] transition-colors group-hover:border-[#32322f] group-hover:bg-[#1b1b1a]">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-[5px] border border-border bg-raised transition-colors group-hover:border-strong group-hover:bg-raised">
         <AppIconView
           icon={app.icon}
           className="size-4 text-foreground/70 transition-colors group-hover:text-foreground"
@@ -476,12 +477,12 @@ function LauncherTile({ app, status }: { app: LeftAppItem; status: LauncherStatu
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1 pt-px">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] font-medium text-foreground/90 group-hover:text-foreground">
+          <span className="min-w-0 flex-1 truncate text-sm leading-[18px] font-medium text-foreground/90 group-hover:text-foreground">
             {app.name}
           </span>
           {meta && (
             <span
-              className={cn('flex shrink-0 items-center gap-1.5 text-[10.5px] leading-none', meta.text)}
+              className={cn('flex shrink-0 items-center gap-1.5 text-2xs leading-none', meta.text)}
               title={status === 'error' ? 'Failed to load' : undefined}
             >
               <span aria-hidden className={cn('size-1.5 rounded-full', meta.dot)} />
@@ -489,7 +490,7 @@ function LauncherTile({ app, status }: { app: LeftAppItem; status: LauncherStatu
             </span>
           )}
         </span>
-        <span className="line-clamp-2 text-[11.5px] leading-[16px] break-words text-muted-foreground">
+        <span className="line-clamp-2 text-xs leading-[16px] break-words text-muted-foreground">
           {secondary}
         </span>
       </span>
@@ -501,9 +502,9 @@ function LauncherSection({ label, count, children }: { label?: string; count: nu
   return (
     <section className="flex flex-col gap-2">
       {label && (
-        <h3 className="flex items-center gap-2 px-0.5 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+        <h3 className="flex items-center gap-2 px-0.5 text-xs font-medium text-muted-foreground">
           {label}
-          <span className="font-normal tracking-normal text-muted-foreground/55 tabular-nums">{count}</span>
+          <span className="font-normal tracking-normal text-muted-foreground/80 tabular-nums">{count}</span>
         </h3>
       )}
       <div className="grid grid-cols-1 gap-2 @[520px]:grid-cols-2 @[860px]:grid-cols-3">{children}</div>
@@ -520,19 +521,23 @@ export function AppsLauncher() {
 
   if (apps.apps.length === 0) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center select-none">
-        <span className="text-[12px] text-muted-foreground">No apps yet</span>
-        <div className="flex gap-1.5">
-          <Button size="sm" variant="outline" onClick={openAddApp}>
-            <IconPlus />
-            Add Website
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => openPlugins()}>
-            <IconPuzzle />
-            Browse Plugins
-          </Button>
-        </div>
-      </div>
+      <EmptyState
+        icon={<IconPuzzle />}
+        title="No apps yet"
+        description="Pin a website or install a plugin, and it opens as a panel like any other."
+        actions={
+          <>
+            <Button size="sm" variant="outline" onClick={openAddApp}>
+              <IconPlus />
+              Add website
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => openPlugins()}>
+              <IconPuzzle />
+              Browse plugins
+            </Button>
+          </>
+        }
+      />
     )
   }
 
@@ -555,17 +560,17 @@ export function AppsLauncher() {
     list.map((app) => <LauncherTile key={app.id} app={app} status={statusOf(app)} />)
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col bg-[#0a0a0a] select-none">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#1f1f1e] bg-[#0c0c0b] pr-2 pl-3.5">
-        <h2 className="flex shrink-0 items-baseline gap-1.5 font-display text-[12.5px] font-medium tracking-wide text-[#faf9f5]">
+    <div className="@container flex min-h-0 flex-1 flex-col bg-background select-none">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-background pr-2 pl-3.5">
+        <h2 className="flex shrink-0 items-baseline gap-1.5 text-sm font-medium text-foreground">
           Apps
-          <span className="font-sans text-[11px] font-normal tracking-normal text-muted-foreground/60 tabular-nums">
+          <span className="font-sans text-2xs font-normal tracking-normal text-muted-foreground/80 tabular-nums">
             {apps.apps.length}
           </span>
         </h2>
         {searchable && (
           <div className="relative ml-1.5 w-full max-w-[260px] min-w-[80px] flex-1">
-            <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
+            <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/80" />
             <Input
               aria-label="Filter apps"
               value={query}
@@ -578,14 +583,14 @@ export function AppsLauncher() {
                 }
               }}
               placeholder="Filter apps…"
-              className="h-6 rounded-[5px] pr-6 pl-7 text-[11.5px]"
+              className="h-6 rounded-[5px] pr-6 pl-7 text-xs"
             />
             {query && (
               <button
                 type="button"
                 aria-label="Clear filter"
                 onClick={() => setQuery('')}
-                className="absolute top-1/2 right-1 flex size-4 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="absolute top-1/2 right-0 flex size-6 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <IconX className="size-3" />
               </button>
@@ -593,7 +598,7 @@ export function AppsLauncher() {
           </div>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <span className="mr-1.5 hidden text-[11px] text-muted-foreground/55 @[720px]:inline">
+          <span className="mr-1.5 hidden text-2xs text-muted-foreground/80 @[720px]:inline">
             Drag any app to split
           </span>
           <Button size="xs" variant="ghost" onClick={openAddApp} aria-label="Add Website" title="Add Website">
@@ -617,8 +622,8 @@ export function AppsLauncher() {
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-3 pt-3 pb-5 @[520px]:px-4 @[520px]:pt-4">
           {visible.length === 0 ? (
             <div className="flex flex-col items-center gap-2.5 py-12 text-center">
-              <IconSearch aria-hidden className="size-4 text-muted-foreground/50" />
-              <p className="max-w-full truncate px-4 text-[12px] text-muted-foreground">
+              <IconSearch aria-hidden className="size-4 text-muted-foreground/80" />
+              <p className="max-w-full truncate px-4 text-xs text-muted-foreground">
                 No apps match “{query.trim()}”
               </p>
               <Button size="xs" variant="outline" onClick={() => setQuery('')}>

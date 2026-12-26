@@ -11,7 +11,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { Card, CardHeader } from '@/components/ui/panel'
+import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { ActionResult, AnnouncementColor } from '@shared/types'
@@ -78,13 +78,13 @@ function Tile({
       disabled={disabled}
       aria-pressed={active}
       className={cn(
-        'flex h-12 flex-col items-center justify-center gap-1 rounded-md border text-[11px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45',
+        'flex h-9 min-w-0 items-center justify-center gap-2 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45',
         active
-          ? 'border-primary/50 bg-primary/12 text-foreground'
-          : 'border-border bg-[#141414] text-muted-foreground hover:border-[#3a3a38] hover:bg-[#1c1c1a] hover:text-foreground'
+          ? 'border-muted-foreground bg-hover text-foreground'
+          : 'border-border bg-raised text-foreground hover:border-strong hover:bg-raised hover:text-foreground'
       )}
     >
-      {busy ? <Spinner /> : <TileIcon className={cn('size-4', active && 'text-primary')} />}
+      {busy ? <Spinner /> : <TileIcon className={cn('size-4', !active && 'text-muted-foreground')} />}
       {label}
     </button>
   )
@@ -150,10 +150,9 @@ export function QuickActionsCard() {
   const panelBusy = busy === 'announce' || busy === 'shoutout'
 
   return (
-    <Card>
-      <CardHeader title="Controls" />
-      <div className="flex flex-col gap-2 p-2.5">
-        <div className="grid grid-cols-3 gap-1.5">
+    <Section title="Quick actions">
+      <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Tile icon={IconBookmark} label="Marker" busy={busy === 'marker'} disabled={busy === 'marker'} onClick={createMarker} />
           <Tile icon={IconSpeakerphone} label="Announce" active={panel === 'announce'} onClick={() => toggle('announce')} />
           <Tile icon={IconUserShare} label="Shoutout" active={panel === 'shoutout'} onClick={() => toggle('shoutout')} />
@@ -168,7 +167,7 @@ export function QuickActionsCard() {
             }}
           >
             <div
-              className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-[#121212] pr-1 pl-2 transition-colors focus-within:border-[#4a4945] focus-within:ring-2 focus-within:ring-ring/35"
+              className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-field pr-1 pl-2 transition-colors focus-within:border-strong focus-within:ring-2 focus-within:ring-ring/35"
               style={panel === 'announce' ? { borderLeftColor: color.swatch, borderLeftWidth: 2 } : undefined}
             >
               {panel === 'announce' ? (
@@ -178,12 +177,12 @@ export function QuickActionsCard() {
                   aria-label={`Announcement color: ${color.label}. Click to change.`}
                   data-tooltip-title={`Color: ${color.label}`}
                   data-tooltip-hint="Click to change"
-                  className="flex size-5 shrink-0 items-center justify-center rounded-[4px] outline-none hover:bg-[#222220] focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-[4px] outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <span className="size-2.5 rounded-[2px]" style={{ background: color.swatch }} />
                 </button>
               ) : (
-                <span className="shrink-0 text-xs text-muted-foreground/70">@</span>
+                <span className="shrink-0 text-xs text-muted-foreground/80">@</span>
               )}
               <input
                 ref={inputRef}
@@ -199,7 +198,7 @@ export function QuickActionsCard() {
                 placeholder={panel === 'announce' ? 'Announcement' : 'username'}
                 aria-label={panel === 'announce' ? 'Announcement message' : 'Shoutout username'}
                 spellCheck={panel === 'announce'}
-                className="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/55"
+                className="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"
               />
               <Button variant="ghost" size="icon-xs" aria-label="Close" onClick={() => setPanel(null)}>
                 <IconX />
@@ -214,15 +213,15 @@ export function QuickActionsCard() {
         <div className="flex items-center gap-1.5">
           <span
             className={cn(
-              'flex w-9 shrink-0 items-center gap-1 text-[11.5px]',
-              armedAd ? 'text-amber-300' : 'text-muted-foreground'
+              'flex w-20 shrink-0 items-center gap-1.5 text-xs',
+              armedAd ? 'text-warn' : 'text-muted-foreground'
             )}
             title="Run an ad break (click twice to confirm)"
           >
             <IconAd2 className="size-3.5" />
-            Ad
+            Ad break
           </span>
-          <div className="grid flex-1 grid-cols-4 gap-1">
+          <div className="grid flex-1 grid-cols-4 gap-2">
             {COMMERCIALS.map(({ length, label }) => {
               const armed = armedAd === length
               const loading = busy === `ad-${length}`
@@ -230,20 +229,20 @@ export function QuickActionsCard() {
                 <Button
                   key={length}
                   size="sm"
-                  variant={armed ? 'default' : 'outline'}
+                  variant={armed ? 'warning' : 'outline'}
                   disabled={busy !== null && busy.startsWith('ad-')}
                   onClick={() => void runCommercial(length, label)}
                   aria-label={armed ? `Confirm ${label} ad` : `Run ${label} ad`}
                   title={armed ? 'Click again to confirm' : undefined}
-                  className={cn('px-0 tabular-nums', armed && 'animate-pulse')}
+                  className="px-0 tabular-nums"
                 >
-                  {loading ? <Spinner className="text-current" /> : armed ? 'Sure?' : label}
+                  {loading ? <Spinner className="text-current" /> : armed ? 'Confirm' : label}
                 </Button>
               )
             })}
           </div>
         </div>
       </div>
-    </Card>
+    </Section>
   )
 }

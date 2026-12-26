@@ -119,7 +119,7 @@ function ClipThumbnail({ clip }: { clip: TwitchClipPreview }) {
         <IconPlayerPlayFilled className="size-[15px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
       </span>
       {clip.durationSeconds != null && clip.durationSeconds > 0 && (
-        <span className="absolute right-[2px] bottom-[2px] rounded-[2px] bg-black/75 px-1 text-[9.5px] leading-[14px] text-[#faf9f5] tabular-nums">
+        <span className="absolute right-[2px] bottom-[2px] rounded-[2px] bg-black/75 px-1 text-2xs leading-[14px] text-foreground tabular-nums">
           {formatDuration(clip.durationSeconds)}
         </span>
       )}
@@ -157,14 +157,14 @@ function TwitchClipCard({ slug, url, safeLinkViewer }: { slug: string; url: stri
       data-tooltip-title={clip.title || 'Twitch clip'}
       data-tooltip-desc={tooltipDesc(clip)}
       aria-label={`Open clip: ${clip.title}`}
-      className={`group/clip ${CARD_SHELL} cursor-pointer border-[#262624] bg-[#141413] text-left transition-colors duration-100 outline-none select-none hover:border-[#383834] hover:bg-[#1a1a18] focus-visible:ring-1 focus-visible:ring-ring`}
+      className={`group/clip ${CARD_SHELL} cursor-pointer border-border bg-raised text-left transition-colors duration-100 outline-none select-none hover:border-[#383834] hover:bg-raised focus-visible:ring-1 focus-visible:ring-ring`}
     >
       <ClipThumbnail clip={clip} />
       <span className="flex min-w-0 flex-1 flex-col justify-center gap-px">
-        <span className="truncate text-[12.5px] leading-[1.3] font-semibold text-[#faf9f5]">
+        <span className="truncate text-sm leading-[1.3] font-semibold text-foreground">
           {clip.title || 'Untitled clip'}
         </span>
-        <span className="truncate text-[11.5px] leading-[1.3] text-muted-foreground">
+        <span className="truncate text-xs leading-[1.3] text-muted-foreground">
           Clipped by {clip.creatorName}
         </span>
       </span>

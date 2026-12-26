@@ -24,11 +24,11 @@ import { isValidTwitchLogin, normalizeTwitchLogin } from '@shared/twitch'
 import type { ChatConnectionStatus, EmoteCatalog, ThirdPartyEmoteProvider } from '@shared/types'
 
 function SizeLabel({ children }: { children: React.ReactNode }) {
-  return <span className="text-[11px] text-muted-foreground">{children}</span>
+  return <span className="text-2xs text-muted-foreground">{children}</span>
 }
 
 const STEP_BTN =
-  'flex h-full w-6 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-[#262624] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
+  'flex h-full w-6 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
 
 type SettingsTab = 'display' | 'highlights' | 'links'
 
@@ -81,7 +81,7 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
     <div className="space-y-2.5 p-3">
       <div className="flex items-center justify-between gap-3">
         <SizeLabel>Text size</SizeLabel>
-        <div className="flex h-6 items-center overflow-hidden rounded-[5px] border border-[#2e2e2c] bg-[#1c1c1a]">
+        <div className="flex h-6 items-center overflow-hidden rounded-[5px] border border-border bg-raised">
           <button
             type="button"
             aria-label="Smaller text"
@@ -91,8 +91,8 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
           >
             <IconMinus className="size-3" />
           </button>
-          <span className="w-12 border-x border-[#2e2e2c] text-center text-[11.5px] font-medium text-foreground tabular-nums">
-            {chatFontSize}px
+          <span className="w-12 border-x border-border text-center text-xs font-medium text-foreground tabular-nums">
+            {Math.round(chatFontSize)}px
           </span>
           <button
             type="button"
@@ -106,7 +106,7 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
         </div>
       </div>
       <label className="flex cursor-pointer items-center justify-between gap-2 select-none">
-        <span className="text-[11px] text-muted-foreground">Timestamps</span>
+        <span className="text-2xs text-muted-foreground">Timestamps</span>
         <Switch
           size="sm"
           checked={showChatTimestamps}
@@ -114,16 +114,16 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
           aria-label="Show chat timestamps"
         />
       </label>
-      <div role="group" aria-label="Emotes" className="-mx-3 space-y-2 border-t border-[#2e2e2c] px-3 pt-2.5">
-        <span className="block text-[11px] font-medium text-foreground/85 select-none">Emotes</span>
+      <div role="group" aria-label="Emotes" className="-mx-3 space-y-2 border-t border-border px-3 pt-2.5">
+        <span className="block text-2xs font-medium text-foreground/85 select-none">Emotes</span>
         {EMOTE_PROVIDER_ROWS.map(({ id, label }) => {
           const key = EMOTE_PROVIDER_PREF[id]
           const count = providerCount(catalog, id)
           return (
             <label key={id} className="flex cursor-pointer items-center justify-between gap-2 select-none">
-              <span className="flex items-baseline gap-1.5 text-[11px] text-muted-foreground">
+              <span className="flex items-baseline gap-1.5 text-2xs text-muted-foreground">
                 {label}
-                {count > 0 && <span className="text-[10.5px] text-muted-foreground/55 tabular-nums">{count}</span>}
+                {count > 0 && <span className="text-2xs text-muted-foreground/80 tabular-nums">{count}</span>}
               </span>
               <Switch
                 size="sm"
@@ -144,7 +144,7 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
             setShowChatTimestamps(DEFAULT_SHOW_CHAT_TIMESTAMPS)
             for (const k of providerKeys) setEmoteProvider(k, DEFAULT_EMOTE_PROVIDERS[k])
           }}
-          className="rounded-[4px] px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          className="rounded-[4px] px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
           Reset
         </button>
@@ -160,12 +160,12 @@ export function ChatSettingsControl({ catalog }: { catalog?: EmoteCatalog } = {}
       <PopoverTrigger
         aria-label="Chat settings"
         data-tooltip-title="Chat settings"
-        className="flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-[#1f1f1d] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1f1f1d] data-popup-open:text-foreground"
+        className="flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-hover data-popup-open:text-foreground"
       >
         <IconAdjustmentsHorizontal className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent align="end" className={cn('p-0', tab === 'display' ? 'w-64' : 'w-80')}>
-        <div role="tablist" aria-label="Chat settings" className="flex h-8 items-stretch gap-3 border-b border-[#2e2e2c] px-3">
+        <div role="tablist" aria-label="Chat settings" className="flex h-8 items-stretch gap-3 border-b border-border px-3">
           {SETTINGS_TABS.map(({ id, label }) => (
             <button
               key={id}
@@ -174,7 +174,7 @@ export function ChatSettingsControl({ catalog }: { catalog?: EmoteCatalog } = {}
               aria-selected={tab === id}
               onClick={() => setTab(id)}
               className={cn(
-                'relative text-[12px] font-medium outline-none transition-colors select-none focus-visible:text-foreground',
+                'relative text-xs font-medium outline-none transition-colors select-none focus-visible:text-foreground',
                 tab === id ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -196,7 +196,7 @@ function statusLabel(tone: ConnectionTone, channel: string): string {
   if (tone === 'demo') return 'Demo'
   if (tone === 'connecting') return channel ? `Connecting #${channel}…` : 'Connecting…'
   if (tone === 'live') return channel ? `#${channel}` : 'Chat'
-  return channel ? 'Offline' : 'Chat'
+  return channel ? 'Offline' : 'Not connected'
 }
 
 export function toneOf(status: ChatConnectionStatus | undefined): ConnectionTone {
@@ -270,7 +270,7 @@ export function useChannelEmotes(channel: string): EmoteCatalog | undefined {
 }
 
 const HEADER_ICON_BTN =
-  'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-[#1f1f1d] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-[#1f1f1d] data-popup-open:text-foreground'
+  'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-hover data-popup-open:text-foreground'
 
 export function AddCreatorChatButton() {
   const { openPanel } = useLayout()
@@ -299,7 +299,7 @@ export function AddCreatorChatButton() {
       <PopoverTrigger aria-label="Open creator chat" data-tooltip-title="Open creator chat" className={HEADER_ICON_BTN}>
         <IconMessagePlus className="size-3.5" />
       </PopoverTrigger>
-      <PopoverContent align="end" initialFocus={inputRef} className="w-64 rounded-[6px] border-[#2e2e2c] bg-[#151514] p-2.5">
+      <PopoverContent align="end" initialFocus={inputRef} className="w-64 rounded-[6px] border-border bg-raised p-2.5">
         <form
           className="flex flex-col gap-2"
           onSubmit={(e) => {
@@ -307,12 +307,12 @@ export function AddCreatorChatButton() {
             submit()
           }}
         >
-          <label htmlFor="open-creator-chat" className="text-[11px] font-medium text-foreground/85 select-none">
+          <label htmlFor="open-creator-chat" className="text-2xs font-medium text-foreground/85 select-none">
             Open creator chat
           </label>
           <div className="flex gap-1.5">
             <div className="relative min-w-0 flex-1">
-              <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-[11.5px] text-muted-foreground/60">
+              <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-xs text-muted-foreground/80">
                 #
               </span>
               <input
@@ -326,7 +326,7 @@ export function AddCreatorChatButton() {
                 aria-invalid={showError || undefined}
                 autoComplete="off"
                 spellCheck={false}
-                className="h-7 w-full rounded-[5px] border border-[#2e2e2c] bg-[#0c0c0b] pr-2 pl-5 text-[12px] text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/50 hover:border-[#363634] focus-visible:border-[#8a8880] focus-visible:ring-1 focus-visible:ring-[#8a8880]/40 aria-invalid:border-[#7a3a36]"
+                className="h-7 w-full rounded-[5px] border border-border bg-background pr-2 pl-5 text-xs text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-[#8a8880] focus-visible:ring-1 focus-visible:ring-[#8a8880]/40 aria-invalid:border-[#7a3a36]"
               />
             </div>
             <Button type="submit" size="xs" disabled={!valid} className="h-7 px-2.5">
@@ -334,11 +334,22 @@ export function AddCreatorChatButton() {
             </Button>
           </div>
           {showError && (
-            <p className="text-[10.5px] text-muted-foreground/70">Letters, numbers and underscores only (max 25).</p>
+            <p className="text-2xs text-muted-foreground/80">Letters, numbers and underscores only (max 25).</p>
           )}
         </form>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** Connection dot, with its text once the pane header has room for it beside the tabs. */
+function ChatStatus({ tone, label }: { tone: ConnectionTone; label: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground" data-tooltip-title={label}>
+      <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone])} />
+      <span className="hidden max-w-[180px] truncate @[400px]/pane:inline">{label}</span>
+      <span className="sr-only @[400px]/pane:hidden">{label}</span>
+    </span>
   )
 }
 
@@ -348,10 +359,7 @@ export function ChatHeaderActions() {
   const conn = connectionView(auth)
   return (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 pr-1 text-[11px] text-muted-foreground">
-        <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[conn.tone])} />
-        <span className="truncate">{statusLabel(conn.tone, conn.channel)}</span>
-      </span>
+      <ChatStatus tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
       <AddCreatorChatButton />
       <ChatSettingsControl catalog={emotes} />
     </>
@@ -364,10 +372,7 @@ export function ChannelChatHeaderActions({ channel }: { channel: string }) {
   const emotes = useChannelEmotes(channel)
   return (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 pr-1 text-[11px] text-muted-foreground">
-        <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone])} />
-        <span className="truncate">{statusLabel(tone, channel)}</span>
-      </span>
+      <ChatStatus tone={tone} label={statusLabel(tone, channel)} />
       <AddCreatorChatButton />
       <ChatSettingsControl catalog={emotes} />
     </>

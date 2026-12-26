@@ -48,14 +48,14 @@ function ErrorFallback({
     <div
       role="alert"
       className={cn(
-        'flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-[#0b0b0b] px-6 text-center',
+        'flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-background px-6 text-center',
         className
       )}
     >
-      <IconAlertTriangle className="size-5 text-[#ff7a70]" />
+      <IconAlertTriangle className="size-5 text-danger" />
       <div className="space-y-1">
-        <p className="text-[12.5px] font-medium text-foreground">{title}</p>
-        <p className="line-clamp-1 max-w-xs text-[11.5px] break-words text-muted-foreground" title={message}>
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="line-clamp-1 max-w-xs text-xs break-words text-muted-foreground" title={message}>
           {message}
         </p>
       </div>

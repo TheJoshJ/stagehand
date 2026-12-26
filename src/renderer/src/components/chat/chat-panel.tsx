@@ -48,6 +48,13 @@ const LOG_PADDING_TOP = 12
 const LOG_PADDING_BOTTOM = 8
 const MAX_MESSAGE = 500
 
+const TIME_BLOCK_MS = 5 * 60_000
+
+/** With per-message times off, a divider marks each new five minutes so scrollback stays readable. */
+function startsTimeBlock(prev: ChatMessage | undefined, msg: ChatMessage): boolean {
+  return !prev || Math.floor(prev.timestamp / TIME_BLOCK_MS) !== Math.floor(msg.timestamp / TIME_BLOCK_MS)
+}
+
 interface ChatViewProps {
   label: string
   messages: ChatMessage[]
@@ -472,7 +479,7 @@ function ChatView({
   }
 
   return (
-    <div ref={rootRef} aria-label={label} className="relative flex min-h-0 flex-1 flex-col bg-[#0b0b0b]">
+    <div ref={rootRef} aria-label={label} className="relative flex min-h-0 flex-1 flex-col bg-background">
       <div
         ref={logWrapRef}
         className={cn(
@@ -485,14 +492,17 @@ function ChatView({
           ref={scrollRef}
           onScroll={onScroll}
           className="absolute inset-0 overflow-y-auto [overflow-anchor:none]"
-          style={{ fontSize: chatFontSize }}
+          // Saved sizes include half pixels; whole ones keep text on the type scale and crisp.
+          style={{ fontSize: Math.round(chatFontSize) }}
           role="log"
           aria-live="off"
         >
           {chat.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">{empty}</div>
           ) : (
-            <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+            // A short history sits on the composer, where new messages arrive.
+            <div className="flex min-h-full flex-col justify-end">
+            <div className="relative w-full shrink-0" style={{ height: virtualizer.getTotalSize() }}>
               {virtualizer.getVirtualItems().map((item) => {
                 const msg = chat[item.index]
                 if (!msg) return null
@@ -510,6 +520,7 @@ function ChatView({
                       isReplyTarget={replyTo?.id === msg.id}
                       readOnly={readOnly}
                       showTimestamp={showChatTimestamps}
+                      timeMark={!showChatTimestamps && startsTimeBlock(chat[item.index - 1], msg)}
                       highlight={matchChatHighlight(msg, chatHighlightRules, channel, viewerLogin)}
                       emoteMap={emoteMap}
                       safeLinkViewer={safeLinkViewer}
@@ -518,6 +529,7 @@ function ChatView({
                   </div>
                 )
               })}
+            </div>
             </div>
           )}
         </div>
@@ -528,12 +540,12 @@ function ChatView({
           <button
             type="button"
             onClick={jumpToLatest}
-            className="absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-[5px] border border-primary/50 bg-[#1f1212] px-2.5 text-[11px] font-semibold text-foreground shadow-xl transition-colors outline-none animate-in fade-in-0 slide-in-from-bottom-1 hover:bg-[#2a1515] focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-[5px] border border-strong bg-overlay px-2.5 text-xs font-semibold text-foreground shadow-xl transition-colors outline-none animate-in fade-in-0 slide-in-from-bottom-1 hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/60"
           >
-            <IconArrowDown className="size-3.5 text-primary" />
-            Jump to Latest
+            <IconArrowDown className="size-3.5" />
+            Jump to latest
             {unseen > 0 && (
-              <span className="-mr-1 min-w-4 rounded-[3px] bg-primary px-1 text-center text-[10px] leading-4 tabular-nums">
+              <span className="-mr-1 min-w-4 rounded-[3px] bg-foreground px-1 text-center text-2xs leading-4 text-background tabular-nums">
                 {unseen > 99 ? '99+' : unseen}
               </span>
             )}
@@ -543,22 +555,22 @@ function ChatView({
 
       {sessionExpired && <SessionExpiredBanner error={sessionError} />}
 
-      {readOnly ? (
-        <div className="flex h-9 shrink-0 items-center gap-1.5 border-t border-border bg-[#0d0d0d] px-3 text-[11.5px] text-muted-foreground/75">
+      {readOnly && !channel ? null : readOnly ? (
+        <div className="flex h-9 shrink-0 items-center gap-1.5 border-t border-border bg-panel px-3 text-xs text-muted-foreground/80">
           <span className="min-w-0 truncate">{channel ? `Read-only · #${channel}` : 'Read-only'}</span>
           {/* The expired-session banner directly above already offers Reconnect. */}
           {!sessionExpired && (
             <button
               type="button"
               onClick={() => openSettings()}
-              className="ml-auto shrink-0 rounded-[2px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              className="ml-auto h-6 shrink-0 rounded-[3px] px-1.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
             >
-              Connect
+              Sign in to chat
             </button>
           )}
         </div>
       ) : (
-        <div ref={composerRef} className="relative shrink-0 border-t border-border bg-[#0d0d0d] p-2">
+        <div ref={composerRef} className="relative shrink-0 border-t border-border bg-panel p-2">
           {pickerOpen && (
             <EmotePicker
               emotes={pickerList}
@@ -588,7 +600,7 @@ function ChatView({
             />
           )}
           {replyTo && (
-            <div className="mb-1.5 flex items-center gap-1.5 rounded-md border border-sky-400/25 bg-sky-400/[0.06] py-1 pr-1 pl-2 text-[11px]">
+            <div className="mb-1.5 flex items-center gap-1.5 rounded-md border border-sky-400/25 bg-sky-400/[0.06] py-1 pr-1 pl-2 text-2xs">
               <IconArrowDown className="size-3 shrink-0 rotate-[135deg] text-sky-300" />
               <span className="shrink-0 text-muted-foreground">Replying to</span>
               <span className="shrink-0 font-semibold text-foreground">@{replyTo.userDisplayName}</span>
@@ -637,7 +649,7 @@ function ChatView({
               autoComplete="off"
               placeholder={placeholder}
               aria-label="Chat message"
-              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-[#121212] px-2.5 text-xs text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/55 hover:border-[#363634] focus-visible:border-[#4a4945] focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
+              className="h-9 min-w-0 flex-1 rounded-md border border-strong bg-field px-3 text-sm text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
             />
             <EmotePickerButton
               open={pickerOpen}
@@ -645,12 +657,12 @@ function ChatView({
               onToggle={() => setPickerOpen((o) => !o)}
               buttonRef={emoteButtonRef}
             />
-            <Button type="submit" size="icon" disabled={!draft.trim() || sending || !connected} aria-label="Send message">
+            <Button type="submit" size="icon" className="size-9" disabled={!draft.trim() || sending || !connected} aria-label="Send message">
               {sending ? <Spinner className="text-current" /> : <IconSend />}
             </Button>
           </form>
           {draft.length > MAX_MESSAGE - 60 && (
-            <div className="mt-1 px-0.5 text-right text-[10px] text-muted-foreground/65 tabular-nums">
+            <div className="mt-1 px-0.5 text-right text-2xs text-muted-foreground/80 tabular-nums">
               {draft.length}/{MAX_MESSAGE}
             </div>
           )}

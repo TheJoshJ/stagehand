@@ -9,8 +9,8 @@ function Input({ className, type = 'text', ...props }: React.ComponentProps<'inp
       data-slot="input"
       spellCheck={false}
       className={cn(
-        'h-8 w-full min-w-0 rounded-md border border-border bg-[#121212] px-2.5 text-xs text-foreground transition-[color,border-color,box-shadow] outline-none placeholder:text-muted-foreground/60 selection:bg-primary/40',
-        'hover:border-[#363634] focus-visible:border-[#4a4945] focus-visible:ring-2 focus-visible:ring-ring/35',
+        'h-8 w-full min-w-0 rounded-md border border-border bg-field px-2.5 text-xs text-foreground transition-[color,border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 selection:bg-primary/40',
+        'hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35',
         'disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive/70 aria-invalid:ring-destructive/20',
         'file:border-0 file:bg-transparent file:text-xs file:font-medium',
         className

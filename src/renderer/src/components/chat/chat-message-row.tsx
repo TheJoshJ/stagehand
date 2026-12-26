@@ -31,7 +31,7 @@ function RoleGlyphs({ user, className }: { user: RoleFlags; className?: string }
   return (
     <span className={cn('mr-1 inline-flex items-center gap-0.5 align-[-0.12em]', className)}>
       {user.isBroadcaster && (
-        <IconCrownFilled aria-label="Broadcaster" className="size-[0.96em] text-[#d24a4a]">
+        <IconCrownFilled aria-label="Broadcaster" className="size-[0.96em] text-[#f0b429]">
           <title>Broadcaster</title>
         </IconCrownFilled>
       )}
@@ -178,7 +178,7 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute top-1/2 z-30 flex -translate-y-1/2 flex-col justify-center gap-[3px] rounded-md border border-[#3a3a38] bg-[#0d0d0c]/97 px-1 py-1 shadow-[0_6px_24px_rgba(0,0,0,0.55)]"
+      className="pointer-events-none absolute top-1/2 z-30 flex -translate-y-1/2 flex-col justify-center gap-[3px] rounded-md border border-strong bg-panel/97 px-1 py-1 shadow-[0_6px_24px_rgba(0,0,0,0.55)]"
       style={{ left: geometry.railLeft, width: geometry.railWidth, height: 'max(100%, 44px)' }}
     >
       <div className="relative flex h-[20px] gap-[3px]">
@@ -189,8 +189,8 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
             <div
               key={step.label}
               className={cn(
-                'flex min-w-0 flex-1 items-center justify-center rounded-[3px] text-[10.5px] font-bold tracking-[0.06em] uppercase transition-[background-color,color,box-shadow] duration-75',
-                !isActive && !passed && 'bg-[#1a1a19] text-[#6f6e68]'
+                'flex min-w-0 flex-1 items-center justify-center rounded-[3px] text-2xs font-bold tracking-[0.06em] uppercase transition-[background-color,color,box-shadow] duration-75',
+                !isActive && !passed && 'bg-raised text-[#6f6e68]'
               )}
               style={
                 isActive
@@ -216,13 +216,13 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
       </div>
       <div
         className={cn(
-          'truncate px-0.5 text-[10.5px] leading-[13px] font-semibold tracking-wide',
+          'truncate px-0.5 text-2xs leading-[13px] font-semibold',
           view.cancelled && 'text-muted-foreground'
         )}
         style={activeStep ? { color: activeStep.kind === 'delete' ? '#d9a3a9' : activeStep.color } : undefined}
       >
         {dragHint(view, msg)}
-        {!view.cancelled && <span className="ml-1.5 font-normal text-muted-foreground/60">· Esc to cancel</span>}
+        {!view.cancelled && <span className="ml-1.5 font-normal text-muted-foreground/80">· Esc to cancel</span>}
       </div>
     </div>
   )
@@ -333,6 +333,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   isReplyTarget,
   readOnly = false,
   showTimestamp = false,
+  timeMark = false,
   highlight = null,
   emoteMap,
   safeLinkViewer = false,
@@ -344,6 +345,8 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   /** Watching chat without OAuth: hide reply/mod tools entirely. */
   readOnly?: boolean
   showTimestamp?: boolean
+  /** First message of a new five-minute block: draws a time divider above it. */
+  timeMark?: boolean
   /** Matching highlight rule (tinted background + left edge). */
   highlight?: ChatHighlightRule | null
   /** 7TV emotes by exact name (pass the stable catalog record). */
@@ -360,31 +363,31 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   const displayName = msg.userDisplayName || msg.userName
   const tint = highlight && !msg.deleted && !isReplyTarget && !drag.dragging ? highlight : null
 
-  return (
+  const row = (
     <div
       ref={rowRef}
       className={cn(
         'group relative py-[0.24em] pr-3 leading-[1.45] transition-colors',
-        readOnly ? 'pl-3' : 'pl-[22px]',
+        readOnly ? 'pl-3' : 'pl-[26px]',
         tint
-          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly ? 'pl-[10px]' : 'pl-[20px]')
-          : 'hover:bg-[#161615]',
+          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly ? 'pl-[10px]' : 'pl-[24px]')
+          : 'hover:bg-raised',
         isReplyTarget && 'bg-sky-400/[0.08]',
-        drag.dragging && 'z-20 bg-[#161615] select-none'
+        drag.dragging && 'z-20 bg-raised select-none'
       )}
       style={tint ? { background: hexToRgba(tint.color, tint.opacity), borderLeftColor: tint.color } : undefined}
     >
       {msg.replyTo && (
-        <div className="flex min-w-0 items-center gap-1 pb-px text-[0.84em] text-muted-foreground/70">
+        <div className="flex min-w-0 items-center gap-1 pb-px text-[max(11px,0.84em)] text-muted-foreground">
           <IconCornerDownRight className="size-[1.15em] shrink-0" />
           <span className="shrink-0">Replying to</span>
           <span className="shrink-0 font-semibold text-muted-foreground">@{msg.replyTo.parentUserDisplayName}</span>
           <span className="truncate">: {msg.replyTo.parentMessageBody}</span>
         </div>
       )}
-      <div className={cn('break-words', msg.deleted && 'opacity-45')}>
+      <div className="break-words">
         {showTimestamp && (
-          <span className="mr-1.5 align-[0.1em] text-[0.8em] text-muted-foreground/55 tabular-nums">
+          <span className="mr-2 text-[max(11px,0.84em)] text-muted-foreground tabular-nums">
             {formatClock(msg.timestamp)}
           </span>
         )}
@@ -396,12 +399,12 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             actions.onOpenUser(msg)
           }}
           title={`View ${displayName}`}
-          className="cursor-pointer rounded-[2px] font-semibold decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
-          style={{ color: nameColor }}
+          className="-my-[3px] inline-block max-w-full min-w-6 cursor-pointer truncate rounded-[3px] py-[3px] text-left align-bottom font-semibold text-muted-foreground decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
+          style={{ color: msg.deleted ? undefined : nameColor }}
         >
           {displayName}
         </button>
-        <span className="text-muted-foreground/70">: </span>
+        <span className="text-muted-foreground/80">: </span>
         {msg.deleted ? (
           <span className={cn('text-muted-foreground line-through decoration-muted-foreground/60', !drag.dragging && 'select-text')}>
             <ChatMessageContent
@@ -411,7 +414,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
               safeLinkViewer={safeLinkViewer}
               hover={linkHover}
             />
-            <span className="ml-1.5 text-[0.8em] tracking-wide no-underline">(deleted)</span>
+            <span className="ml-1.5 inline-block text-[max(11px,0.84em)] no-underline">Deleted</span>
           </span>
         ) : (
           <span className={cn('text-foreground/95', !drag.dragging && 'select-text')}>
@@ -442,8 +445,8 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             }
           }}
           className={cn(
-            'absolute top-1/2 left-[3px] z-10 h-[1.45em] min-h-4 w-4 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-[4px] border border-[#3a3a38] bg-[#1f1f1d] text-muted-foreground shadow-sm outline-none hover:border-[#c83232]/60 hover:bg-[#2a1716] hover:text-[#ff8a80] focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing',
-            drag.dragging ? 'flex border-[#c83232]/70 bg-[#2a1716] text-[#ff8a80]' : 'hidden group-hover:flex'
+            'absolute top-1/2 left-0 z-10 size-6 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-[4px] border border-strong bg-overlay text-muted-foreground shadow-sm outline-none hover:border-danger/60 hover:text-danger focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing',
+            drag.dragging ? 'flex border-danger/70 text-danger' : 'hidden group-hover:flex'
           )}
         >
           <IconGripVertical className="size-3" />
@@ -451,7 +454,10 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       )}
 
       {!readOnly && !drag.dragging && (
-        <div className="absolute -top-2 right-2 z-10 hidden items-center rounded-md border border-[#3a3a38] bg-[#1f1f1d] p-0.5 shadow-lg group-focus-within:flex group-hover:flex">
+        <div className="absolute -top-3.5 right-2 z-10 hidden items-center rounded-md border border-strong bg-overlay p-0.5 shadow-lg group-focus-within:flex group-hover:flex">
+          {!showTimestamp && (
+            <time className="px-1.5 text-2xs text-muted-foreground tabular-nums">{formatClock(msg.timestamp)}</time>
+          )}
           <button
             type="button"
             aria-label="Reply"
@@ -460,7 +466,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
               e.stopPropagation()
               actions.onReply(msg)
             }}
-            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-[#2c2c2a] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <IconArrowBackUp className="size-3.5" />
           </button>
@@ -469,5 +475,15 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
 
       {drag.geometry && drag.view && <ModRail geometry={drag.geometry} view={drag.view} msg={msg} />}
     </div>
+  )
+  if (!timeMark) return row
+  return (
+    <>
+      <div aria-hidden className="flex h-6 items-center gap-2 pr-3 pl-3 text-2xs text-muted-foreground tabular-nums select-none">
+        {formatClock(msg.timestamp)}
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      {row}
+    </>
   )
 })

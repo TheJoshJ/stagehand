@@ -241,7 +241,7 @@ export function useLinkHoverPreview(
 }
 
 const ACTION_BTN =
-  'flex h-6 shrink-0 items-center gap-1 rounded-[4px] border border-[#2e2e2c] bg-[#1c1c1a] px-1.5 text-[11px] font-medium text-muted-foreground transition-colors outline-none hover:border-[#3a3a38] hover:bg-[#262624] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring'
+  'flex h-6 shrink-0 items-center gap-1 rounded-[4px] border border-border bg-raised px-1.5 text-2xs font-medium text-muted-foreground transition-colors outline-none hover:border-strong hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring'
 
 function PreviewActions({
   url,
@@ -287,13 +287,13 @@ function DomainLine({ data, url }: { data: LinkPreviewData | null; url: string }
   const resolved = data?.domain || original
   if (data?.redirected && resolved !== original) {
     return (
-      <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={data.finalUrl ?? resolved}>
+      <span className="min-w-0 truncate text-2xs text-muted-foreground" title={data.finalUrl ?? resolved}>
         {original} <span className="font-medium text-[#fbbf24]">→ {resolved}</span>
       </span>
     )
   }
   return (
-    <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={data?.finalUrl ?? url}>
+    <span className="min-w-0 truncate text-2xs text-muted-foreground" title={data?.finalUrl ?? url}>
       {data?.siteName && data.siteName.toLowerCase() !== resolved.toLowerCase() ? (
         <>
           <span className="text-foreground/75">{data.siteName}</span> · {resolved}
@@ -309,7 +309,7 @@ function PreviewImage({ src, className, alt }: { src: string; className: string;
   const [failed, setFailed] = React.useState(false)
   if (failed) {
     return (
-      <div className="flex h-16 w-full items-center justify-center gap-1.5 bg-[#090909] text-[11px] text-muted-foreground/60">
+      <div className="flex h-16 w-full items-center justify-center gap-1.5 bg-[#090909] text-2xs text-muted-foreground/80">
         <IconPhotoOff className="size-3.5" />
         Image unavailable
       </div>
@@ -346,14 +346,14 @@ const LinkPreviewCard = React.forwardRef<
     body = (
       <div className="flex h-9 items-center gap-2 px-2.5">
         <Spinner className="size-3" />
-        <span className="min-w-0 truncate text-[11px] text-muted-foreground">{displayHost(url)}</span>
+        <span className="min-w-0 truncate text-2xs text-muted-foreground">{displayHost(url)}</span>
       </div>
     )
   } else if (!data.ok) {
     body = (
       <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-2.5">
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="text-[11.5px] text-foreground/80">Preview unavailable</div>
+          <div className="text-xs text-foreground/80">Preview unavailable</div>
           <DomainLine data={data} url={url} />
         </div>
         {actions}
@@ -367,7 +367,7 @@ const LinkPreviewCard = React.forwardRef<
           alt={data.title ?? ''}
           className="block max-h-52 w-full bg-[#090909] object-contain"
         />
-        <div className="flex items-center gap-2 border-t border-[#2e2e2c] py-1.5 pr-1.5 pl-2.5">
+        <div className="flex items-center gap-2 border-t border-border py-1.5 pr-1.5 pl-2.5">
           <div className="flex min-w-0 flex-1">
             <DomainLine data={data} url={url} />
           </div>
@@ -382,16 +382,16 @@ const LinkPreviewCard = React.forwardRef<
           <PreviewImage
             src={data.imageUrl}
             alt=""
-            className="block max-h-36 w-full border-b border-[#2e2e2c] bg-[#090909] object-cover"
+            className="block max-h-36 w-full border-b border-border bg-[#090909] object-cover"
           />
         )}
         {(data.title || data.description) && (
           <div className="space-y-0.5 px-2.5 pt-2">
             {data.title && (
-              <div className="line-clamp-2 text-[12px] leading-snug font-semibold text-foreground">{data.title}</div>
+              <div className="line-clamp-2 text-xs leading-snug font-semibold text-foreground">{data.title}</div>
             )}
             {data.description && (
-              <div className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">{data.description}</div>
+              <div className="line-clamp-2 text-2xs leading-snug text-muted-foreground">{data.description}</div>
             )}
           </div>
         )}
@@ -414,7 +414,7 @@ const LinkPreviewCard = React.forwardRef<
       onMouseLeave={onMouseLeave}
       style={{ visibility: 'hidden', top: 0, left: 0 }}
       className={cn(
-        'absolute z-30 flex max-h-[calc(100%-16px)] w-[min(300px,calc(100%-16px))] flex-col overflow-hidden rounded-md border border-[#2e2e2c] bg-[#141413] text-left font-sans shadow-[0_10px_28px_rgba(0,0,0,0.6),0_0_0_1px_rgba(0,0,0,0.4)] select-none',
+        'absolute z-30 flex max-h-[calc(100%-16px)] w-[min(300px,calc(100%-16px))] flex-col overflow-hidden rounded-md border border-border bg-raised text-left font-sans shadow-[0_10px_28px_rgba(0,0,0,0.6),0_0_0_1px_rgba(0,0,0,0.4)] select-none',
         'animate-in fade-in-0 duration-100'
       )}
     >

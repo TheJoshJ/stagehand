@@ -44,13 +44,13 @@ export function TagEditor({
 
   return (
     <div
-      className="flex min-h-9 w-full cursor-text flex-wrap items-center gap-1 rounded-md border border-border bg-[#121212] p-1 transition-colors focus-within:border-[#4a4945] focus-within:ring-2 focus-within:ring-ring/35 hover:border-[#363634]"
+      className="flex min-h-9 w-full cursor-text flex-wrap items-center gap-1 rounded-md border border-border bg-field p-1 transition-colors focus-within:border-strong focus-within:ring-2 focus-within:ring-ring/35 hover:border-strong"
       onClick={() => inputRef.current?.focus()}
     >
       {tags.map((tag) => (
         <span
           key={tag}
-          className="inline-flex h-6 items-center gap-1 rounded-[5px] border border-[#363634] bg-[#222220] pr-0.5 pl-2 text-[11px] font-medium text-foreground"
+          className="inline-flex h-6 items-center rounded-[5px] border border-strong bg-hover pl-2 text-xs font-medium text-foreground"
         >
           {tag}
           <button
@@ -60,7 +60,7 @@ export function TagEditor({
               e.stopPropagation()
               onChange(tags.filter((t) => t !== tag))
             }}
-            className="flex size-4 items-center justify-center rounded-[3px] text-muted-foreground transition-colors outline-none hover:bg-primary/20 hover:text-[#ff8a80] focus-visible:ring-1 focus-visible:ring-ring"
+            className="-my-px flex size-6 items-center justify-center rounded-[3px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
           >
             <IconX className="size-3" />
           </button>
@@ -81,12 +81,12 @@ export function TagEditor({
           }
         }}
         onBlur={() => draft && commit()}
-        placeholder={full ? `${MAX_TAGS}/${MAX_TAGS}` : tags.length ? '+ tag' : 'Tags'}
-        aria-label="Add tag"
+        placeholder={full ? `${MAX_TAGS}/${MAX_TAGS}` : tags.length ? 'Add tag' : 'Tags'}
+        aria-label="Tags: add tag"
         spellCheck={false}
         maxLength={MAX_TAG_LENGTH + 1}
         className={cn(
-          'h-6 min-w-16 flex-1 bg-transparent px-1 text-[11px] outline-none placeholder:text-muted-foreground/55',
+          'h-6 min-w-16 flex-1 bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground/80',
           full && 'cursor-not-allowed'
         )}
       />

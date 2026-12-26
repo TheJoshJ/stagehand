@@ -36,8 +36,8 @@ export function connectionView(auth: TwitchAuthState): ConnectionView {
 }
 
 export const TONE_DOT: Record<ConnectionTone, string> = {
-  live: 'bg-emerald-400',
+  live: 'bg-live',
   connecting: 'animate-pulse bg-amber-300',
   demo: 'bg-amber-300',
-  offline: 'bg-[#5a5955]'
+  offline: 'bg-[#7a7972]'
 }

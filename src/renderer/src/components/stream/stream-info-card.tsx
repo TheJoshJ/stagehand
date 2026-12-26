@@ -4,7 +4,7 @@ import { IconArrowBackUp, IconCheck, IconDeviceFloppy } from '@tabler/icons-reac
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
-import { Card, CardBody, CardHeader } from '@/components/ui/panel'
+import { FieldLabel, Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
@@ -107,10 +107,9 @@ export function StreamInfoCard() {
   const remaining = MAX_TITLE - draft.title.length
 
   return (
-    <Card>
-      <CardHeader
-        title="Stream"
-        actions={
+    <Section
+      title="Stream info"
+      actions={
           saving ? (
             <Spinner />
           ) : dirty ? (
@@ -130,15 +129,15 @@ export function StreamInfoCard() {
               </Button>
             </>
           ) : justSaved ? (
-            <span className="flex items-center gap-1 text-[10.5px] font-medium text-emerald-300/90">
+            <span className="flex items-center gap-1 text-xs font-medium text-live">
               <IconCheck className="size-3" />
               Saved
             </span>
           ) : null
-        }
-      />
-      <CardBody
-        className="gap-2 p-2.5"
+      }
+    >
+      <div
+        className="grid gap-2.5"
         onKeyDown={(e: React.KeyboardEvent) => {
           if ((e.ctrlKey || e.metaKey) && e.key === 's') {
             e.preventDefault()
@@ -146,10 +145,12 @@ export function StreamInfoCard() {
           }
         }}
       >
-        <div className="relative">
+        <div>
+          <FieldLabel htmlFor="stream-title" hint={remaining <= 20 ? <span className={cn(remaining <= 10 && 'text-warn')}>{remaining} left</span> : null}>
+            Title
+          </FieldLabel>
           <Textarea
             id="stream-title"
-            aria-label="Stream title"
             value={draft.title}
             maxLength={MAX_TITLE}
             rows={2}
@@ -161,36 +162,32 @@ export function StreamInfoCard() {
                 void save()
               }
             }}
-            className={cn('resize-none', titleDirty && 'border-amber-300/35')}
+            className={cn('resize-none text-sm', titleDirty && 'border-warn/50')}
           />
-          {remaining <= 20 && (
-            <span
-              className={cn(
-                'pointer-events-none absolute right-2 bottom-1 text-[10px] text-muted-foreground/70 tabular-nums',
-                remaining <= 10 && 'text-amber-300',
-                remaining <= 0 && 'text-[#ff7a70]'
-              )}
-            >
-              {remaining}
-            </span>
-          )}
         </div>
 
-        <CategoryPicker
-          id="stream-category"
-          value={{ id: draft.categoryId, name: draft.categoryName, boxArtUrl: draft.categoryBoxArtUrl }}
-          onChange={(cat) =>
-            setDraft((d) => ({
-              ...d,
-              categoryId: cat.id,
-              categoryName: cat.name,
-              categoryBoxArtUrl: cat.boxArtUrl
-            }))
-          }
-        />
-
-        <TagEditor id="stream-tags" tags={draft.tags} onChange={(tags) => setDraft((d) => ({ ...d, tags }))} />
-      </CardBody>
-    </Card>
+        <div className="grid gap-2.5">
+          <div className="min-w-0">
+            <FieldLabel htmlFor="stream-category">Category</FieldLabel>
+            <CategoryPicker
+              id="stream-category"
+              value={{ id: draft.categoryId, name: draft.categoryName, boxArtUrl: draft.categoryBoxArtUrl }}
+              onChange={(cat) =>
+                setDraft((d) => ({
+                  ...d,
+                  categoryId: cat.id,
+                  categoryName: cat.name,
+                  categoryBoxArtUrl: cat.boxArtUrl
+                }))
+              }
+            />
+          </div>
+          <div className="min-w-0">
+            <FieldLabel htmlFor="stream-tags">Tags</FieldLabel>
+            <TagEditor id="stream-tags" tags={draft.tags} onChange={(tags) => setDraft((d) => ({ ...d, tags }))} />
+          </div>
+        </div>
+      </div>
+    </Section>
   )
 }

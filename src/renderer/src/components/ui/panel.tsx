@@ -27,11 +27,11 @@ export function ColumnHeader({
   children?: React.ReactNode
 }) {
   return (
-    <header className={cn('shrink-0 border-b border-border bg-[#0d0d0d]', className)}>
+    <header className={cn('shrink-0 border-b border-border bg-panel', className)}>
       <div className="flex h-9 items-center gap-2 px-3">
         {icon && <span className="flex text-muted-foreground [&_svg]:size-3.5">{icon}</span>}
-        <h2 className="font-display text-[13px] font-medium tracking-wide text-foreground">{title}</h2>
-        {meta && <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">{meta}</div>}
+        <h2 className="text-sm font-medium text-foreground">{title}</h2>
+        {meta && <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">{meta}</div>}
         <div className="ml-auto flex items-center gap-1">{actions}</div>
       </div>
       {children}
@@ -61,8 +61,8 @@ export function CardHeader({
 }) {
   return (
     <div className={cn('flex h-9 items-center gap-2 border-b border-border px-3', className)}>
-      {icon && <span className="flex text-muted-foreground/70 [&_svg]:size-3.5">{icon}</span>}
-      <h3 className="font-display text-[12.5px] font-medium tracking-wide">{title}</h3>
+      {icon && <span className="flex text-muted-foreground/80 [&_svg]:size-3.5">{icon}</span>}
+      <h3 className="text-sm font-semibold">{title}</h3>
       <div className="ml-auto flex items-center gap-1">{actions}</div>
     </div>
   )
@@ -87,11 +87,37 @@ export function FieldLabel({
     <div className={cn('mb-1 flex items-center justify-between gap-2', className)}>
       <label
         htmlFor={htmlFor}
-        className="text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
+        className="text-xs font-medium text-muted-foreground"
       >
         {children}
       </label>
-      {hint && <span className="text-[10.5px] text-muted-foreground/80 tabular-nums">{hint}</span>}
+      {hint && <span className="text-2xs text-muted-foreground/80 tabular-nums">{hint}</span>}
     </div>
+  )
+}
+
+/** A titled block inside a pane: flat, separated from its siblings by one hairline. */
+export function Section({
+  title,
+  meta,
+  actions,
+  className,
+  children
+}: {
+  title: React.ReactNode
+  meta?: React.ReactNode
+  actions?: React.ReactNode
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className={cn('border-b border-border px-3 pt-2 pb-3 last:border-b-0', className)}>
+      <div className="mb-1.5 flex min-h-7 items-center gap-2">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        {meta && <span className="min-w-0 truncate text-xs text-muted-foreground">{meta}</span>}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>
+      </div>
+      {children}
+    </section>
   )
 }

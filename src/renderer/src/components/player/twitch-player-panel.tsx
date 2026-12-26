@@ -21,6 +21,7 @@ import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Spinner } from '@/components/ui/spinner'
 import { ChannelShelf } from '@/components/player/channel-shelf'
 import {
@@ -219,8 +220,8 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
   const activeLabel = activeInfo?.broadcasterName ?? (isPrimaryActive ? primary?.name : undefined) ?? channel
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#0a0a0a]">
-      <div className="flex h-[38px] shrink-0 items-center gap-1 border-b border-[#1f1f1e] bg-[#0c0c0b] pr-1.5 pl-1 select-none">
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-background pr-1.5 pl-1 select-none">
         <button
           ref={toggleRef}
           type="button"
@@ -231,17 +232,17 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
           onClick={() => (shelfOpen ? setShelfOpen(false) : openShelf())}
           className={cn(
             'flex h-7 min-w-0 items-center gap-2 rounded-[5px] px-2 text-left transition-colors outline-none',
-            'hover:bg-[#1a1a19] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none',
-            showShelf && channel && 'bg-[#1a1a19]'
+            'hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none',
+            showShelf && channel && 'bg-raised'
           )}
         >
           {channel ? (
             <>
               <span
                 aria-hidden
-                className={cn('size-1.5 shrink-0 rounded-full', activeLive ? 'bg-[#ff4d4d]' : 'bg-muted-foreground/35')}
+                className={cn('size-1.5 shrink-0 rounded-full', activeLive ? 'bg-live' : 'bg-muted-foreground/35')}
               />
-              <span className="min-w-0 truncate font-display text-[13px] font-medium tracking-wide text-foreground">
+              <span className="min-w-0 truncate text-sm font-medium text-foreground">
                 {activeLabel && activeLabel.toLowerCase() !== channel ? activeLabel : `#${channel}`}
               </span>
               {showShelf ? (
@@ -251,7 +252,7 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
               )}
             </>
           ) : (
-            <span className="font-display text-[13px] tracking-wide text-muted-foreground">Choose a channel</span>
+            <span className="text-sm text-muted-foreground">Choose a channel</span>
           )}
         </button>
 
@@ -274,7 +275,7 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
             aria-pressed={muted}
             data-tooltip-title={muted ? 'Unmute' : 'Mute'}
             onClick={() => setMuted(!muted)}
-            className={cn(muted && 'text-[#ff8a80] hover:text-[#ff8a80]')}
+            className={cn(muted && 'text-warn hover:text-warn')}
           >
             {muted ? <IconVolumeOff /> : <IconVolume />}
           </Button>
@@ -323,7 +324,7 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         {channel ? (
-          <div ref={hostRef} className="relative min-h-0 flex-1 bg-[#0a0a0a]">
+          <div ref={hostRef} className="relative min-h-0 flex-1 bg-background">
             <PlayerPlaceholder
               channel={channel}
               loading={viewLoading}
@@ -333,15 +334,11 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
             />
           </div>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center select-none">
-            <IconDeviceTv className="size-5 text-foreground/30" />
-            <div className="space-y-1">
-              <p className="text-[12.5px] font-medium text-foreground/85">Nothing playing</p>
-              <p className="max-w-[260px] text-[11.5px] leading-[1.5] text-muted-foreground">
-                Pick a channel above, or search any live channel on Twitch.
-              </p>
-            </div>
-          </div>
+          <EmptyState
+            icon={<IconDeviceTv />}
+            title="Nothing playing"
+            description="Pick a channel above, or search any live channel on Twitch."
+          />
         )}
       </div>
     </div>
@@ -365,10 +362,10 @@ function PlayerPlaceholder({
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center select-none">
       {error ? (
         <>
-          <IconAlertTriangle className="size-5 text-[#ff7a70]" />
+          <IconAlertTriangle className="size-5 text-danger" />
           <div className="space-y-1">
-            <p className="text-[12.5px] font-medium text-foreground">#{channel} failed to load</p>
-            <p className="max-w-xs text-[11.5px] break-words text-muted-foreground">{error}</p>
+            <p className="text-sm font-medium text-foreground">#{channel} failed to load</p>
+            <p className="max-w-xs text-xs break-words text-muted-foreground">{error}</p>
           </div>
           <div className="flex items-center gap-1.5">
             <Button size="sm" variant="outline" onClick={onRetry}>
@@ -382,8 +379,8 @@ function PlayerPlaceholder({
         </>
       ) : (
         <>
-          <IconDeviceTv className="size-5 text-foreground/40" />
-          <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          <IconDeviceTv className="size-5 text-foreground/75" />
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
             {loading && <Spinner className="size-3.5" />}
             {loading ? `Loading #${channel}…` : `#${channel}`}
           </span>

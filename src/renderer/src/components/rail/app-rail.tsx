@@ -28,8 +28,37 @@ import { Spinner } from '@/components/ui/spinner'
 import { LATEST_RELEASE_URL } from '@shared/constants'
 import type { LeftAppItem, UpdateState } from '@shared/types'
 
+/** Icon over caption. Short windows (see `rail-tall`) drop the captions so every panel still fits. */
+const RAIL_ITEM =
+  'relative flex min-h-9 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-muted-foreground transition-colors outline-none rail-tall:py-1 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-[18px] [&>svg]:shrink-0'
+
+function RailCaption({ children }: { children: React.ReactNode }) {
+  return (
+    <span aria-hidden className="line-clamp-2 w-full text-center text-2xs leading-[13px] font-medium tracking-[-0.01em] break-words not-rail-tall:hidden">
+      {children}
+    </span>
+  )
+}
+
+/**
+ * Where a panel is: a solid bar while it is on screen, a dot while it sits
+ * behind another tab or in a popout window.
+ */
+function RailMarker({ active }: { active: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'absolute top-1/2 left-0 -translate-y-1/2 rounded-r-full',
+        active ? 'h-6 w-[3px] bg-foreground' : 'h-1.5 w-[3px] bg-muted-foreground'
+      )}
+    />
+  )
+}
+
 function RailButton({
   label,
+  caption,
   description,
   hint,
   onClick,
@@ -39,6 +68,8 @@ function RailButton({
   ...rest
 }: {
   label: string
+  /** Visible text under the icon. */
+  caption?: string
   /** Plain-text secondary line in the overlay tooltip. */
   description?: string
   /** Muted interaction hint shown under the description. */
@@ -57,16 +88,11 @@ function RailButton({
       data-tooltip-desc={description || undefined}
       data-tooltip-hint={hint || undefined}
       data-tooltip-side="right"
-      className={cn(
-        'relative flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors outline-none',
-        'hover:bg-[#2a2927] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
-        active && 'bg-[#2c2b29] text-foreground',
-        '[&_svg]:size-[18px]',
-        className
-      )}
+      className={cn(RAIL_ITEM, active && 'bg-strong/70 text-foreground hover:bg-strong', className)}
       {...rest}
     >
       {children}
+      {caption && <RailCaption>{caption}</RailCaption>}
     </button>
   )
 }
@@ -99,7 +125,7 @@ function UpdateWarning({ children }: { children: React.ReactNode }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-[5px] border border-amber-500/30 bg-amber-500/[0.07] px-2.5 py-2 text-[11.5px] leading-[1.45] text-amber-100/90"
+      className="flex items-start gap-2 rounded-[5px] border border-amber-500/30 bg-amber-500/[0.07] px-2.5 py-2 text-xs leading-[1.45] text-amber-100/90"
     >
       <IconAlertTriangle className="mt-px size-3.5 shrink-0 text-amber-400" />
       <div className="min-w-0 break-words">{children}</div>
@@ -168,15 +194,15 @@ function UpdateRailButton() {
   let indicator: string | null = null
   if (update.status === 'downloaded') {
     tooltip = live ? 'Ready to install · deferred while live' : 'Ready to install · restart to update'
-    indicator = 'bg-primary'
+    indicator = 'bg-foreground'
   } else if (update.status === 'downloading') {
     tooltip = `Downloading… ${progress}%`
   } else if (manual) {
     tooltip = 'Auto-update unavailable · download from GitHub'
-    indicator = 'bg-amber-500'
+    indicator = 'bg-warn'
   } else {
     tooltip = 'New version ready to download'
-    indicator = 'bg-primary'
+    indicator = 'bg-foreground'
   }
 
   let body: React.ReactNode
@@ -199,7 +225,7 @@ function UpdateRailButton() {
       </>
     ) : (
       <>
-        <p className="text-[12px] leading-[1.45] text-muted-foreground">Update downloaded and ready to install.</p>
+        <p className="text-xs leading-[1.45] text-muted-foreground">Update downloaded and ready to install.</p>
         <Button size="sm" className="w-full" disabled={busy !== null} onClick={() => void install()}>
           {busy === 'install' ? <Spinner className="text-current" /> : <IconRocket />}
           Restart &amp; Install
@@ -210,7 +236,7 @@ function UpdateRailButton() {
     body = (
       <div className="flex flex-col gap-2">
         <Progress value={progress} aria-label="Update download progress" />
-        <span className="text-[11.5px] text-muted-foreground tabular-nums">Downloading update… {progress}%</span>
+        <span className="text-xs text-muted-foreground tabular-nums">Downloading update… {progress}%</span>
       </div>
     )
   } else if (manual) {
@@ -236,7 +262,7 @@ function UpdateRailButton() {
   } else {
     body = (
       <>
-        <p className="text-[12px] leading-[1.45] text-muted-foreground">A new version of Stagehand is ready to download.</p>
+        <p className="text-xs leading-[1.45] text-muted-foreground">A new version of Stagehand is ready to download.</p>
         <Button size="sm" className="w-full" disabled={busy !== null} onClick={() => void download()}>
           {busy === 'download' ? <Spinner className="text-current" /> : <IconArrowUpCircle />}
           Download Update
@@ -245,7 +271,7 @@ function UpdateRailButton() {
           <button
             type="button"
             onClick={() => openRelease(update.releaseUrl!)}
-            className="flex items-center justify-center gap-1 self-center rounded-[4px] px-1 text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="flex items-center justify-center gap-1 self-center rounded-[4px] px-1 text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             Release notes
             <IconExternalLink className="size-3" />
@@ -264,7 +290,7 @@ function UpdateRailButton() {
         data-tooltip-side="right"
         className={cn(
           'relative flex size-9 items-center justify-center overflow-hidden rounded-md text-foreground transition-colors outline-none',
-          'hover:bg-[#2a2927] focus-visible:ring-2 focus-visible:ring-ring/60 data-popup-open:bg-[#2c2b29]',
+          'hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/60 data-popup-open:bg-hover',
           '[&_svg]:size-[18px]'
         )}
       >
@@ -272,21 +298,21 @@ function UpdateRailButton() {
         {indicator && (
           <span
             aria-hidden
-            className={cn('absolute top-1 right-1 size-2 rounded-[3px] ring-2 ring-sidebar', indicator)}
+            className={cn('absolute top-1 right-1 size-2 rounded-[3px] ring-2 ring-panel', indicator)}
           />
         )}
         {update.status === 'downloading' && (
           <span aria-hidden className="absolute inset-x-1.5 bottom-1 h-[2px] overflow-hidden rounded-[1px] bg-[#3a3a38]">
-            <span className="block h-full bg-primary transition-[width] duration-300" style={{ width: `${progress}%` }} />
+            <span className="block h-full bg-foreground transition-[width] duration-300" style={{ width: `${progress}%` }} />
           </span>
         )}
       </PopoverTrigger>
       <PopoverContent side="right" align="end" sideOffset={8} className="flex w-[300px] flex-col gap-3 p-3.5 select-none">
         <div className="flex flex-col gap-0.5">
-          <span className="font-display text-[13.5px] font-semibold text-[#faf9f5]">
+          <span className="text-sm font-semibold text-foreground">
             Stagehand {version ? `v${version}` : 'update'}
           </span>
-          <span className="font-mono text-[10.5px] text-muted-foreground">
+          <span className="font-mono text-2xs text-muted-foreground">
             Current: v{update.currentVersion || '—'}
           </span>
         </div>
@@ -310,12 +336,14 @@ const descriptions: Record<BuiltinPanelId, string> = {
 function BuiltinPanelRailButton({
   panelId,
   label,
+  caption,
   dragLabel,
   description,
   children
 }: {
   panelId: BuiltinPanelId
   label: string
+  caption: string
   /** Label shown on the drag ghost / tab. */
   dragLabel: string
   description: string
@@ -327,15 +355,13 @@ function BuiltinPanelRailButton({
   const isDocked = isActive || panelsInTree.has(panelId)
   const isPoppedOut = !isDocked && Boolean(poppedOutPanels[panelId])
   return (
-    <div className="relative flex w-full shrink-0 justify-center">
+    <div className="relative flex w-full shrink-0 justify-center px-1">
       {(isDocked || isPoppedOut) && (
-        <span
-          aria-hidden
-          className={cn('absolute top-2 bottom-2 left-0 w-[2px] bg-primary transition-opacity', !isActive && 'opacity-35')}
-        />
+        <RailMarker active={isActive} />
       )}
       <RailButton
         label={label}
+        caption={caption}
         description={description}
         hint={isPoppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out'}
         active={isActive}
@@ -347,6 +373,13 @@ function BuiltinPanelRailButton({
       </RailButton>
     </div>
   )
+}
+
+const STREAM_PANELS = BUILTIN_PANELS.filter((id) => !id.startsWith('obs'))
+const OBS_PANELS = BUILTIN_PANELS.filter((id) => id.startsWith('obs'))
+
+function RailDivider() {
+  return <Separator className="my-1 w-8! shrink-0" />
 }
 
 export function AppRail() {
@@ -407,6 +440,19 @@ export function AppRail() {
     }
   }
 
+  const builtin = (id: BuiltinPanelId) => (
+    <BuiltinPanelRailButton
+      key={id}
+      panelId={id}
+      label={id === 'player' ? 'Twitch Player' : id === 'stats' ? 'Stream Stats' : BUILTIN_PANEL_LABELS[id]}
+      caption={id === 'obs' ? 'OBS' : id === 'obs-audio' ? 'Mixer' : BUILTIN_PANEL_LABELS[id]}
+      dragLabel={BUILTIN_PANEL_LABELS[id]}
+      description={descriptions[id]}
+    >
+      <PanelIcon panelId={id} />
+    </BuiltinPanelRailButton>
+  )
+
   const onPluginsClick = () => {
     if (pluginsOpen) closePlugins()
     else openPlugins()
@@ -415,21 +461,17 @@ export function AppRail() {
   return (
     <nav
       aria-label="Panels and apps"
-      className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-sidebar py-2"
+      className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5 rail-tall:w-[76px]"
     >
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
-        {BUILTIN_PANELS.filter(id => !id.startsWith('obs') || obs?.configured).map(id => (
-          <BuiltinPanelRailButton
-            key={id}
-            panelId={id}
-            label={id === 'player' ? 'Twitch Player' : id === 'stats' ? 'Stream Stats' : BUILTIN_PANEL_LABELS[id]}
-            dragLabel={BUILTIN_PANEL_LABELS[id]}
-            description={descriptions[id]}
-          >
-            <PanelIcon panelId={id} />
-          </BuiltinPanelRailButton>
-        ))}
-        <Separator className="my-1 w-7 shrink-0" />
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
+        {STREAM_PANELS.map(builtin)}
+        {obs?.configured && (
+          <>
+            <RailDivider />
+            {OBS_PANELS.map(builtin)}
+          </>
+        )}
+        <RailDivider />
         {apps.apps.map((app) => {
           const panelId = appPanelId(app.id)
           // The Plugins browser covers the dock, so nothing in it reads as "on screen".
@@ -440,18 +482,13 @@ export function AppRail() {
           const hasError = Boolean(apps.appErrors[app.id])
           const badge = app.pluginId ? pluginBadges.get(app.pluginId) : undefined
           return (
-            <div key={app.id} className="relative flex w-full shrink-0 justify-center">
+            <div key={app.id} className="relative flex w-full shrink-0 justify-center px-1">
               {(isDocked || isPoppedOut) && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    'absolute top-2 bottom-2 left-0 w-[2px] bg-primary transition-opacity',
-                    !isActive && 'opacity-35'
-                  )}
-                />
+                <RailMarker active={isActive} />
               )}
               <RailButton
                 label={app.name}
+                caption={app.name}
                 description={
                   hasError
                     ? 'Failed to load'
@@ -475,7 +512,7 @@ export function AppRail() {
                 {badge && (
                   <span
                     aria-hidden
-                    className="absolute top-0.5 right-0.5 flex h-3.5 max-w-[26px] min-w-3.5 items-center justify-center overflow-hidden rounded-[3px] border border-[#3a3937] bg-[#2a2927] px-[3px] text-[9px] leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-sidebar select-none"
+                    className="absolute top-0 right-0.5 flex h-4 max-w-[30px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-2xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
                   >
                     {badge.length > 4 ? badge.slice(0, 4) : badge}
                   </span>
@@ -484,26 +521,23 @@ export function AppRail() {
                 {hasError && (
                   <span
                     aria-hidden
-                    className="absolute right-1 bottom-1 size-1.5 rounded-[1px] bg-destructive ring-2 ring-sidebar"
+                    className="absolute right-1 bottom-1 size-1.5 rounded-[1px] bg-destructive ring-2 ring-panel"
                   />
                 )}
               </RailButton>
             </div>
           )
         })}
-        <RailButton
-          label="Add Website"
-          description="Pin a site to the rail"
-          onClick={openAddApp}
-          className="text-muted-foreground/75 hover:text-foreground"
-        >
-          <IconPlus />
-        </RailButton>
+        <div className="flex w-full shrink-0 justify-center px-1">
+          <RailButton label="Add Website" description="Pin a site to the rail" onClick={openAddApp}>
+            <IconPlus />
+          </RailButton>
+        </div>
       </div>
 
-      <Separator className="my-2 w-7" />
+      <Separator className="my-1.5 w-8!" />
 
-      <div className="flex flex-col items-center gap-1">
+      <div className="flex w-full flex-col items-center gap-0.5">
         {apps.manifestUrl && (
           <RailButton
             label="Sync Manifest"
@@ -514,12 +548,13 @@ export function AppRail() {
             <IconRefresh className={cn(manifestSyncing && 'animate-spin')} />
           </RailButton>
         )}
-        <div className="relative flex w-full shrink-0 justify-center">
+        <div className="relative flex w-full shrink-0 justify-center px-1">
           {pluginsOpen && (
-            <span aria-hidden className="absolute top-2 bottom-2 left-0 w-[2px] bg-primary" />
+            <RailMarker active />
           )}
           <RailButton
             label="Plugins"
+            caption="Plugins"
             description={
               pluginUpdates
                 ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready`
@@ -534,16 +569,18 @@ export function AppRail() {
             {pluginUpdates > 0 && (
               <span
                 aria-hidden
-                className="absolute top-0.5 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-[3px] bg-primary px-[3px] text-[9px] leading-none font-semibold text-primary-foreground tabular-nums ring-2 ring-sidebar"
+                className="absolute top-0 right-0 rail-tall:right-2 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-2xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
               >
                 {pluginUpdates}
               </span>
             )}
           </RailButton>
         </div>
-        <RailButton label="Settings" description="Account, apps & updates" onClick={() => openSettings()}>
-          <IconSettings />
-        </RailButton>
+        <div className="flex w-full justify-center px-1">
+          <RailButton label="Settings" caption="Settings" description="Account, apps & updates" onClick={() => openSettings()}>
+            <IconSettings />
+          </RailButton>
+        </div>
         <UpdateRailButton />
       </div>
     </nav>

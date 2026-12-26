@@ -243,7 +243,7 @@ export function ChannelShelf({
   return (
     <div
       id={id}
-      className="@container shrink-0 border-b border-[#1f1f1e] bg-[#0c0c0b] select-none"
+      className="@container shrink-0 border-b border-border bg-background select-none"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return
         if (query) {
@@ -261,9 +261,9 @@ export function ChannelShelf({
       <div className="flex h-9 items-center gap-1.5 pt-1 pr-1.5 pl-2">
         <div className="relative min-w-0 flex-1">
           {searching ? (
-            <Spinner className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
+            <Spinner className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/80" />
           ) : (
-            <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
+            <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/80" />
           )}
           <input
             ref={inputRef}
@@ -287,9 +287,9 @@ export function ChannelShelf({
             aria-label="Search live channels or enter a Twitch username"
             placeholder="Search live channels or enter username…"
             className={cn(
-              'h-7 w-full min-w-0 rounded-[5px] border border-[#222220] bg-[#111110] pl-7 text-[12px] text-foreground select-text',
-              'transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/50',
-              'hover:border-[#2e2e2c] focus-visible:border-[#4a4945] focus-visible:ring-2 focus-visible:ring-ring/25',
+              'h-7 w-full min-w-0 rounded-[5px] border border-border bg-panel pl-7 text-xs text-foreground select-text',
+              'transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80',
+              'hover:border-border focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/25',
               query ? 'pr-7' : 'pr-2.5'
             )}
           />
@@ -303,7 +303,7 @@ export function ChannelShelf({
                 setQuery('')
                 inputRef.current?.focus()
               }}
-              className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground/70 transition-colors outline-none hover:bg-[#232321] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted-foreground/80 transition-colors outline-none hover:bg-[#232321] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
             >
               <IconX className="size-3" />
             </button>
@@ -318,11 +318,11 @@ export function ChannelShelf({
             data-tooltip-title={notice.label}
             data-tooltip-desc={notice.desc}
             className={cn(
-              'h-6 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-[11px] transition-colors outline-none',
-              'hover:bg-[#1a1a19] focus-visible:ring-1 focus-visible:ring-ring',
+              'h-6 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-2xs transition-colors outline-none',
+              'hover:bg-raised focus-visible:ring-1 focus-visible:ring-ring',
               notice.tone === 'warn'
                 ? 'flex text-[#d9a75f] hover:text-[#ecc07a]'
-                : 'hidden text-muted-foreground/60 hover:text-foreground @[560px]:flex'
+                : 'hidden text-muted-foreground/80 hover:text-foreground @[560px]:flex'
             )}
           >
             {notice.tone === 'warn' && <IconAlertTriangle className="size-3 shrink-0" />}
@@ -341,11 +341,11 @@ export function ChannelShelf({
           data-tooltip-desc="Open the streamer’s chat tab whenever you switch channels"
           data-tooltip-hint="Click to toggle"
           className={cn(
-            'flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2 text-[11px] transition-colors outline-none',
+            'flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2 text-2xs transition-colors outline-none',
             'focus-visible:ring-2 focus-visible:ring-ring/40',
             syncChat
-              ? 'border-[#34332f] bg-[#1a1a19] text-foreground/90 hover:border-[#45443f]'
-              : 'border-[#222220] text-muted-foreground/65 hover:border-[#2e2e2c] hover:text-foreground'
+              ? 'border-[#34332f] bg-raised text-foreground/90 hover:border-[#45443f]'
+              : 'border-border text-muted-foreground/80 hover:border-border hover:text-foreground'
           )}
         >
           {syncChat ? <IconMessage className="size-3" /> : <IconMessageOff className="size-3" />}
@@ -371,11 +371,11 @@ export function ChannelShelf({
         onKeyDown={onRailKeyDown}
         className={cn(
           'relative flex h-[68px] items-start overflow-x-auto overflow-y-hidden overscroll-x-contain px-1.5 pt-[3px]',
-          '[&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:bg-[#242422] hover:[&::-webkit-scrollbar-thumb]:bg-[#33332f]'
+          '[&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:bg-hover hover:[&::-webkit-scrollbar-thumb]:bg-[#33332f]'
         )}
       >
         {nonEmpty.length === 0 ? (
-          <div className="flex h-[59px] w-full items-center justify-center gap-2 px-3 text-center text-[11.5px] text-muted-foreground/80">
+          <div className="flex h-[59px] w-full items-center justify-center gap-2 px-3 text-center text-xs text-muted-foreground/80">
             {term && searching ? (
               <>
                 <Spinner className="size-3" />
@@ -397,7 +397,7 @@ export function ChannelShelf({
         ) : (
           nonEmpty.map((group, gi) => (
             <React.Fragment key={`${gi}:${group[0]?.login}`}>
-              {gi > 0 && <span aria-hidden className="mx-1 mt-[7px] h-7 w-px shrink-0 bg-[#262624]" />}
+              {gi > 0 && <span aria-hidden className="mx-1 mt-[7px] h-7 w-px shrink-0 bg-hover" />}
               {group.map((item) => (
                 <RailAvatar
                   key={item.tuneIn ? `tune:${item.login}` : item.login}
@@ -413,7 +413,7 @@ export function ChannelShelf({
         )}
         {term && searching && nonEmpty.length > 0 && (
           <span className="flex h-[59px] w-10 shrink-0 items-center justify-center" aria-label="Searching Twitch">
-            <Spinner className="size-3 text-muted-foreground/50" />
+            <Spinner className="size-3 text-muted-foreground/80" />
           </span>
         )}
       </div>
@@ -441,7 +441,7 @@ export function ChannelAvatar({ src, name, login }: { src?: string; name: string
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="size-9 rounded-full bg-[#1a1a19] object-cover"
+        className="size-9 rounded-full bg-raised object-cover"
       />
     )
   }
@@ -450,7 +450,7 @@ export function ChannelAvatar({ src, name, login }: { src?: string; name: string
   return (
     <span
       aria-hidden
-      className="flex size-9 items-center justify-center rounded-full font-display text-[13px] font-medium"
+      className="flex size-9 items-center justify-center rounded-full text-sm font-medium"
       style={{ backgroundColor: `hsl(${hue} 16% 16%)`, color: `hsl(${hue} 30% 74%)` }}
     >
       {initial}
@@ -517,8 +517,8 @@ export function RailAvatar({
       }}
       className={cn(
         'group flex w-[60px] shrink-0 flex-col items-center gap-[3px] rounded-[6px] py-[3px] transition-[background-color,opacity] outline-none',
-        'hover:bg-[#151514] focus-visible:bg-[#151514] focus-visible:ring-1 focus-visible:ring-[#4a4945]',
-        enterTarget && 'bg-[#141413]',
+        'hover:bg-raised focus-visible:bg-raised focus-visible:ring-1 focus-visible:ring-strong',
+        enterTarget && 'bg-raised',
         dimmed && 'opacity-45 hover:opacity-85 focus-visible:opacity-100'
       )}
     >
@@ -529,11 +529,11 @@ export function RailAvatar({
             ? 'ring-2 ring-[#faf9f5] ring-offset-1 ring-offset-[#0c0c0b]'
             : item.subscribed
               ? 'ring-1 ring-amber-400/55 ring-offset-1 ring-offset-[#0c0c0b]'
-              : !item.tuneIn && 'group-hover:ring-1 group-hover:ring-[#3a3937] group-hover:ring-offset-1 group-hover:ring-offset-[#0c0c0b]'
+              : !item.tuneIn && 'group-hover:ring-1 group-hover:ring-strong group-hover:ring-offset-1 group-hover:ring-offset-[#0c0c0b]'
         )}
       >
         {item.tuneIn ? (
-          <span className="flex size-9 items-center justify-center rounded-full border border-dashed border-[#3a3937] text-muted-foreground transition-colors group-hover:border-[#5a5953] group-hover:text-foreground">
+          <span className="flex size-9 items-center justify-center rounded-full border border-dashed border-strong text-muted-foreground transition-colors group-hover:border-strong group-hover:text-foreground">
             <IconPlayerPlayFilled className="size-3.5" />
           </span>
         ) : (
@@ -544,13 +544,13 @@ export function RailAvatar({
         {item.live && (
           <span
             aria-hidden
-            className="absolute right-[-1px] bottom-[-1px] size-2.5 rounded-full bg-primary ring-2 ring-[#0c0c0b]"
+            className="absolute right-[-1px] bottom-[-1px] size-2.5 rounded-full bg-live ring-2 ring-[#0c0c0b]"
           />
         )}
       </span>
       <span
         className={cn(
-          'block h-[14px] max-w-[56px] truncate text-[10.5px] leading-[14px]',
+          'block h-[14px] max-w-[56px] truncate text-2xs leading-[14px]',
           playing ? 'font-medium text-foreground' : 'text-muted-foreground group-hover:text-foreground/90'
         )}
       >
