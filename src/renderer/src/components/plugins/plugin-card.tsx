@@ -96,7 +96,6 @@ export function PluginRow({
   const upToDate = installed?.source.type === 'feed' && item.feed?.url === installed.source.feedUrl &&
     item.feed.lastSyncedAt && !item.feed.error && entry?.version === item.version
   const status = installed && <PluginStatus plugin={installed} />
-  const configurable = installed && hasSettings(installed)
   const action = !installed ? (
     <Button data-list-control="action" size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
       {busy === 'install' ? <Spinner /> : <IconDownload />} Install
@@ -115,9 +114,7 @@ export function PluginRow({
   ) : canOpen ? (
     <Button data-list-control="action" size="sm" variant="outline" onClick={open}><IconExternalLink /> Open panel</Button>
   ) : (
-    <Button data-list-control="action" size="sm" variant="outline" onClick={managing ? () => onOpen(item.id, 'about') : configure}>
-      {!managing && configurable ? 'Settings' : 'Details'}
-    </Button>
+    <Button data-list-control="action" size="sm" variant="outline" onClick={() => onOpen(item.id, 'about')}>Details</Button>
   )
 
   return (
