@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import type { PluginFeed } from '@shared/plugin-types'
 
-import { errMsg, feedLabel, feedRepo, type IconComponent, type PreviewFn } from './plugin-helpers'
+import { errMsg, feedLabel, feedRepo, isCatalogPlugin, type IconComponent, type PreviewFn } from './plugin-helpers'
 import { BuiltInTag } from './plugin-primitives'
 
 function SourceRow({
@@ -48,7 +48,7 @@ function SourceRow({
 function FeedRow({ feed }: { feed: PluginFeed }) {
   const { setPlugins } = useDashboard()
   const [busy, setBusy] = React.useState(false)
-  const count = feed.entries.length
+  const count = feed.entries.filter(isCatalogPlugin).length
   const synced = feed.lastSyncedAt
     ? (() => {
         const rel = formatRelativeShort(feed.lastSyncedAt, Date.now())
@@ -225,7 +225,7 @@ export function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: 
               value={feedInput}
               onChange={(e) => setFeedInput(e.target.value)}
               placeholder="owner/repo or https://…/plugins.json"
-              className="font-mono text-xs placeholder:text-muted-foreground"
+              className="font-mono text-xs"
             />
             <Button type="submit" variant="outline" disabled={!feedInput.trim() || adding}>
               {adding ? <Spinner /> : <IconPlus />}
@@ -262,7 +262,7 @@ export function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: 
               value={repo}
               onChange={(e) => setRepo(e.target.value)}
               placeholder="owner/repo"
-              className="font-mono text-xs placeholder:text-muted-foreground"
+              className="font-mono text-xs"
             />
             <Button type="submit" variant="outline" disabled={!repo.trim() || inspecting}>
               {inspecting ? <Spinner /> : <IconDownload />}

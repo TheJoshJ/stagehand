@@ -116,12 +116,17 @@ function cleanTags(tags: string[] | undefined): string[] | undefined {
   return out.length ? out : undefined
 }
 
+// OBS is built in. Keep stale collections consistent with PluginManager and the installer.
+export function isCatalogPlugin({ id }: { id: string }) {
+  return id !== 'obs-controls'
+}
+
 export function buildCatalog(feeds: PluginFeed[], installed: InstalledPluginView[]): CatalogItem[] {
   const byId = new Map<string, CatalogItem>()
   const order: string[] = []
   for (const feed of feeds) {
     for (const entry of feed.entries) {
-      if (byId.has(entry.id)) continue
+      if (!isCatalogPlugin(entry) || byId.has(entry.id)) continue
       order.push(entry.id)
       byId.set(entry.id, {
         id: entry.id,
@@ -142,6 +147,7 @@ export function buildCatalog(feeds: PluginFeed[], installed: InstalledPluginView
     }
   }
   for (const plugin of installed) {
+    if (!isCatalogPlugin(plugin)) continue
     const m = plugin.manifest
     let existing = byId.get(plugin.id)
     let official = false

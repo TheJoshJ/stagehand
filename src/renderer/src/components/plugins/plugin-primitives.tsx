@@ -38,7 +38,7 @@ export function PluginStatus({ plugin, showUpdate = false, compact = false }: {
 
   return (
     <span className={cn('inline-flex items-center gap-1.5 align-middle', error ? 'text-danger' : setup || update ? 'text-warn' : 'text-foreground')}>
-      <span aria-hidden className={cn('grid shrink-0 place-items-center', !compact && 'size-4')}>
+      <span aria-hidden className={cn('grid shrink-0 items-center justify-items-start', !compact && 'size-4')}>
         {Icon ? <Icon className="size-4" /> : <span className={cn('size-1.5 rounded-full', dot)} />}
       </span>
       {setup ? 'Needs setup' : update ? `v${update.version} available` : runtimeLabel(plugin)}

@@ -77,7 +77,7 @@
   display: flex;
   flex: 1 1 0;
   min-height: 150px;
-  gap: 4px;
+  gap: 2px;
 }
 .obs-strip .obs-meter {
   --axis: to top;
@@ -89,6 +89,8 @@
   inset: 0 0 calc(var(--level, 0) * 100%) 0;
 }
 .obs-strip .obs-scale {
+  /* Match the space between the 4px track and the edge of its 24px hit area. */
+  margin-inline-start: 10px;
   width: 24px;
   height: auto;
   margin-block: 9px;
@@ -116,4 +118,21 @@
   width: 18px;
   height: var(--thumb, 10px);
   margin: 0 0 0 -7px;
+}
+
+/* Give mixer controls their own line when a dock is split into narrow panes. */
+@container (width < 410px) {
+  .obs-mixer > :first-child {
+    flex-wrap: wrap;
+  }
+  .obs-mixer > :first-child > div {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
+}
+
+@container (width < 260px) {
+  .obs-row .obs-scale span:is(:nth-child(2), :nth-child(4)) {
+    display: none;
+  }
 }

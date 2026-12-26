@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  IconAdjustmentsHorizontal,
   IconAlertCircle,
   IconBroadcast,
-  IconLayoutColumns,
-  IconLayoutRows,
   IconPencil,
   IconPlayerStopFilled,
+  IconSettings,
   IconVolume,
   IconVolumeOff
 } from '@tabler/icons-react'
@@ -40,7 +38,7 @@ export function ObsSettingsButton() {
   const { openSettings } = useShell()
   return (
     <Button variant="ghost" size="icon-xs" aria-label="OBS settings" title="OBS settings" onClick={openSettings}>
-      <IconAdjustmentsHorizontal />
+      <IconSettings />
     </Button>
   )
 }
@@ -88,7 +86,7 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
   return (
     <section aria-label="Stream output" className="border-b border-border bg-panel p-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-        <div className="min-w-[150px] flex-1">
+        <div className="min-w-[156px] flex-1">
           <div className="flex items-center gap-2.5">
             <span className={cn('flex items-center gap-2 text-lg font-semibold', t.streaming ? 'text-live' : 'text-foreground')}>
               <span aria-hidden className={cn('size-2 rounded-full', t.streaming ? 'bg-live' : 'bg-[#7a7972]')} />
@@ -100,16 +98,16 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
             {t.streaming ? (obs.scene ? `Showing ${obs.scene}` : 'Streaming from OBS') : obs.scene ? `Ready to start on ${obs.scene}` : 'Ready to start'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {armed && <Button size="lg" variant="ghost" onClick={cancel}>Cancel</Button>}
           <Button
             size="lg"
             className="min-w-32 font-semibold"
-            variant={t.streaming ? (armed ? 'destructive' : 'outline') : armed ? 'warning' : 'live'}
+            variant={t.streaming ? (armed ? 'destructive' : 'outline') : armed ? 'warning' : 'default'}
             disabled={pending !== undefined}
             onClick={() => void run(action)}
           >
-            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled className={cn(!armed && 'text-danger')} /> : <IconBroadcast />}
+            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled /> : <IconBroadcast />}
             {armed ? (t.streaming ? 'Confirm end' : 'Confirm go live') : t.streaming ? 'End stream' : 'Go live'}
           </Button>
         </div>
@@ -149,15 +147,15 @@ function Outputs({ obs }: { obs: ObsState }) {
             const armed = confirm === action
             const paused = key === 'record' && on && t.recordingPaused
             return (
-              <div key={key} className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-panel py-1.5 pr-1.5 pl-2.5 @[560px]:flex-col @[560px]:items-stretch @[560px]:pl-1.5">
+              <div key={key} className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-panel py-1.5 pr-1.5 pl-2.5 @max-[350px]:flex-col @max-[350px]:items-stretch @max-[350px]:pl-1.5 @[560px]:flex-col @[560px]:items-stretch @[560px]:pl-1.5">
                 <div className="flex min-w-0 flex-1 items-center gap-2 @[560px]:h-6 @[560px]:flex-none @[560px]:px-1">
                   <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', paused ? 'bg-warn' : on ? 'bg-live' : 'bg-[#5a5955]')} />
                   <span className="truncate text-xs font-medium">{label}</span>
-                  <span className={cn('ml-auto shrink-0 text-sm font-medium tabular-nums', paused ? 'text-warn' : on ? 'text-live' : 'text-muted-foreground')}>
+                  <span className={cn('ml-auto shrink-0 text-xs font-medium tabular-nums', paused ? 'text-warn' : on ? 'text-live' : 'text-muted-foreground')}>
                     {paused ? 'Paused' : on ? (key === 'record' ? recording : 'On') : 'Off'}
                   </span>
                 </div>
-                <div className="flex shrink-0 gap-1.5 @[560px]:*:flex-1">
+                <div className="flex shrink-0 gap-1.5 @max-[350px]:*:flex-1 @[560px]:*:flex-1">
                   {armed ? <Button size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
                     : on && key === 'record' ? <Button size="sm" variant="outline" onClick={() => send({action:t.recordingPaused ? 'resumeRecord' : 'pauseRecord'})}>{t.recordingPaused ? 'Resume' : 'Pause'}</Button>
                     : on && key === 'replay' ? <Button size="sm" variant="outline" onClick={() => send({action:'saveReplay'})}>Save replay</Button>
@@ -188,9 +186,9 @@ function Scenes({ obs }: { obs: ObsState }) {
       title="Scenes"
       actions={
         <>
-          <span className="text-xs text-muted-foreground">Transition</span>
+          <span className="text-xs text-muted-foreground @max-[300px]:hidden">Transition</span>
           <Select<string> value={obs.transition} onValueChange={name => name && void send({action:'transition',name})}>
-            <SelectTrigger size="sm" className="w-28" aria-label="Scene transition"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-28 @max-[240px]:w-24" aria-label="Scene transition"><SelectValue /></SelectTrigger>
             <SelectContent align="end">
               {obs.transitions.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
             </SelectContent>
@@ -198,7 +196,7 @@ function Scenes({ obs }: { obs: ObsState }) {
         </>
       }
     >
-      <div className="grid grid-cols-2 gap-2 @[480px]:grid-cols-3">
+      <div className="grid gap-2 @[330px]:grid-cols-2 @[480px]:grid-cols-3">
         {[...obs.scenes].sort((a,b) => rank(order,a)-rank(order,b)).map(name => {
           const current = name === obs.scene
           return (
@@ -254,9 +252,9 @@ function Channel({ input, vertical }: { input: ObsInput; vertical: boolean }) {
       {muted ? <IconVolumeOff /> : <IconVolume />}
     </Button>
   )
-  const label = <span className={cn('min-w-0 text-xs font-medium', vertical ? 'flex h-8 w-full shrink-0 items-center justify-center text-center' : 'truncate')} title={name}>{vertical ? <span className="line-clamp-2 leading-4 break-words">{name}</span> : name}</span>
+  const label = <span className={cn('min-w-0 text-sm leading-[18px] font-medium', vertical ? 'flex h-8 w-full shrink-0 items-center justify-center text-center' : 'truncate @max-[300px]:whitespace-normal @max-[300px]:wrap-anywhere')} title={name}>{vertical ? <span className="line-clamp-2 leading-4 break-words">{name}</span> : name}</span>
   const readout = (
-    <span className={cn('shrink-0 text-sm font-medium whitespace-nowrap tabular-nums', muted ? 'text-warn' : 'text-muted-foreground')}>
+    <span className={cn('shrink-0 text-sm leading-[18px] font-medium whitespace-nowrap tabular-nums', muted ? 'text-warn' : 'text-muted-foreground')}>
       {muted ? 'Muted' : (value <= SILENT_DB ? '−∞' : value.toFixed(1)) + ' dB'}
     </span>
   )
@@ -286,11 +284,11 @@ function Channel({ input, vertical }: { input: ObsInput; vertical: boolean }) {
     </div>
   )
   return (
-    <div className="flex items-center gap-3 border-b border-border py-1.5 last:border-b-0">
+    <div className="flex items-center gap-3 border-b border-border py-1 last:border-b-0">
       {mute}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">{label}{readout}</div>
-        <div className="obs-fader mt-0.5" data-muted={muted}>{meter}<Scale />{range}</div>
+        <div className="obs-fader obs-row mt-0.5" data-muted={muted}>{meter}<Scale />{range}</div>
       </div>
     </div>
   )
@@ -313,7 +311,7 @@ function Mixer({ obs }: { obs: ObsState }) {
     <Section
       title="Audio mixer"
       meta={hidden.length > 0 && !edit ? `${hidden.length} hidden` : undefined}
-      className="flex flex-1 flex-col"
+      className="obs-mixer flex flex-1 flex-col"
       actions={
         <>
           <Select<string> value={scope} items={SCOPES} onValueChange={v => void prefs({scope:v === 'all' ? 'all' : 'scene'})}>
@@ -322,11 +320,15 @@ function Mixer({ obs }: { obs: ObsState }) {
               {SCOPES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
             </SelectContent>
           </Select>
-          <div role="group" aria-label="Mixer layout" className="flex h-7 items-center gap-0.5 rounded-md border border-border bg-field px-px">
-            {([[false,'Rows',IconLayoutRows],[true,'Columns',IconLayoutColumns]] as const).map(([value,label,Icon]) => (
-              <Button key={label} size="icon-xs" variant="ghost" aria-label={label} title={label} aria-pressed={vertical === value}
+          <div role="group" aria-label="Mixer layout" className="flex h-8 items-center gap-0.5 rounded-md border border-border bg-field px-px">
+            {([[false,'Rows'],[true,'Columns']] as const).map(([value,label]) => (
+              <Button key={label} size="icon-sm" variant="ghost" aria-label={label} title={label} aria-pressed={vertical === value}
                 className={cn(vertical === value && 'bg-strong text-foreground hover:bg-strong')}
-                onClick={() => prefs({vertical:value})}><Icon /></Button>
+                onClick={() => prefs({vertical:value})}>
+                <span aria-hidden className={cn('grid size-4 gap-0.5 *:rounded-[1px] *:bg-current', value ? 'grid-cols-3' : 'grid-rows-3')}>
+                  <span /><span /><span />
+                </span>
+              </Button>
             ))}
           </div>
           <Button size="sm" variant={edit ? 'subtle' : 'outline'} aria-pressed={edit} onClick={() => setEdit(!edit)}>
@@ -336,8 +338,8 @@ function Mixer({ obs }: { obs: ObsState }) {
       }
     >
       {edit ? obs.inputs.map(({name}) => (
-        <div key={name} className="flex min-h-10 items-center gap-4 border-b border-border text-xs last:border-b-0">
-          <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+        <div key={name} className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border text-xs last:border-b-0">
+          <span className="min-w-0 flex-1 truncate text-sm font-medium @max-[300px]:basis-full @max-[300px]:pt-1">{name}</span>
           <label className="flex min-h-6 cursor-pointer items-center gap-2 text-muted-foreground">
             Pin first<Switch size="sm" checked={pinned.includes(name)} onCheckedChange={() => void prefs({pinned:toggle(pinned,name)})} aria-label={'Pin ' + name} />
           </label>
@@ -346,7 +348,7 @@ function Mixer({ obs }: { obs: ObsState }) {
           </label>
         </div>
       )) : (
-        <div className={cn('relative flex flex-1 flex-col', vertical && inputs.length > 0 && 'max-h-[460px] min-h-[260px]')}>
+        <div className={cn('relative flex flex-1 flex-col', vertical && inputs.length > 0 && 'max-h-[460px] min-h-[284px]')}>
           <div ref={box} className={cn(vertical && inputs.length > 0 ? 'no-scrollbar flex min-h-0 flex-1 gap-2 overflow-x-auto pb-2.5' : 'flex flex-col')}>
             {inputs.map(input => <Channel key={input.name} input={input} vertical={vertical} />)}
             {!inputs.length && (

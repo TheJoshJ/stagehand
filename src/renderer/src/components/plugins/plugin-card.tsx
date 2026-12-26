@@ -128,7 +128,7 @@ export function PluginRow({
           <PluginIcon icon={item.icon} className="size-5" />
         </span>
         <div className="min-w-0">
-          <h3 className="text-base leading-5 font-semibold">
+          <h3 className="text-sm leading-5 font-semibold">
             <button
               type="button"
               data-list-control="details"
@@ -196,6 +196,6 @@ export function rowLayout(mode: ListTab) {
     'grid items-center gap-x-3 px-3 @min-[1300px]:gap-x-4 @min-[1300px]:px-4',
     mode === 'installed'
       ? 'grid-cols-[minmax(212px,1fr)_78px_112px_minmax(174px,1.1fr)_128px_96px_56px] @min-[1300px]:grid-cols-[minmax(224px,1fr)_100px_140px_132px_minmax(220px,1.05fr)_128px_100px_64px]'
-      : 'grid-cols-[minmax(208px,1fr)_minmax(0,3fr)_104px_128px] @min-[1300px]:grid-cols-[232px_minmax(0,1fr)_104px_116px_128px]'
+      : 'grid-cols-[minmax(208px,1fr)_minmax(0,3fr)_116px_128px] @min-[1300px]:grid-cols-[232px_minmax(0,1fr)_104px_116px_128px]'
   )
 }

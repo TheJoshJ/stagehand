@@ -1,6 +1,6 @@
 import * as React from 'react'
 import {
-  IconAdjustmentsHorizontal, IconAlertCircle, IconBrowser, IconBrandTwitch, IconVideo,
+  IconDeviceDesktop, IconAlertCircle, IconBrowser, IconBrandTwitch, IconVideo,
   IconDownload, IconKeyboard, IconRestore, IconSettings
 } from '@tabler/icons-react'
 
@@ -95,7 +95,7 @@ const pages = [
   { title: 'Twitch', Icon: IconBrandTwitch, Page: TwitchAccountSection },
   { title: 'OBS Studio', Icon: IconVideo, Page: ObsConnectionSection },
   { title: 'Sidebar apps', Icon: IconBrowser, Page: RailAppsSection },
-  { title: 'General', Icon: IconAdjustmentsHorizontal, Page: GeneralSection },
+  { title: 'General', Icon: IconDeviceDesktop, Page: GeneralSection },
   { title: 'Keyboard shortcuts', Icon: IconKeyboard, Page: KeyboardShortcuts },
   { title: 'Updates', Icon: IconDownload, Page: Updates },
   { title: 'Reset', Icon: IconRestore, Page: Reset }
@@ -127,11 +127,11 @@ function SettingsContent({ close }: { close: () => void }) {
   }
 
   return (
-    <DialogContent className="h-[452px] sm:max-w-[776px]">
+    <DialogContent className="h-[468px] sm:max-w-[804px]">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><IconSettings className="size-4" /> Settings</DialogTitle>
       </DialogHeader>
-      <div className="grid min-h-0 flex-1 grid-cols-[196px_minmax(0,1fr)] max-sm:grid-cols-[152px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[224px_minmax(0,1fr)] max-sm:grid-cols-[152px_minmax(0,1fr)]">
         <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" onKeyDown={navigate}
           className="flex flex-col gap-1 overflow-y-auto border-r border-border bg-panel p-3">
           {pages.map(({ title, Icon }, i) => (
@@ -147,7 +147,9 @@ function SettingsContent({ close }: { close: () => void }) {
             >
               <Icon className="size-4 shrink-0 max-sm:hidden" />
               {title}
-              {connected[i] && <span title="Connected" className="ml-auto size-1.5 rounded-full bg-live" />}
+              {connected[i] && (
+                <span className="ml-auto text-xs font-normal text-muted-foreground max-sm:sr-only">Connected</span>
+              )}
               {title === 'Updates' && hasUpdate && <span title="Update available" className="ml-auto size-1.5 rounded-full bg-warn" />}
             </button>
           ))}

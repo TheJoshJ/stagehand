@@ -186,8 +186,8 @@ export function PluginsView() {
 
   const catalog = React.useMemo(() => buildCatalog(plugins.feeds, plugins.plugins), [plugins.feeds, plugins.plugins])
   const detailItem = detailId ? (catalog.find((i) => i.id === detailId) ?? null) : null
-  const installedCount = plugins.plugins.length
-  const updateCount = plugins.plugins.filter((p) => p.pendingUpdate).length
+  const installedCount = catalog.filter(item => item.installed).length
+  const updateCount = catalog.filter(item => item.installed?.pendingUpdate).length
 
   /** Show a plugin page, staying on Browse/Installed (Sources falls back to Installed). */
   const showPlugin = React.useCallback((id: string, section: PluginPageSection | null = null) => {
@@ -393,7 +393,7 @@ export function PluginsView() {
             Esc
           </kbd>
         </button>
-        <h1 className={cn('flex shrink-0 items-center pl-4 text-sm font-medium tracking-wide text-foreground', showDetail ? 'pr-2' : 'pr-5')}>
+        <h1 className={cn('flex shrink-0 items-center pl-4 text-base font-semibold text-foreground', showDetail ? 'pr-2' : 'pr-5')}>
           Plugins
         </h1>
 
@@ -453,7 +453,7 @@ export function PluginsView() {
                       }
                     }}
                     placeholder={tab === 'installed' ? 'Search installed…' : 'Search plugins…'}
-                    className="h-7 pr-7 pl-7 text-xs placeholder:text-muted-foreground"
+                    className="h-7 pr-7 pl-7 text-xs"
                   />
                   {query && (
                     <button
@@ -498,7 +498,7 @@ export function PluginsView() {
               onConfirm={() => void confirmReview()}
             />
           )}
-          <div className={cn('mx-auto w-full max-w-[1520px] px-5 py-3', showDetail && 'h-full')}>
+          <div className={cn('w-full px-5 py-3', showDetail && 'h-full')}>
             {tab === 'sources' ? (
               <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
             ) : showDetail && detailItem ? (

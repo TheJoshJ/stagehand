@@ -49,16 +49,18 @@ function ChannelInput({
 }) {
   return (
     <div className="relative flex-1">
-      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">
-        #
-      </span>
+      {value && (
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">
+          #
+        </span>
+      )}
       <Input
         id={id}
         value={value}
         maxLength={26}
         onChange={(e) => onChange(e.target.value.replace(/\s/g, ''))}
-        placeholder="channel_name"
-        className="pl-6"
+        placeholder="e.g. speedrunslive"
+        className={cn(value && 'pl-6')}
       />
     </div>
   )

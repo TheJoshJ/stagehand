@@ -191,10 +191,10 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
 
   return (
     <section aria-label="Screenshots" className="min-w-0">
-      <div className="mb-3 flex items-center gap-2">
-        <h3 className="text-sm font-semibold">Screenshots</h3>
-        <span className="text-xs text-muted-foreground tabular-nums">{shots.length}</span>
-        {shots.length > 3 && (
+      {shots.length > 3 && (
+        <div className="mb-2 flex items-center gap-2">
+          <h3 className="text-sm font-semibold">Screenshots</h3>
+          <span className="text-xs text-muted-foreground tabular-nums">{shots.length}</span>
           <div className="ml-auto flex gap-1">
             <Button size="icon-sm" variant="outline" aria-label="Previous preview"
               onClick={() => setFirst((start + shots.length - 1) % shots.length)}>
@@ -205,8 +205,8 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
               <IconChevronRight />
             </Button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       <div aria-live="polite" className={cn('grid gap-4', visible.length === 3 && 'grid-cols-3', visible.length === 2 && 'grid-cols-2')}>
         {visible.map(({ url, label }) => (
           <button
@@ -216,11 +216,11 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
             onClick={() => setSelected(url)}
             className="@container/shot group/shot flex min-w-0 cursor-zoom-in flex-col overflow-hidden rounded-md border border-border bg-panel text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex min-h-9 w-full items-center justify-between gap-2 border-b border-border bg-raised px-3 py-1 text-sm font-medium">
+            <span className="flex min-h-8 w-full items-center justify-between gap-2 border-b border-border bg-raised px-3 py-1 text-sm font-medium">
               {label}
               <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground group-hover/shot:text-foreground">
                 <IconArrowsMaximize className="size-4" />
-                <span className="hidden @min-[240px]/shot:inline">Enlarge</span>
+                <span className="hidden @min-[268px]/shot:inline">Enlarge</span>
               </span>
             </span>
             <img
@@ -243,7 +243,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
 function ChangelogCard({ item }: { item: CatalogItem }) {
   if (!item.changelog) return null
   return (
-    <section className="flex min-w-0 flex-col gap-2.5 rounded-md border border-border bg-panel p-3.5">
+    <section className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-panel p-3">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold">What's New</h3>
         {item.changelogVersion && item.changelog.split('\n', 1)[0] !== `v${item.changelogVersion}` && (
@@ -383,37 +383,39 @@ export function PluginDetail({
   const canOpen = Boolean(plugin?.manifest.ui && plugin.enabled)
 
   return (
-    <div className={cn('flex w-full flex-col gap-4', fills ? 'h-full min-h-0 gap-4' : 'pb-5')}>
-      <section className="shrink-0 pt-1">
+    <div className={cn('flex w-full flex-col gap-3', fills ? 'h-full min-h-0' : 'pb-5')}>
+      <section className="shrink-0">
         <div className="flex flex-wrap items-start gap-4">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-strong bg-raised text-foreground">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-strong bg-raised text-foreground">
             <PluginIcon icon={item.icon} className="size-7" />
           </span>
 
-          <div className="flex min-w-0 flex-[1_1_180px] @2xl:flex-[1_1_340px] flex-col gap-1.5">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <h2 className="min-w-0 truncate text-lg font-semibold tracking-wide text-foreground">{name}</h2>
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">v{item.version}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-              {item.author && <span>by {item.author}</span>}
-              {item.author && (
-                <span aria-hidden className="text-muted-foreground">
-                  ·
-                </span>
-              )}
-              <span className="truncate" title={sourceLabel(item, feeds)}>{item.official ? 'Official' : sourceLabel(item, feeds)}</span>
-              {plugin && (
-                <>
+          <div className="flex min-w-0 flex-[1_1_180px] flex-col gap-1.5 @2xl:flex-[1_1_340px] @min-[1300px]:flex-row @min-[1300px]:items-center @min-[1300px]:gap-6">
+            <div className="flex min-w-0 flex-col gap-1 @min-[1300px]:max-w-md">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <h2 className="min-w-0 truncate text-lg font-semibold tracking-wide text-foreground">{name}</h2>
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">v{item.version}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                {item.author && <span>by {item.author}</span>}
+                {item.author && (
                   <span aria-hidden className="text-muted-foreground">
                     ·
                   </span>
-                  <PluginStatus plugin={plugin} compact />
-                </>
-              )}
+                )}
+                <span className="truncate" title={sourceLabel(item, feeds)}>{item.official ? 'Official' : sourceLabel(item, feeds)}</span>
+                {plugin && (
+                  <>
+                    <span aria-hidden className="text-muted-foreground">
+                      ·
+                    </span>
+                    <PluginStatus plugin={plugin} compact />
+                  </>
+                )}
+              </div>
             </div>
             {item.description && !fills && (
-              <p className="mt-1 max-w-4xl text-sm @max-2xl:-ml-[72px] leading-relaxed text-foreground/85">{item.description}</p>
+              <p className="max-w-4xl text-sm leading-5 wrap-anywhere text-foreground/85 @max-2xl:-ml-16 @min-[1300px]:flex-1">{item.description}</p>
             )}
           </div>
 
@@ -461,7 +463,7 @@ export function PluginDetail({
               </label>
               <Button
                 size="icon-sm"
-                variant="ghost"
+                variant="outline"
                 disabled={busy !== null || !plugin.enabled}
                 aria-label={`Reload ${name}`}
                 title="Reload plugin"
@@ -509,7 +511,7 @@ export function PluginDetail({
       )}
 
       {plugin && (
-        <div role="tablist" onKeyDown={navigateChoices} aria-label="Plugin details" className="flex h-9 shrink-0 items-stretch gap-5 border-b border-border">
+        <div role="tablist" onKeyDown={navigateChoices} aria-label="Plugin details" className="flex h-8 shrink-0 items-stretch gap-5 border-b border-border">
           <FlatTab active={tab === 'about'} onClick={() => setSection('about')}>About</FlatTab>
           <FlatTab active={tab === 'settings'} onClick={showSettings}>
             Settings
@@ -540,9 +542,12 @@ export function PluginDetail({
           <aside className="flex flex-col gap-4">
             <AboutCard item={item} feeds={feeds} />
             {plugin.manifest.setupUi && (
-              <Button variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => setShowPluginPage(true)}>
-                Switch to {name} setup page
-              </Button>
+              <div className="flex flex-col gap-2">
+                <p className="text-xs text-muted-foreground">Use the plugin’s own controls instead of this form.</p>
+                <Button variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => setShowPluginPage(true)}>
+                  Open {name} setup page
+                </Button>
+              </div>
             )}
           </aside>
         </div>
@@ -563,7 +568,7 @@ export function PluginDetail({
       )}
       {tab === 'about' && (
         <div className="grid items-start gap-5 @4xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex min-w-0 flex-col gap-5 empty:hidden">
+          <div className="flex min-w-0 flex-col gap-3 empty:hidden">
             <ScreenshotGallery item={item} />
             <ChangelogCard item={item} />
           </div>
