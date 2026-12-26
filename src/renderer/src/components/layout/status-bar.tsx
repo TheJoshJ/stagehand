@@ -72,7 +72,7 @@ export function StatusBar() {
         ? auth.broadcaster?.displayName || 'Twitch connected'
         : conn.channel
           ? `Watching #${conn.channel}`
-          : 'Not signed in to Twitch'
+          : 'Twitch not connected'
 
   return (
     <footer

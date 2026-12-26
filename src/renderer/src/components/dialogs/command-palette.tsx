@@ -29,6 +29,7 @@ import {
   type DockPanelId
 } from '@/lib/layout-tree'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
+import { railShortcut, useRailPanels } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
@@ -36,6 +37,7 @@ import { hasSettings, needsSetup } from '@/components/plugins/plugin-helpers'
 import { formatAccelerator } from '@/components/plugins/plugin-settings-form'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ScrollThumb } from '@/components/ui/scroll-pane'
 
 type GroupId = 'panels' | 'layouts' | 'actions' | 'plugin-commands'
 
@@ -61,20 +63,21 @@ interface Command {
   pinned?: boolean
 }
 
+/** In rail order, so the Ctrl+1 to 9 keycaps count up. */
 const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywords: string }> = [
-  { id: 'chat', label: 'Chat', keywords: 'messages twitch' },
-  { id: 'obs', label: 'OBS Studio', keywords: 'obs deck' },
-  { id: 'obs-scenes', label: 'OBS Scenes', keywords: 'obs transition' },
-  { id: 'obs-audio', label: 'OBS Audio Mixer', keywords: 'obs volume mute' },
-  { id: 'obs-outputs', label: 'OBS Outputs', keywords: 'obs record replay camera stream' },
   { id: 'activity', label: 'Activity', keywords: 'events feed alerts follows subs' },
   { id: 'controls', label: 'Stream Controls', keywords: 'title category tags marker ads' },
+  { id: 'chat', label: 'Chat', keywords: 'messages twitch' },
   { id: 'player', label: 'Player', keywords: 'twitch player watch stream video embed follows subs live' },
   {
     id: 'stats',
     label: 'Stream Stats',
     keywords: 'stats viewers bitrate fps uptime dropped frames followers subs telemetry obs'
-  }
+  },
+  { id: 'obs', label: 'OBS Studio', keywords: 'obs deck' },
+  { id: 'obs-scenes', label: 'OBS Scenes', keywords: 'obs transition' },
+  { id: 'obs-audio', label: 'OBS Audio Mixer', keywords: 'obs volume mute' },
+  { id: 'obs-outputs', label: 'OBS Outputs', keywords: 'obs record replay camera stream' }
 ]
 
 const ICON = 'size-4'
@@ -130,6 +133,7 @@ function useCommands(close: () => void): Command[] {
   const { panelsInTree, poppedOutPanels, openPanel, popoutPanel, presets, applyPreset, locked, setLocked, setLayoutPicker } =
     useLayout()
   const { enabled: soundOn, toggle: toggleSound } = useActivitySoundSettings()
+  const rail = useRailPanels()
 
   return React.useMemo(() => {
     const api = window.stagehand
@@ -157,6 +161,7 @@ function useCommands(close: () => void): Command[] {
         keywords: b.keywords,
         // Running a popped-out panel focuses its window.
         hint: poppedOut ? 'Switch to window' : panelsInTree.has(b.id) ? 'Switch to panel' : 'Open panel',
+        shortcut: railShortcut(rail, b.id),
         icon: <PanelIcon panelId={b.id} className={ICON} />,
         run: () => openPanel(b.id)
       })
@@ -204,6 +209,7 @@ function useCommands(close: () => void): Command[] {
             : app.source === 'plugin'
               ? 'Open plugin panel'
               : 'Open website',
+        shortcut: railShortcut(rail, panelId),
         icon: <AppIconView icon={app.icon} className={ICON} />,
         run: () => openPanel(panelId)
       })
@@ -377,6 +383,7 @@ function useCommands(close: () => void): Command[] {
     setLayoutPicker,
     soundOn,
     toggleSound,
+    rail,
     close
   ])
 }
@@ -515,59 +522,63 @@ function PaletteBody({
           className="h-full min-w-0 flex-1 bg-transparent text-sm select-text text-foreground outline-none placeholder:text-muted-foreground"
         />
       </div>
-      <div
-        ref={listRef}
-        id={listId}
-        role="listbox"
-        aria-label="Commands"
-        className="max-h-[414px] min-h-0 overflow-y-auto p-1.5 [scrollbar-width:thin] [scrollbar-color:#706f6b_transparent]"
-      >
-        {sections.length === 0 ? (
-          <p className="px-3 py-8 text-center text-xs text-muted-foreground">No matches for “{query.trim()}”</p>
-        ) : (
-          sections.map((section) => (
-            <div key={section.id} role="group" aria-label={section.label} className="pb-1 last:pb-0">
-              <div className="flex h-6 items-center px-2 text-xs font-medium tracking-[0.08em] text-muted-foreground uppercase">
-                {section.label}
-              </div>
-              {section.items.map((cmd) => {
-                row += 1
-                const index = row
-                const selected = index === activeIndex
-                return (
-                  <div
-                    key={cmd.id}
-                    id={`${listId}-${cmd.id}`}
-                    data-command-id={cmd.id}
-                    role="option"
-                    aria-selected={selected}
-                    onMouseMove={() => index !== activeIndex && setActive(index)}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => cmd.run()}
-                    className={cn(
-                      'flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-sm',
-                      selected ? 'bg-strong text-foreground shadow-[inset_3px_0_0_var(--foreground)]' : 'text-foreground'
-                    )}
-                  >
-                    <span
+      <div className="relative flex min-h-0 flex-col">
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label="Commands"
+          className="max-h-[414px] min-h-0 no-scrollbar overflow-y-auto py-1.5 pr-3 pl-1.5"
+        >
+          {sections.length === 0 ? (
+            <p className="px-3 py-8 text-center text-xs text-muted-foreground">No matches for “{query.trim()}”</p>
+          ) : (
+            sections.map((section) => (
+              <div key={section.id} role="group" aria-label={section.label} className="pb-1 last:pb-0">
+                <div className="flex h-6 items-center px-2 text-xs font-medium tracking-[0.08em] text-muted-foreground uppercase">
+                  {section.label}
+                </div>
+                {section.items.map((cmd) => {
+                  row += 1
+                  const index = row
+                  const selected = index === activeIndex
+                  return (
+                    <div
+                      key={cmd.id}
+                      id={`${listId}-${cmd.id}`}
+                      data-command-id={cmd.id}
+                      role="option"
+                      aria-selected={selected}
+                      onMouseMove={() => index !== activeIndex && setActive(index)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => cmd.run()}
                       className={cn(
-                        'flex size-4 shrink-0 items-center justify-center',
-                        selected ? 'text-foreground' : 'text-muted-foreground'
+                        'flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-sm',
+                        selected ? 'bg-strong text-foreground shadow-[inset_3px_0_0_var(--foreground)]' : 'text-foreground'
                       )}
                     >
-                      {cmd.icon}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{cmd.label}</span>
-                    {cmd.shortcut && <Shortcut keys={cmd.shortcut} />}
-                    {cmd.hint && (
-                      <span className="max-w-[42%] truncate text-xs text-muted-foreground">{cmd.hint}</span>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          ))
-        )}
+                      <span
+                        className={cn(
+                          'flex size-4 shrink-0 items-center justify-center',
+                          selected ? 'text-foreground' : 'text-muted-foreground'
+                        )}
+                      >
+                        {cmd.icon}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{cmd.label}</span>
+                      {cmd.hint && (
+                        <span className="max-w-[42%] truncate text-xs text-muted-foreground">{cmd.hint}</span>
+                      )}
+                      {/* A column of its own, so hints and keycaps each keep one edge. */}
+                      <span className="flex min-w-14 shrink-0 justify-end">{cmd.shortcut && <Shortcut keys={cmd.shortcut} />}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            ))
+          )}
+        </div>
+        <ScrollThumb box={listRef} />
       </div>
       <div className="flex h-10 shrink-0 items-center gap-4 border-t border-border bg-field px-3.5 text-xs text-muted-foreground">
         <span className="mr-auto text-xs tabular-nums" aria-live="polite">

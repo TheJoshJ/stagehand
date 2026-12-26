@@ -1,0 +1,46 @@
+import * as React from 'react'
+
+import { appPanelId, BUILTIN_PANELS, type DockPanelId } from '@/lib/layout-tree'
+import { useDashboard } from '@/state/dashboard'
+import { useLayout } from '@/state/layout'
+
+/** Every panel the rail offers, top to bottom. */
+export function useRailPanels(): DockPanelId[] {
+  const { apps, obs } = useDashboard()
+  const obsReady = Boolean(obs?.configured)
+  return React.useMemo(
+    () => [...BUILTIN_PANELS.filter((id) => obsReady || !id.startsWith('obs')), ...apps.apps.map((a) => appPanelId(a.id))],
+    [apps.apps, obsReady]
+  )
+}
+
+const MOD = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
+
+/** `Ctrl 1` to `Ctrl 9` for the first nine rail panels, nothing for the rest. */
+export function railShortcut(panels: readonly DockPanelId[], panelId: DockPanelId): string | undefined {
+  const at = panels.indexOf(panelId)
+  return at >= 0 && at < 9 ? `${MOD} ${at + 1}` : undefined
+}
+
+/** Ctrl/Cmd+1 to 9 open or focus the first nine rail panels. */
+export function useRailShortcuts(panels: readonly DockPanelId[]) {
+  const { openPanel } = useLayout()
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return
+      // The physical digit row, so it also works where digits need Shift.
+      const panelId = /^Digit[1-9]$/.test(e.code) ? panels[Number(e.code.slice(5)) - 1] : undefined
+      if (!panelId) return
+      // Dialogs keep their keys, and so does a plugin hotkey recorder while it listens.
+      if (document.querySelector('[data-slot="dialog-content"]') || document.activeElement?.closest('[data-hotkey-recording]')) return
+      e.preventDefault()
+      openPanel(panelId)
+      // Bring the keyboard along, unless the panel lives in another window.
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"][id$="${CSS.escape(`:${panelId}`)}"]`)?.focus({ preventScroll: true })
+      )
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [panels, openPanel])
+}

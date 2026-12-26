@@ -1,11 +1,11 @@
-import { IconAlertTriangle, IconCircleCheck, IconInfoCircle, IconX } from '@tabler/icons-react'
+import { IconAlertCircle, IconCircleCheck, IconInfoCircle, IconX } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { dismissToast, useToasts, type ToastVariant } from '@/lib/toast'
 
 const VARIANT: Record<ToastVariant, { icon: typeof IconCircleCheck; accent: string; iconClass: string }> = {
   success: { icon: IconCircleCheck, accent: 'bg-live', iconClass: 'text-live' },
-  error: { icon: IconAlertTriangle, accent: 'bg-danger', iconClass: 'text-danger' },
+  error: { icon: IconAlertCircle, accent: 'bg-danger', iconClass: 'text-danger' },
   info: { icon: IconInfoCircle, accent: 'bg-sky-400/70', iconClass: 'text-sky-300' }
 }
 

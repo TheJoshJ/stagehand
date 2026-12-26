@@ -6,7 +6,7 @@ import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 
 const WINDOW_BUTTON =
-  'app-no-drag flex w-9 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:bg-hover focus-visible:text-foreground'
+  'app-no-drag flex w-9 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset'
 
 function BarIconButton({
   label,
@@ -31,7 +31,7 @@ function BarIconButton({
       data-tooltip-side="bottom"
       onClick={onClick}
       className={cn(
-        'app-no-drag flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring [&_svg]:size-3.5',
+        'app-no-drag flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 [&_svg]:size-3.5',
         active && 'bg-strong text-foreground hover:bg-strong'
       )}
     >
@@ -84,7 +84,7 @@ export function PopoutTitleBar() {
             type="button"
             aria-label="Close"
             onClick={() => void api.window.close()}
-            className="app-no-drag flex w-9 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-[#c42b1c] hover:text-white focus-visible:bg-[#c42b1c] focus-visible:text-white"
+            className="app-no-drag flex w-9 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-[#c42b1c] hover:text-white focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset"
           >
             <IconX className="size-3.5" />
           </button>

@@ -1,73 +1,124 @@
 import * as React from 'react'
-import { IconChevronDown } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 
-/** Whether content continues past the start or end of a scroll box. Change `key` when the box itself is swapped. */
-export function useOverflow(ref: React.RefObject<HTMLElement | null>, axis: 'x' | 'y' = 'y', key?: unknown) {
-  const [edges, setEdges] = React.useState({ start: false, end: false })
-  React.useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const measure = () => {
-      const at = axis === 'y' ? el.scrollTop : el.scrollLeft
-      const max = axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
-      const next = { start: at > 2, end: max - at > 2 }
-      setEdges((prev) => (prev.start === next.start && prev.end === next.end ? prev : next))
+const MIN_THUMB_PX = 28
+
+/**
+ * A thin scrollbar thumb, drawn at rest whenever its box overflows. Place it
+ * beside the scrolling element inside a `relative` parent, and hide the box's
+ * own scrollbar with `no-scrollbar`. Change `watch` when the box is swapped.
+ */
+export function ScrollThumb({
+  box,
+  axis = 'y',
+  watch,
+  className
+}: {
+  box: React.RefObject<HTMLElement | null>
+  axis?: 'x' | 'y'
+  watch?: unknown
+  className?: string
+}) {
+  const trackRef = React.useRef<HTMLDivElement>(null)
+  const thumbRef = React.useRef<HTMLDivElement>(null)
+  const drag = React.useRef<{ pointer: number; scroll: number } | null>(null)
+  const y = axis === 'y'
+
+  const measure = React.useCallback(() => {
+    const el = box.current
+    const track = trackRef.current
+    if (!el || !track) return null
+    const view = y ? el.clientHeight : el.clientWidth
+    const total = y ? el.scrollHeight : el.scrollWidth
+    const room = y ? track.clientHeight : track.clientWidth
+    const size = Math.max(MIN_THUMB_PX, (room * view) / total)
+    return { el, travel: total - view, room, size }
+  }, [box, y])
+
+  // Written straight to the DOM: chat scrolls far too often to render for it.
+  React.useLayoutEffect(() => {
+    const el = box.current
+    const track = trackRef.current
+    const thumb = thumbRef.current
+    if (!el || !track || !thumb) return
+    const place = () => {
+      const travel = y ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
+      track.style.visibility = travel > 2 ? 'visible' : 'hidden'
+      const m = measure()
+      if (!m || travel <= 2) return
+      const at = ((y ? el.scrollTop : el.scrollLeft) / m.travel) * (m.room - m.size)
+      thumb.style[y ? 'height' : 'width'] = `${m.size}px`
+      thumb.style.transform = y ? `translateY(${at}px)` : `translateX(${at}px)`
     }
-    const size = new ResizeObserver(measure)
-    const watch = () => {
+    const size = new ResizeObserver(place)
+    const observe = () => {
       size.disconnect()
       size.observe(el)
       for (const child of el.children) size.observe(child)
-      measure()
+      place()
     }
-    const children = new MutationObserver(watch)
-    watch()
+    const children = new MutationObserver(observe)
+    observe()
     children.observe(el, { childList: true })
-    el.addEventListener('scroll', measure, { passive: true })
+    el.addEventListener('scroll', place, { passive: true })
     return () => {
       size.disconnect()
       children.disconnect()
-      el.removeEventListener('scroll', measure)
+      el.removeEventListener('scroll', place)
     }
-  }, [ref, axis, key])
-  return edges
+  }, [box, y, watch, measure])
+
+  return (
+    <div
+      ref={trackRef}
+      aria-hidden
+      className={cn('pointer-events-none invisible absolute z-10', y ? 'inset-y-0.5 right-0 w-2' : 'inset-x-0.5 bottom-0 h-2', className)}
+    >
+      <div
+        ref={thumbRef}
+        data-scroll-thumb
+        className={cn('group/thumb pointer-events-auto flex touch-none', y ? 'w-full justify-center' : 'h-full items-center')}
+        onPointerDown={(e) => {
+          const el = box.current
+          if (e.button !== 0 || !el) return
+          e.preventDefault()
+          e.stopPropagation()
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = { pointer: y ? e.clientY : e.clientX, scroll: y ? el.scrollTop : el.scrollLeft }
+        }}
+        onPointerMove={(e) => {
+          const m = measure()
+          if (!drag.current || !m) return
+          const moved = (y ? e.clientY : e.clientX) - drag.current.pointer
+          const next = drag.current.scroll + (moved / Math.max(1, m.room - m.size)) * m.travel
+          if (y) m.el.scrollTop = next
+          else m.el.scrollLeft = next
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+        onWheel={(e) => box.current?.scrollBy(e.deltaX, e.deltaY)}
+      >
+        <span
+          className={cn(
+            'rounded-full bg-[#6b6a63] transition-colors group-hover/thumb:bg-[#93918a] group-active/thumb:bg-[#93918a]',
+            y ? 'h-full w-1' : 'h-1 w-full'
+          )}
+        />
+      </div>
+    </div>
+  )
 }
 
-/** Fades the edges of a sideways scroller that has more to show. */
-export function edgeFade({ start, end }: { start: boolean; end: boolean }): React.CSSProperties | undefined {
-  if (!start && !end) return undefined
-  return { maskImage: `linear-gradient(to right, ${start ? 'transparent, #000 24px' : '#000'}, ${end ? '#000 calc(100% - 24px), transparent' : '#000'})` }
-}
-
-/**
- * The scrolling body of every pane. While content continues below, the bottom
- * edge fades and a chevron says so, even when the cut falls between two rows.
- */
+/** The scrolling body of every pane. */
 export function ScrollPane({ className, children }: { className?: string; children: React.ReactNode }) {
   const ref = React.useRef<HTMLDivElement>(null)
-  const { end } = useOverflow(ref)
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={ref} className="@container min-h-0 flex-1 overflow-y-auto">
+      <div ref={ref} className="no-scrollbar @container min-h-0 flex-1 overflow-y-auto">
         <div className={cn('flex min-h-full flex-col', className)}>{children}</div>
       </div>
-      {end && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-linear-to-t from-background from-35% to-transparent">
-          {/* Pointer shortcut only: the keyboard already scrolls by moving focus. */}
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label="Scroll down"
-            data-tooltip-title="More below"
-            onClick={() => ref.current?.scrollBy({ top: ref.current.clientHeight * 0.8, behavior: 'smooth' })}
-            className="pointer-events-auto flex h-6 w-12 items-center justify-center text-muted-foreground hover:text-foreground"
-          >
-            <IconChevronDown className="size-4" />
-          </button>
-        </div>
-      )}
+      <ScrollThumb box={ref} />
     </div>
   )
 }

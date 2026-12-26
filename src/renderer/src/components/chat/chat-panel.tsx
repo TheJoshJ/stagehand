@@ -9,6 +9,7 @@ import { viewerCardUrlFor } from '@/lib/viewer-card'
 import { EMPTY_EMOTE_CATALOG, useDashboard } from '@/state/dashboard'
 import { resolveEnabledEmotes, useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { ScrollThumb } from '@/components/ui/scroll-pane'
 import { Spinner } from '@/components/ui/spinner'
 import { ChatMessageRow, type ChatModActions } from '@/components/chat/chat-message-row'
 import { useLinkHoverPreview } from '@/components/chat/link-preview-card'
@@ -489,7 +490,7 @@ function ChatView({
         <div
           ref={scrollRef}
           onScroll={onScroll}
-          className="absolute inset-0 overflow-y-auto [overflow-anchor:none]"
+          className="no-scrollbar absolute inset-0 overflow-y-auto [overflow-anchor:none]"
           // Saved sizes include half pixels; whole ones keep text on the type scale and crisp.
           style={{ fontSize: Math.round(chatFontSize) }}
           role="log"
@@ -533,6 +534,8 @@ function ChatView({
           )}
         </div>
 
+        <ScrollThumb box={scrollRef} className="w-1.5" />
+
         {preview.layer}
 
         {paused && (
@@ -564,7 +567,7 @@ function ChatView({
               onClick={() => openSettings()}
               className="ml-auto h-6 shrink-0 rounded-[3px] px-1.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
             >
-              Sign in to chat
+              Connect Twitch
             </button>
           )}
         </div>
@@ -656,7 +659,7 @@ function ChatView({
               onToggle={() => setPickerOpen((o) => !o)}
               buttonRef={emoteButtonRef}
             />
-            <Button type="submit" variant="secondary" size="icon" className="size-9" disabled={!draft.trim() || sending || !connected} aria-label="Send message">
+            <Button type="submit" size="icon" className="size-9" disabled={!draft.trim() || sending || !connected} aria-label="Send message">
               {sending ? <Spinner className="text-current" /> : <IconSend />}
             </Button>
           </form>

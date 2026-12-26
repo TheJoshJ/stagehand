@@ -1,7 +1,7 @@
 import { ObsPanel, ObsSettingsButton } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
-  IconAlertTriangle,
+  IconAlertCircle,
   IconBrandTwitch,
   IconExternalLink,
   IconLoader2,
@@ -21,7 +21,7 @@ import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { edgeFade, useOverflow } from '@/components/ui/scroll-pane'
+import { ScrollThumb } from '@/components/ui/scroll-pane'
 import { UserCard } from '@/components/chat/user-card'
 import {
   ChannelChatHeaderActions,
@@ -320,7 +320,6 @@ function onTabStripKeyDown(e: React.KeyboardEvent<HTMLElement>) {
 
 function PaneHeader({ node }: { node: PaneNode }) {
   const stripRef = React.useRef<HTMLDivElement>(null)
-  const sideways = useOverflow(stripRef, 'x', node.tabs.length > 0)
   const label = usePaneLabel(node)
   const { locked, paneCount } = useLayout()
   const draggingPanel = useDraggingPanelId()
@@ -333,25 +332,27 @@ function PaneHeader({ node }: { node: PaneNode }) {
     >
       {node.tabs.length > 0 && (
         // Tabs give way first (shrink, then scroll); the actions never move over them.
-        <div
-          ref={stripRef}
-          role="tablist"
-          aria-label={`${label} pane tabs`}
-          onKeyDown={onTabStripKeyDown}
-          style={edgeFade(sideways)}
-          className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
-        >
-          {node.tabs.map((tab) => (
-            <DockTab
-              key={tab}
-              paneId={node.id}
-              panelId={tab}
-              active={tab === node.activeTab}
-              canClose={canClose}
-              draggable={!locked}
-              dragging={draggingPanel === tab}
-            />
-          ))}
+        <div className="relative -mb-px flex min-w-0 flex-1">
+          <div
+            ref={stripRef}
+            role="tablist"
+            aria-label={`${label} pane tabs`}
+            onKeyDown={onTabStripKeyDown}
+            className="no-scrollbar flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden"
+          >
+            {node.tabs.map((tab) => (
+              <DockTab
+                key={tab}
+                paneId={node.id}
+                panelId={tab}
+                active={tab === node.activeTab}
+                canClose={canClose}
+                draggable={!locked}
+                dragging={draggingPanel === tab}
+              />
+            ))}
+          </div>
+          <ScrollThumb box={stripRef} axis="x" className="-top-1 bottom-auto h-1.5" />
         </div>
       )}
       {empty && (
@@ -446,13 +447,13 @@ function ViewerCardView({
     return (
       <EmptyState
         icon={<IconBrandTwitch />}
-        title="Sign in to the Twitch website"
+        title="Sign in to twitch.tv"
         description={`Sign in once to view full chat history, mod actions and mod comments for @${userName}.`}
         actions={
           <>
             <Button size="sm" variant="outline" disabled={signingIn} onClick={() => void signIn()}>
               {signingIn ? <IconLoader2 className="animate-spin" /> : <IconBrandTwitch />}
-              Sign in to Twitch
+              Sign in to twitch.tv
             </Button>
             <Button size="sm" variant="ghost" onClick={() => void window.stagehand.window.openExternal(url)}>
               Open in browser
@@ -467,7 +468,7 @@ function ViewerCardView({
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         {error ? (
           <>
-            <IconAlertTriangle className="size-5 text-danger" />
+            <IconAlertCircle className="size-5 text-danger" />
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">Viewer Card failed to load</p>
               <p className="max-w-xs text-xs break-words text-muted-foreground">{error}</p>

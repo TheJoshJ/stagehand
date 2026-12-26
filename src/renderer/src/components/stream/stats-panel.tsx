@@ -10,7 +10,7 @@ import { useNow } from '@/hooks/use-now'
 import { useStreamTimes } from '@/hooks/use-clock'
 import { useDashboard } from '@/state/dashboard'
 import { ObsDisconnected } from '@/components/stream/obs-panel'
-import { PopoutSignInLink } from '@/components/stream/twitch-connect'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -171,14 +171,25 @@ const TONE_TEXT: Record<Tone, string> = {
 const BAR_ICON_BTN =
   'flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 data-popup-open:bg-hover data-popup-open:text-foreground'
 
+/** Height a reading gets before the chart is given any. */
+const ROW_PX = 40
+/** Group heading and padding around the readings. */
+const GROUP_PX = 40
+const PLOT_MAX_PX = 110
+const PLOT_MIN_PX = 44
+/** Everything in the chart section but the plot itself. */
+const CHART_FRAME_PX = 76
+/** Audience and OBS output sit side by side from here. */
+const WIDE_PX = 340
+
 /** One reading: label left, figure right, so every number in a column shares an edge. */
 function StatRow({ label, stat }: { label: string; stat: StatValue }) {
   return (
-    <div className="flex h-7 shrink-0 items-baseline justify-between gap-3 leading-7">
+    <div className="flex min-h-7 flex-1 items-center justify-between gap-3">
       <dt className="min-w-0 truncate text-xs text-muted-foreground">{label}</dt>
       <dd className="flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
         {stat.note && <span className="text-xs text-muted-foreground">{stat.note}</span>}
-        <span className={cn('text-base leading-7 font-semibold', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
+        <span className={cn('text-lg font-semibold', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
       </dd>
     </div>
   )
@@ -193,11 +204,11 @@ function StatGroup({ title, children }: { title: string; children: React.ReactNo
   )
 }
 
-/** Messages per clock minute since the first one Stagehand knows about, up to half an hour. Takes the height the readings leave. */
-function ChatRateChart({ perMinute, minutes }: { perMinute: number; minutes: ChatMinute[] }) {
+/** Messages per clock minute since the first one Stagehand knows about, up to half an hour. */
+function ChatRateChart({ perMinute, minutes, plotPx }: { perMinute: number; minutes: ChatMinute[]; plotPx: number }) {
   const peak = Math.max(1, ...minutes.map((m) => m.count))
   return (
-    <section className="flex min-h-[136px] flex-1 flex-col border-t border-border px-3 pt-2 pb-2 first:border-t-0">
+    <section className="flex shrink-0 flex-col border-t border-border px-3 pt-2 pb-3 first:border-t-0">
       <div className="flex h-7 shrink-0 items-baseline justify-between gap-3 leading-7">
         <h3 className="text-xs font-semibold text-foreground">Chat messages per minute</h3>
         <span className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
@@ -208,7 +219,9 @@ function ChatRateChart({ perMinute, minutes }: { perMinute: number; minutes: Cha
       <div
         role="img"
         aria-label={`Messages per minute since ${formatClock(minutes[0].start)}: ${minutes.map((m) => m.count).join(', ')}`}
-        className="mt-1 flex max-h-96 min-h-0 flex-1 gap-2 text-xs text-muted-foreground tabular-nums"
+        className="mt-1 flex gap-2 text-xs text-muted-foreground tabular-nums"
+        // 20px of it is the time axis.
+        style={{ height: plotPx + 20 }}
       >
         <div className="flex shrink-0 flex-col justify-between pb-5 text-right leading-none">
           <span>{fmt(peak)}</span>
@@ -268,7 +281,7 @@ function CustomizePopover({ labelled = false }: { labelled?: boolean }) {
             <span className="text-sm text-foreground">Hide viewers</span>
             <span className="text-xs text-muted-foreground">Stream without watching the number</span>
           </span>
-          <Switch size="sm" checked={!visible.viewers} onCheckedChange={(on) => setStat('viewers', !on)} />
+          <Switch size="sm" aria-label="Hide viewers" checked={!visible.viewers} onCheckedChange={(on) => setStat('viewers', !on)} />
         </label>
         <div className="flex flex-col py-1">
           {STAT_CATALOG.filter((s) => s.id !== 'viewers').map((s) => (
@@ -277,7 +290,7 @@ function CustomizePopover({ labelled = false }: { labelled?: boolean }) {
               className="flex cursor-pointer items-center justify-between gap-3 px-3 py-[5px] hover:bg-hover"
             >
               <span className="truncate text-sm text-foreground/90">{s.label}</span>
-              <Switch size="sm" checked={visible[s.id]} onCheckedChange={(on) => setStat(s.id, on)} />
+              <Switch size="sm" aria-label={s.label} checked={visible[s.id]} onCheckedChange={(on) => setStat(s.id, on)} />
             </label>
           ))}
         </div>
@@ -325,13 +338,23 @@ export function StatsHeaderActions() {
   )
 }
 
-/** Dockable stream stats: compact audience and OBS readings, then chat activity in the height that is left. */
+/** Dockable stream stats: the live figures first, then chat activity in the height they leave. */
 export function StatsPanel() {
   const { streamInfo, auth, obsTelemetry } = useDashboard()
   const { visible } = useStatVisibility()
   const { uptime, recording } = useStreamTimes()
   const now = useNow(2000)
   const rate = chatRate(now)
+  const [pane, setPane] = React.useState({ width: 0, height: 0 })
+  // A callback, because the measured element comes and goes with the empty state.
+  const paneRef = React.useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const measure = () => setPane((p) => (p.width === el.clientWidth && p.height === el.clientHeight ? p : { width: el.clientWidth, height: el.clientHeight }))
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const isDemo = auth.mode === 'demo'
   const signedOut = !isDemo && auth.status !== 'connected'
@@ -340,7 +363,8 @@ export function StatsPanel() {
   const obsUp = Boolean(telemetry?.connected)
   const obsStreaming = obsUp && Boolean(telemetry?.streaming)
 
-  const values: Record<Exclude<StatId, 'chatRate'>, StatValue> = {
+  const values: Record<StatId, StatValue> = {
+    chatRate: { value: fmt(rate.perMinute), note: 'per min' },
     viewers: streamInfo.isLive ? { value: fmt(streamInfo.viewerCount) } : DASH,
     uptime: uptime ? { value: uptime } : DASH,
     bitrate:
@@ -364,10 +388,34 @@ export function StatsPanel() {
 
   const audience = STAT_CATALOG.filter((s) => visible[s.id] && !s.obs && s.id !== 'chatRate')
   const output = STAT_CATALOG.filter((s) => visible[s.id] && s.obs)
-  const chart = visible.chatRate && !signedOut
-  const rows = (list: readonly StatDef[]) => (
-    <dl>{list.map((s) => s.id !== 'chatRate' && <StatRow key={s.id} label={s.label} stat={values[s.id]} />)}</dl>
-  )
+  // The figures take their room first. The chart gets the rest, up to a cap and never
+  // more than the figures have; with too little left it becomes one more figure.
+  const groups = [audience, output].filter((g) => g.length)
+  const figuresPx = !groups.length
+    ? 0
+    : pane.width >= WIDE_PX
+      ? GROUP_PX + Math.max(...groups.map((g) => g.length)) * ROW_PX
+      : groups.reduce((px, g) => px + GROUP_PX + g.length * ROW_PX, 0)
+  const spare = pane.height - CHART_FRAME_PX
+  const plotPx = Math.floor(groups.length ? Math.min(PLOT_MAX_PX, spare - figuresPx, spare / 2) : Math.min(PLOT_MAX_PX, Math.max(PLOT_MIN_PX, spare)))
+  const wantsRate = visible.chatRate && !signedOut
+  const chart = wantsRate && plotPx >= PLOT_MIN_PX
+  const figures = wantsRate && !chart ? [...audience, ...STAT_CATALOG.filter((s) => s.id === 'chatRate')] : audience
+  const columns = pane.width >= WIDE_PX && figures.length > 0 && output.length > 0 && !signedOut && obsUp
+  const rows = (list: readonly StatDef[]) => {
+    // Side by side, the shorter group keeps the other's row height so the readings line up.
+    const missing = columns ? Math.max(figures.length, output.length) - list.length : 0
+    return (
+      <>
+        <dl className="flex flex-col" style={{ flex: `${list.length} 1 0%` }}>
+          {list.map((s) => (
+            <StatRow key={s.id} label={s.label} stat={values[s.id]} />
+          ))}
+        </dl>
+        {missing > 0 && <div aria-hidden style={{ flex: `${missing} 1 0%` }} />}
+      </>
+    )
+  }
 
   if (!audience.length && !output.length && !visible.chatRate) {
     return (
@@ -380,44 +428,38 @@ export function StatsPanel() {
     )
   }
 
+  if (signedOut && !audience.length && !output.length) {
+    return <EmptyState title={<><ConnectTwitchLink /> to see your chat rate.</>} />
+  }
+
   return (
-    <ScrollPane>
-      {(audience.length > 0 || output.length > 0) && (
-        <div
-          className={cn(
-            'flex flex-col divide-y divide-border @[340px]:flex-row @[340px]:divide-x @[340px]:divide-y-0',
-            !chart && 'flex-1'
-          )}
-        >
-          {audience.length > 0 && (
-            <StatGroup title="Audience">
-              {signedOut ? (
-                <EmptyState
-                  inline
-                  className="flex-1"
-                  title="Viewers, followers and subscribers appear here."
-                  actions={<PopoutSignInLink />}
-                />
-              ) : (
-                rows(audience)
-              )}
-            </StatGroup>
-          )}
-          {output.length > 0 && (
-            <StatGroup title="OBS output">
-              {obsUp ? (
-                rows(output)
-              ) : (
-                <div className="flex flex-1 flex-col justify-center">
-                  <ObsDisconnected inline />
-                </div>
-              )}
-            </StatGroup>
-          )}
-        </div>
-      )}
-      {chart && <ChatRateChart {...rate} />}
-    </ScrollPane>
+    <div ref={paneRef} className="flex min-h-0 flex-1 flex-col">
+      <ScrollPane>
+        {(figures.length > 0 || output.length > 0) && (
+          <div className="flex flex-1 flex-col divide-y divide-border @[340px]:flex-row @[340px]:divide-x @[340px]:divide-y-0">
+            {figures.length > 0 && (
+              <StatGroup title="Audience">
+                {signedOut ? (
+                  <EmptyState inline className="flex-1" title={<><ConnectTwitchLink /> to see viewers, followers and subscribers.</>} />
+                ) : (
+                  rows(figures)
+                )}
+              </StatGroup>
+            )}
+            {output.length > 0 && (
+              <StatGroup title="OBS output">
+                {obsUp ? (
+                  rows(output)
+                ) : (
+                  <ObsDisconnected panelId="stats" />
+                )}
+              </StatGroup>
+            )}
+          </div>
+        )}
+        {chart && <ChatRateChart {...rate} plotPx={plotPx} />}
+      </ScrollPane>
+    </div>
   )
 }
 

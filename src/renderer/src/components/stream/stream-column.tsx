@@ -1,5 +1,4 @@
 import type * as React from 'react'
-import { IconLock } from '@tabler/icons-react'
 
 import { connectionView, TONE_DOT } from '@/lib/connection'
 import { cn } from '@/lib/utils'
@@ -11,7 +10,7 @@ import { ChatModesCard } from '@/components/stream/chat-modes-card'
 import { StreamOutput } from '@/components/stream/obs-panel'
 import { QuickActionsCard } from '@/components/stream/quick-actions-card'
 import { StreamInfoCard } from '@/components/stream/stream-info-card'
-import { PopoutSignInLink } from '@/components/stream/twitch-connect'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 
 /**
  * Go live (with OBS connected), stream info, quick actions and chat modes.
@@ -20,21 +19,12 @@ import { PopoutSignInLink } from '@/components/stream/twitch-connect'
 export function StreamColumn({ style, embedded = false }: { style?: React.CSSProperties; embedded?: boolean }) {
   const { auth, obs } = useDashboard()
   const { readOnly } = connectionView(auth)
-  const expired = auth.status === 'error'
 
   const body = (
     <ScrollPane>
       {obs?.status === 'connected' && <StreamOutput obs={obs} />}
       {readOnly ? (
-        <EmptyState
-          icon={<IconLock />}
-          title={
-            expired
-              ? 'Your Twitch session expired. Reconnect to manage your stream.'
-              : 'Your title, tags, ads and chat modes appear here.'
-          }
-          actions={<PopoutSignInLink />}
-        />
+        <EmptyState title={<><ConnectTwitchLink /> to edit your title, tags, ads and chat modes.</>} />
       ) : (
         <>
           <StreamInfoCard />

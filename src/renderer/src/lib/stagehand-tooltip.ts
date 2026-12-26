@@ -9,6 +9,7 @@ import type { TooltipPayload, TooltipSide } from '@shared/types'
  *
  * Opt in with rich attributes:
  *   data-tooltip-title, data-tooltip-desc?, data-tooltip-hint?, data-tooltip-side?
+ *   data-tooltip-delay? (ms, never shortened: for large passive areas such as a chat row)
  * or just use a plain `title` attribute — it is intercepted (moved to `data-st-title`)
  * the moment the element is hovered/focused, so the native tooltip never renders.
  */
@@ -181,7 +182,10 @@ function activate(el: HTMLElement, source: Source): void {
   state.source = source
   state.suppressed = false
   // While warm the previous tooltip stays up and is swapped in place — no flicker.
-  state.timer = setTimeout(showActive, warm ? WARM_DELAY_MS : SHOW_DELAY_MS)
+  const own = Number(el.getAttribute('data-tooltip-delay'))
+  // A slow target must not keep its neighbour's tooltip up while it waits.
+  if (own) hideVisible()
+  state.timer = setTimeout(showActive, own || (warm ? WARM_DELAY_MS : SHOW_DELAY_MS))
 }
 
 function deactivate(): void {

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   IconAdjustmentsHorizontal,
+  IconAlertCircle,
   IconBroadcast,
   IconLayoutColumns,
   IconLayoutRows,
   IconPencil,
   IconPlayerStopFilled,
-  IconPlugConnectedX,
   IconVolume,
   IconVolumeOff
 } from '@tabler/icons-react'
@@ -16,9 +16,9 @@ import { useStreamTimes } from '@/hooks/use-clock'
 import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/components/ui/empty-state'
+import { EmptyState, InlineLink } from '@/components/ui/empty-state'
 import { Section } from '@/components/ui/panel'
-import { edgeFade, ScrollPane, useOverflow } from '@/components/ui/scroll-pane'
+import { ScrollPane, ScrollThumb } from '@/components/ui/scroll-pane'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
@@ -105,7 +105,7 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
           <Button
             size="lg"
             className="min-w-32 font-semibold"
-            variant={t.streaming ? (armed ? 'destructive' : 'outline') : armed ? 'warning' : 'default'}
+            variant={t.streaming ? (armed ? 'destructive' : 'outline') : armed ? 'warning' : 'live'}
             disabled={pending !== undefined}
             onClick={() => void run(action)}
           >
@@ -116,7 +116,7 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
       </div>
       {!t.streaming && !t.recording && (
         <label className="mt-2.5 flex min-h-6 w-fit cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <Switch size="sm" checked={obs.prefs.alsoRecord} onCheckedChange={alsoRecord => void prefs({alsoRecord})} />
+          <Switch size="sm" aria-label="Record when going live" checked={obs.prefs.alsoRecord} onCheckedChange={alsoRecord => void prefs({alsoRecord})} />
           Record when going live
         </label>
       )}
@@ -254,7 +254,7 @@ function Channel({ input, vertical }: { input: ObsInput; vertical: boolean }) {
       {muted ? <IconVolumeOff /> : <IconVolume />}
     </Button>
   )
-  const label = <span className={cn('min-w-0 text-xs font-medium', vertical ? 'flex h-8 w-full items-center justify-center text-center' : 'truncate')} title={name}>{vertical ? <span className="line-clamp-2 leading-4 break-words">{name}</span> : name}</span>
+  const label = <span className={cn('min-w-0 text-xs font-medium', vertical ? 'flex h-8 w-full shrink-0 items-center justify-center text-center' : 'truncate')} title={name}>{vertical ? <span className="line-clamp-2 leading-4 break-words">{name}</span> : name}</span>
   const readout = (
     <span className={cn('shrink-0 text-xs whitespace-nowrap tabular-nums', muted ? 'text-warn' : 'text-muted-foreground')}>
       {muted ? 'Muted' : (value <= SILENT_DB ? '−∞' : value.toFixed(1)) + ' dB'}
@@ -302,7 +302,6 @@ function Mixer({ obs }: { obs: ObsState }) {
   const { vertical, pinned, hidden, scope, audio } = obs.prefs
   const box = useRef<HTMLDivElement>(null)
   const [edit,setEdit] = useState(false)
-  const sideways = useOverflow(box, 'x', edit)
   useEffect(() => window.stagehand.obs.onMeters(levels => {
     box.current?.querySelectorAll<HTMLElement>('[data-meter]').forEach(bar => {
       bar.style.setProperty('--level', String(levels[bar.dataset.meter!] || 0))
@@ -347,47 +346,56 @@ function Mixer({ obs }: { obs: ObsState }) {
           </label>
         </div>
       )) : (
-        <div ref={box} style={edgeFade(sideways)} className={cn(vertical && inputs.length > 0 ? 'flex max-h-[460px] min-h-[260px] flex-1 gap-2 overflow-x-auto' : 'flex flex-col')}>
-          {inputs.map(input => <Channel key={input.name} input={input} vertical={vertical} />)}
-          {!inputs.length && (
-            <EmptyState
-              inline
-              title={obs.inputs.length ? 'No inputs to show' : 'No audio inputs in OBS'}
-              description={obs.inputs.length ? 'Every input is hidden or outside the current scene.' : 'Add an audio source in OBS and it appears here.'}
-              actions={obs.inputs.length > 0 && <Button size="sm" variant="outline" onClick={() => prefs({scope:'all',hidden:[]})}>Show all inputs</Button>}
-            />
-          )}
+        <div className={cn('relative flex flex-1 flex-col', vertical && inputs.length > 0 && 'max-h-[460px] min-h-[260px]')}>
+          <div ref={box} className={cn(vertical && inputs.length > 0 ? 'no-scrollbar flex min-h-0 flex-1 gap-2 overflow-x-auto pb-2.5' : 'flex flex-col')}>
+            {inputs.map(input => <Channel key={input.name} input={input} vertical={vertical} />)}
+            {!inputs.length && (
+              <EmptyState
+                inline
+                title={obs.inputs.length ? 'No inputs to show' : 'No audio inputs in OBS'}
+                description={obs.inputs.length ? 'Every input is hidden or outside the current scene.' : 'Add an audio source in OBS and it appears here.'}
+                actions={obs.inputs.length > 0 && <Button size="sm" variant="outline" onClick={() => prefs({scope:'all',hidden:[]})}>Show all inputs</Button>}
+              />
+            )}
+          </div>
+          <ScrollThumb box={box} axis="x" />
         </div>
       )}
     </Section>
   )
 }
 
+const OBS_PURPOSE: Record<ObsPanelId | 'stats', string> = {
+  obs: 'to go live, switch scenes and mix audio',
+  'obs-scenes': 'to switch scenes',
+  'obs-audio': 'to mix your audio',
+  'obs-outputs': 'to go live, record and save replays',
+  stats: 'to see bitrate, FPS and dropped frames'
+}
+
 /** Shown wherever a panel needs OBS and it is not connected. */
-export function ObsDisconnected({ inline }: { inline?: boolean }) {
+export function ObsDisconnected({ panelId }: { panelId: ObsPanelId | 'stats' }) {
   const { obs } = useDashboard()
   const { openSettings } = useShell()
-  const connecting = obs?.status === 'connecting'
-  const retry = Boolean(obs?.configured) && !connecting
+  if (obs?.status === 'connecting') return <EmptyState title="Connecting to OBS Studio…" />
+  // Set up before: connect in place. Otherwise the address and password come first.
+  const connect = () => (obs?.configured ? void window.stagehand.obs.connect().catch(failure) : openSettings())
   return (
     <EmptyState
-      inline={inline}
-      icon={inline ? undefined : <IconPlugConnectedX />}
-      title={connecting ? 'Connecting to OBS Studio…' : inline && !obs?.error ? 'Bitrate, FPS and dropped frames appear here.' : 'OBS Studio is not connected'}
-      description={obs?.error || (inline ? undefined : 'Connect it to go live, switch scenes and mix audio from here.')}
-      actions={
-        <>
-          {retry && <Button size="sm" variant="outline" onClick={() => window.stagehand.obs.connect().catch(failure)}>Try again</Button>}
-          <Button size="sm" variant={inline ? 'link' : retry ? 'ghost' : 'outline'} onClick={openSettings}>{retry ? 'OBS settings' : 'Connect OBS'}</Button>
-        </>
-      }
+      title={<><InlineLink onClick={connect}>Connect OBS</InlineLink> {OBS_PURPOSE[panelId]}.</>}
+      actions={obs?.error && (
+        <p role="alert" className="max-w-[300px] text-xs leading-relaxed break-words text-danger">
+          <IconAlertCircle aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
+          {obs.error} <InlineLink onClick={openSettings}>OBS settings</InlineLink>
+        </p>
+      )}
     />
   )
 }
 
 export function ObsPanel({ panelId }: { panelId: ObsPanelId }) {
   const { obs } = useDashboard()
-  if (obs?.status !== 'connected') return <ObsDisconnected />
+  if (obs?.status !== 'connected') return <ObsDisconnected panelId={panelId} />
   const all = panelId === 'obs'
   return (
     <ScrollPane className={cn(obs.prefs.compact && '[&>section]:py-1.5')}>

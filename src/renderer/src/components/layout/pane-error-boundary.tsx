@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAlertTriangle, IconCheck, IconCopy, IconRefresh } from '@tabler/icons-react'
+import { IconAlertCircle, IconCheck, IconCopy, IconRefresh } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -52,7 +52,7 @@ function ErrorFallback({
         className
       )}
     >
-      <IconAlertTriangle className="size-5 text-danger" />
+      <IconAlertCircle className="size-5 text-danger" />
       <div className="space-y-1">
         <p className="text-sm font-medium text-foreground">{title}</p>
         <p className="line-clamp-1 max-w-xs text-xs break-words text-muted-foreground" title={message}>

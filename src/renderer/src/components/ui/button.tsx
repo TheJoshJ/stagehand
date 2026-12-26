@@ -8,14 +8,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // The one action to take next. Disabled drops the crimson, so it never reads as an error.
+        /** Light fill: the one action to take next. */
         default:
-          'bg-primary text-primary-foreground hover:bg-[#d63c3c] active:bg-[#b42a2a] disabled:border-border disabled:bg-raised disabled:text-muted-foreground disabled:opacity-80',
+          'bg-secondary text-secondary-foreground hover:bg-secondary/85 active:bg-secondary/75 disabled:border-border disabled:bg-raised disabled:text-muted-foreground disabled:opacity-80',
+        /** Crimson: Go live, and nothing else. */
+        live: 'bg-primary text-primary-foreground hover:bg-[#d63c3c] active:bg-[#b42a2a] disabled:border-border disabled:bg-raised disabled:text-muted-foreground disabled:opacity-80',
         outline:
           'border-strong/80 bg-raised text-foreground hover:border-strong hover:bg-hover active:bg-hover',
-        /** Light fill: a local commit (send, save a card) beside a pane's crimson action. */
-        secondary:
-          'bg-secondary text-secondary-foreground hover:bg-secondary/85 disabled:border-border disabled:bg-raised disabled:text-muted-foreground disabled:opacity-80',
         ghost: 'text-muted-foreground hover:bg-hover hover:text-foreground active:bg-hover',
         subtle: 'bg-hover text-foreground hover:bg-hover active:bg-hover',
         destructive:

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import {
-  IconAlertTriangle,
+  IconAlertCircle,
   IconMessage,
   IconMessageOff,
   IconPlayerPlayFilled,
@@ -33,7 +33,7 @@ interface ShelfNotice {
   label: string
   desc: string
   action: () => void
-  tone: 'warn' | 'quiet'
+  tone: 'warn' | 'quiet' | 'error'
 }
 
 export function ChannelShelf({
@@ -217,23 +217,23 @@ export function ChannelShelf({
 
   const notice: ShelfNotice | null = !signedIn
     ? {
-        label: 'Sign in to load follows',
-        desc: 'Connect Twitch in Settings to see your live follows & subs here. You can still search any live channel.',
+        label: 'Connect Twitch',
+        desc: 'Connect Twitch to see your live follows & subs here. You can still search any live channel.',
         action: onOpenSettings,
         tone: 'warn'
       }
     : directory?.missingFollowsScope
       ? {
-          label: 'Reconnect Twitch to load follows',
+          label: 'Reconnect Twitch',
           desc: 'Stagehand needs the follows permission to list your followed channels.',
           action: onOpenSettings,
           tone: 'warn'
         }
       : error && !directory
-        ? { label: 'Couldn’t load follows', desc: error, action: onRefresh, tone: 'warn' }
+        ? { label: 'Couldn’t load follows', desc: error, action: onRefresh, tone: 'error' }
         : directory?.missingSubsScope
           ? {
-              label: 'Reconnect for subs',
+              label: 'Reconnect Twitch',
               desc: 'Reconnect Twitch in Settings to highlight the channels you’re subscribed to.',
               action: onOpenSettings,
               tone: 'quiet'
@@ -325,7 +325,7 @@ export function ChannelShelf({
                 : 'hidden text-muted-foreground/80 hover:text-foreground @[560px]:flex'
             )}
           >
-            {notice.tone === 'warn' && <IconAlertTriangle className="size-3 shrink-0" />}
+            {notice.tone === 'error' && <IconAlertCircle className="size-3.5 shrink-0" />}
             <span className="hidden underline decoration-dotted underline-offset-2 @[480px]:inline">
               {notice.label}
             </span>
