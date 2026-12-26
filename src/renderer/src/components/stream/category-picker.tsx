@@ -99,7 +99,7 @@ export function CategoryPicker({
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search categories…"
+            placeholder="Search categories"
             aria-label="Search categories"
             spellCheck={false}
             className="h-9 w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"

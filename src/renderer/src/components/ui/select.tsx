@@ -9,7 +9,7 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
-      className={cn('flex min-w-0 flex-1 items-center gap-1.5 truncate text-left', className)}
+      className={cn('flex min-w-0 flex-1 items-center gap-1.5 truncate text-left tabular-nums', className)}
       {...props}
     />
   )

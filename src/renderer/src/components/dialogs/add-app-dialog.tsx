@@ -160,7 +160,7 @@ function HeroIconPicker({ value, onChange }: { value: string; onChange: (name: s
           aria-label="Search icons"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={`Search ${Math.floor(HERO_ICON_LIST.length / 100) * 100}+ icons…`}
+          placeholder={`Search ${Math.floor(HERO_ICON_LIST.length / 100) * 100}+ icons`}
           className="pl-8"
         />
       </div>

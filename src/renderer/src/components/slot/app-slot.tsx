@@ -582,7 +582,7 @@ export function AppsLauncher() {
                   setQuery('')
                 }
               }}
-              placeholder="Filter apps…"
+              placeholder="Filter apps"
               className="h-6 rounded-[5px] pr-6 pl-7 text-xs"
             />
             {query && (

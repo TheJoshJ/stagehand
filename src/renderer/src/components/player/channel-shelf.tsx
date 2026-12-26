@@ -285,7 +285,7 @@ export function ChannelShelf({
               }
             }}
             aria-label="Search live channels or enter a Twitch username"
-            placeholder="Search live channels or enter username…"
+            placeholder="Search live channels or enter a username"
             className={cn(
               'h-7 w-full min-w-0 rounded-[5px] border border-border bg-panel pl-7 text-xs text-foreground select-text',
               'transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80',

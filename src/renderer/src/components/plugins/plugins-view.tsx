@@ -453,7 +453,7 @@ export function PluginsView() {
                         setQuery('')
                       }
                     }}
-                    placeholder={tab === 'installed' ? 'Search installed…' : 'Search plugins…'}
+                    placeholder={tab === 'installed' ? 'Search installed' : 'Search plugins'}
                     className="h-7 pr-7 pl-7 text-xs"
                   />
                   {query && (

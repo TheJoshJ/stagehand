@@ -204,7 +204,7 @@ function LayoutPresets({ current }: { current: CurrentLayout }) {
             ref={inputRef}
             value={name}
             maxLength={MAX_PRESET_NAME}
-            placeholder="Layout name…"
+            placeholder="Layout name"
             aria-label="Layout name"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
