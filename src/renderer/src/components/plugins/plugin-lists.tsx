@@ -216,7 +216,9 @@ export function InstalledView({
         {counts.setup > 0 && (
           <>
             <span aria-hidden>·</span>
-            <span className="text-warn">{counts.setup} awaiting setup</span>
+            <span className="inline-flex items-center gap-1 text-warn">
+              <IconAlertTriangle className="size-3.5" /> {counts.setup} awaiting setup
+            </span>
           </>
         )}
         {pending.length === 0 && (

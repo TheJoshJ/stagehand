@@ -40,9 +40,6 @@
   clip-path: inset(0 var(--unlit) 0 0);
 }
 .obs-fader[data-muted='true'] .obs-meter {
-  background: #2c2c2a;
-}
-.obs-fader[data-muted='true'] .obs-meter i {
   filter: grayscale(1);
 }
 .obs-scale {
