@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconPuzzle } from '@tabler/icons-react'
+import { IconAlertTriangle, IconPuzzle } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
@@ -7,20 +7,11 @@ import type { InstalledPluginView, PluginFeedEntry } from '@shared/plugin-types'
 
 import { PLUGIN_STATUS_STYLE } from './plugin-helpers'
 
-export function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <h3 className="text-[12px] font-medium text-foreground/90">{children}</h3>
-      {aside}
-    </div>
-  )
-}
-
 export function Tag({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <span
       className={cn(
-        'truncate rounded-[4px] border border-[#2a2a28] bg-[#1a1a18] px-2 py-0.5 text-[11px] leading-[1.35] text-muted-foreground',
+        'truncate rounded-[4px] border border-border bg-raised px-2 py-0.5 text-xs leading-[1.35] text-muted-foreground',
         className
       )}
     >
@@ -34,13 +25,14 @@ export function PluginIcon({ icon, className }: { icon: PluginFeedEntry['icon'];
 }
 
 export function StatusDot({ plugin }: { plugin: InstalledPluginView }) {
+  if (plugin.enabled && plugin.status === 'error') return <IconAlertTriangle aria-hidden className="size-4 text-danger" />
   const dot = plugin.enabled ? PLUGIN_STATUS_STYLE[plugin.status].dot : 'bg-muted-foreground/40'
   return <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} />
 }
 
 export function BuiltInTag() {
   return (
-    <span className="shrink-0 rounded-[4px] border border-[#2f2f2d] px-1 py-px text-[11px] leading-[1.3] font-medium tracking-wide text-muted-foreground uppercase">
+    <span className="shrink-0 rounded-[4px] border border-strong px-1 py-px text-xs leading-[1.3] font-medium tracking-wide text-muted-foreground uppercase">
       Built-in
     </span>
   )
@@ -56,8 +48,8 @@ export function FlatTab({ active, onClick, children }: { active: boolean; onClic
       tabIndex={active ? 0 : -1}
       onClick={onClick}
       className={cn(
-        'relative -mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-0.5 text-[13px] font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:text-foreground',
-        active ? 'border-primary text-[#faf9f5]' : 'border-transparent text-muted-foreground hover:text-foreground'
+        'relative -mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-0.5 text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:text-foreground',
+        active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
       )}
     >
       {children}

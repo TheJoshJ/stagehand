@@ -7,7 +7,7 @@ import {
   IconKeyboard,
   IconMessage,
   IconPencil,
-  IconRefresh,
+  IconDownload,
   IconSend,
   IconPlugConnected,
   IconShieldCheck,
@@ -22,7 +22,7 @@ import { Spinner } from '@/components/ui/spinner'
 import type { PluginInstallPreview, PluginPermission } from '@shared/plugin-types'
 
 import { permissionReviewRows, sourceSummary, type IconComponent } from './plugin-helpers'
-import { SectionTitle } from './plugin-primitives'
+import { Section } from '@/components/ui/panel'
 
 const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; note?: string }> = {
   'twitch:events:read': { label: 'Read Twitch stream events (subs, redemptions, bits, raids)', Icon: IconBolt },
@@ -40,7 +40,7 @@ const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; n
   overlay: { label: 'Serve local OBS browser source overlays (127.0.0.1)', Icon: IconBroadcast },
   hotkeys: {
     label: 'Global keyboard shortcuts',
-    note: 'Register system-wide hotkeys that trigger plugin actions while other apps are focused',
+    note: 'Trigger plugin actions with system-wide hotkeys while Stagehand is in the background',
     Icon: IconKeyboard
   },
   'obs:read': { label: 'Read OBS scenes, audio, outputs and events', Icon: IconBroadcast },
@@ -72,7 +72,7 @@ export function PermissionLine({
     label = (
       <>
         Outbound requests to{' '}
-        <code className="font-mono text-[11px] text-foreground">{permission.slice('network:'.length)}</code>
+        <code className="font-mono text-xs text-foreground">{permission.slice('network:'.length)}</code>
       </>
     )
   } else if (STATIC_PERMISSIONS[permission]) {
@@ -84,21 +84,21 @@ export function PermissionLine({
     <li
       className={cn(
         'flex items-center gap-2.5',
-        compact ? 'py-1 text-[12px]' : 'px-3 py-2 text-xs',
-        isNew && !compact && 'bg-amber-400/[0.07]'
+        compact ? 'py-1 text-xs' : 'px-3 py-2 text-xs',
+        isNew && !compact && 'bg-warn/[0.07]'
       )}
     >
-      <Icon className={cn('size-3.5 shrink-0', isNew ? 'text-amber-200' : 'text-muted-foreground')} />
+      <Icon className={cn('size-3.5 shrink-0', isNew ? 'text-warn' : 'text-muted-foreground')} />
       <span
         className={cn('min-w-0 flex-1 wrap-anywhere', compact ? 'text-foreground/80' : 'text-foreground/90')}
         title={compact ? note : undefined}
       >
         {label}
         {note && !compact && (
-          <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{note}</span>
+          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{note}</span>
         )}
       </span>
-      {isNew && <span className="shrink-0 text-[11px] font-medium text-amber-200">New</span>}
+      {isNew && <span className="shrink-0 text-xs font-medium text-warn">New</span>}
     </li>
   )
 }
@@ -106,14 +106,14 @@ export function PermissionLine({
 export function PermissionList({ permissions, empty }: { permissions: PluginPermission[]; empty: string }) {
   if (permissions.length === 0) {
     return (
-      <p className="flex items-center gap-2 rounded-md border border-[#2a2a28] bg-[#131312] px-3 py-2 text-xs text-muted-foreground">
-        <IconShieldCheck className="size-3.5 text-emerald-400" />
+      <p className="flex items-center gap-2 rounded-md border border-border bg-panel px-3 py-2 text-xs text-muted-foreground">
+        <IconShieldCheck className="size-3.5 text-live" />
         {empty}
       </p>
     )
   }
   return (
-    <ul className="flex flex-col divide-y divide-[#2a2a28] overflow-hidden rounded-md border border-[#2a2a28] bg-[#131312]">
+    <ul className="flex flex-col divide-y divide-[#2a2a28] overflow-hidden rounded-md border border-border bg-panel">
       {permissions.map((p) => (
         <PermissionLine key={p} permission={p} />
       ))}
@@ -131,21 +131,21 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-foreground">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-field text-foreground">
           <AppIconView icon={manifest.icon} className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className="truncate text-[15px] font-medium tracking-wide">{manifest.name}</span>
-            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">v{manifest.version}</span>
+            <span className="truncate text-base font-medium tracking-wide">{manifest.name}</span>
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">v{manifest.version}</span>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {manifest.author && <span>by {manifest.author}</span>}
             {manifest.author && <span aria-hidden>·</span>}
             <span className="wrap-anywhere">{sourceSummary(preview.source)}</span>
           </div>
           {preview.sha256 && (
-            <div className="mt-0.5 font-mono text-[11px] wrap-anywhere text-muted-foreground select-text" title={preview.sha256}>
+            <div className="mt-0.5 font-mono text-xs wrap-anywhere text-muted-foreground select-text" title={preview.sha256}>
               SHA-256 {preview.sha256}
             </div>
           )}
@@ -155,8 +155,8 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
       {manifest.description && <p className="text-xs leading-relaxed text-foreground/80">{manifest.description}</p>}
 
       {preview.alreadyInstalledVersion && (
-        <div className="flex items-center gap-2 rounded-md border border-border bg-[#141414] px-3 py-2 text-xs">
-          <IconRefresh className="size-3.5 text-muted-foreground" />
+        <div className="flex items-center gap-2 rounded-md border border-border bg-panel px-3 py-2 text-xs">
+          <IconDownload className="size-3.5 text-muted-foreground" />
           <span>
             Updating <span className="font-mono">v{preview.alreadyInstalledVersion}</span> →{' '}
             <span className="font-mono text-foreground">v{manifest.version}</span>
@@ -164,22 +164,21 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
-        <SectionTitle>Requested permissions</SectionTitle>
+      <Section title="Requested permissions" className="p-0">
         {permissions.length === 0 ? (
-          <p className="flex items-center gap-2 rounded-md border border-border bg-[#141414] px-3 py-2 text-xs text-muted-foreground">
-            <IconShieldCheck className="size-3.5 text-emerald-400" />
+          <p className="flex items-center gap-2 rounded-md border border-border bg-panel px-3 py-2 text-xs text-muted-foreground">
+            <IconShieldCheck className="size-3.5 text-live" />
             No external permissions requested (fully isolated)
           </p>
         ) : (
-          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-[#141414]">
+          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-panel">
             {permissions.map(({ permission, isNew }) => (
               <PermissionLine key={permission} permission={permission} isNew={isNew} />
             ))}
           </ul>
         )}
-        <p className="text-[11px] text-muted-foreground">Sandboxed. Limited to what you approve here.</p>
-      </div>
+        <p className="mt-2 text-xs text-muted-foreground">Sandboxed. Limited to what you approve here.</p>
+      </Section>
     </div>
   )
 }

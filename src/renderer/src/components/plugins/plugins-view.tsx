@@ -93,7 +93,7 @@ function AddMenu({
       <PopoverTrigger
         aria-label="Add plugin"
         title="Add a plugin or collection"
-        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#2f2f2d] bg-[#1a1a18] px-2 text-[12px] font-medium text-[#faf9f5] transition-colors outline-none hover:border-[#3a3a38] hover:bg-[#222220] focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:border-[#3a3a38] data-popup-open:bg-[#222220]"
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-strong bg-raised px-2 text-xs font-medium text-foreground transition-colors outline-none hover:border-[#3a3a38] hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:border-[#3a3a38] data-popup-open:bg-hover"
       >
         <IconPlus className="size-3.5" />
         <span className="hidden @lg:inline">Add</span>
@@ -107,8 +107,8 @@ function AddMenu({
           <button key={label} type="button" className={ADD_ROW} onClick={pick(onClick)}>
             <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-col">
-              <span className="text-[12px] text-[#faf9f5]">{label}</span>
-              <span className="text-[11px] text-muted-foreground">{hint}</span>
+              <span className="text-xs text-foreground">{label}</span>
+              <span className="text-xs text-muted-foreground">{hint}</span>
             </span>
           </button>
         ))}
@@ -158,6 +158,7 @@ export function PluginsView() {
   const [review, setReview] = React.useState<Review | null>(null)
   const [confirming, setConfirming] = React.useState(false)
   const [sourcesFocus, setSourcesFocus] = React.useState<SourcesFocus | null>(null)
+  const listFocus = React.useRef<{ id: string; control: string } | null>(null)
   const reviewTrigger = React.useRef<HTMLElement | null>(null)
   const reviewRef = React.useRef(review)
   reviewRef.current = review
@@ -171,8 +172,12 @@ export function PluginsView() {
   // settings page, hosted inside this surface, still shows.
   React.useLayoutEffect(() => acquireNativeSurface(), [])
 
-  // Take focus off whatever the dock (now inert) was holding.
-  React.useEffect(() => rootRef.current?.focus({ preventScroll: true }), [])
+  const returnToWorkspace = React.useCallback(() => {
+    closePlugins()
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('button[aria-label="Plugins"]')?.focus({ preventScroll: true })
+    })
+  }, [closePlugins])
 
   React.useEffect(() => {
     lastTab = tab
@@ -220,6 +225,8 @@ export function PluginsView() {
   const openDetail = React.useCallback(
     (id: string, section?: PluginPageSection) => {
       listScrollRef.current[tab] = bodyRef.current?.scrollTop ?? 0
+      const control = document.activeElement?.closest<HTMLElement>('[data-list-control]')?.dataset.listControl
+      listFocus.current = { id, control: control ?? 'details' }
       setDetailSection(section ?? null)
       setDetailId(id)
     },
@@ -229,6 +236,7 @@ export function PluginsView() {
   const backToList = React.useCallback(() => setDetailId(null), [])
 
   const switchTab = (next: TabKey) => {
+    setSourcesFocus(null)
     if (!detailId) listScrollRef.current[tab] = bodyRef.current?.scrollTop ?? 0
     setDetailId(null)
     setTab(next)
@@ -240,8 +248,17 @@ export function PluginsView() {
   React.useLayoutEffect(() => {
     const el = bodyRef.current
     if (!el) return
-    if (viewKey.startsWith('detail:')) rootRef.current?.focus({ preventScroll: true })
     el.scrollTop = viewKey.startsWith('list:') ? (listScrollRef.current[tab] ?? 0) : 0
+    // The list unmounts while viewing details. Restore the same row and control after Back.
+    const saved = listFocus.current
+    const selected = rootRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    let target = selected ?? rootRef.current
+    if (saved && viewKey.startsWith('list:')) {
+      const row = el.querySelector<HTMLElement>(`[data-plugin-id="${CSS.escape(saved.id)}"]`)
+      target = row?.querySelector<HTMLElement>(`[data-list-control="${CSS.escape(saved.control)}"]`) ?? target
+      listFocus.current = null
+    }
+    target?.focus({ preventScroll: true })
   }, [viewKey, tab])
 
   // Escape steps out one level: review -> page -> list -> workspace.
@@ -256,11 +273,11 @@ export function PluginsView() {
       if (reviewRef.current) {
         if (!confirming) cancelReview()
       } else if (showDetail) backToList()
-      else closePlugins()
+      else returnToWorkspace()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [settingsOpen, addAppOpen, showDetail, confirming, cancelReview, backToList, closePlugins])
+  }, [settingsOpen, addAppOpen, showDetail, confirming, cancelReview, backToList, returnToWorkspace])
 
   const onPreview = React.useCallback<PreviewFn>(async (fn) => {
     reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -344,11 +361,14 @@ export function PluginsView() {
   }
 
   const reviewData: ReviewData | null = review ? (review.kind === 'install' ? review.preview : review.data) : null
-  const clearQuery = () => setQuery('')
+  const clearQuery = () => {
+    setQuery('')
+    rootRef.current?.querySelector<HTMLInputElement>('header input')?.focus()
+  }
   const listLabel = tab === 'installed' ? 'Installed' : 'Browse'
   const updatesLabel = `${updateCount} update${updateCount === 1 ? '' : 's'} available`
   // Escape only leaves for the workspace from the top level; deeper in, it steps back first.
-  const back = showDetail ? backToList : closePlugins
+  const back = showDetail ? backToList : returnToWorkspace
   const parent = showDetail ? listLabel : 'Workspace'
 
   return (
@@ -356,28 +376,28 @@ export function PluginsView() {
       ref={rootRef}
       tabIndex={-1}
       aria-label="Plugins"
-      className="absolute inset-0 z-30 flex flex-col bg-[#0a0a0a] outline-none select-none animate-in fade-in-0 duration-150"
+      className="absolute inset-0 z-30 flex flex-col bg-background outline-none select-none animate-in fade-in-0 duration-150"
     >
-      <header className="@container flex h-11 shrink-0 items-stretch border-b border-[#282826] bg-[#0d0d0c] pr-3">
+      <header className="@container flex h-11 shrink-0 items-stretch border-b border-border bg-panel pr-3">
         <button
           type="button"
           onClick={back}
           disabled={confirming}
           title={`Back to ${parent} (Esc)`}
-          className="group/exit flex shrink-0 items-center gap-2 border-r border-[#282826] px-3 text-[12px] font-medium text-muted-foreground transition-colors outline-none hover:bg-[#161615] hover:text-foreground focus-visible:bg-[#161615] focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-45"
+          className="group/exit flex shrink-0 items-center gap-2 border-r border-border px-3 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-raised hover:text-foreground focus-visible:bg-raised focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-45"
         >
           <IconArrowLeft className="size-3.5 transition-transform duration-150 group-hover/exit:-translate-x-0.5" />
           {showDetail ? 'Back' : 'Workspace'}
-          <kbd className="rounded-[4px] border border-[#2f2f2d] px-1 font-mono text-[11px] leading-[15px] font-normal text-muted-foreground">
+          <kbd className="rounded-[4px] border border-strong px-1 font-mono text-xs leading-[15px] font-normal text-muted-foreground">
             Esc
           </kbd>
         </button>
-        <h1 className="flex shrink-0 items-center pr-5 pl-4 text-[13px] font-medium tracking-wide text-[#faf9f5]">
+        <h1 className="flex shrink-0 items-center pr-5 pl-4 text-sm font-medium tracking-wide text-foreground">
           Plugins
         </h1>
 
         {showDetail ? (
-          <nav aria-label="Plugin path" className="flex min-w-0 items-center gap-2 text-[13px]">
+          <nav aria-label="Plugin path" className="flex min-w-0 items-center gap-2 text-sm">
             <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             <button
               type="button"
@@ -407,7 +427,7 @@ export function PluginsView() {
                   <span
                     aria-label={updatesLabel}
                     title={updatesLabel}
-                    className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-amber-400/15 px-1 text-[11px] leading-none font-semibold text-amber-200 tabular-nums"
+                    className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-warn/15 px-1 text-xs leading-none font-semibold text-warn tabular-nums"
                   >
                     {updateCount} update{updateCount === 1 ? '' : 's'}
                   </span>
@@ -432,7 +452,7 @@ export function PluginsView() {
                       }
                     }}
                     placeholder={tab === 'installed' ? 'Search installed…' : 'Search plugins…'}
-                    className="h-7 pr-7 pl-7 text-[12px] placeholder:text-muted-foreground"
+                    className="h-7 pr-7 pl-7 text-xs placeholder:text-muted-foreground"
                   />
                   {query && (
                     <button

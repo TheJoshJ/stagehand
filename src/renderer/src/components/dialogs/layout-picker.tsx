@@ -20,8 +20,8 @@ const choices = [
 function Diagram({ node }: { node: LayoutNode }) {
   if (node.type === 'pane') {
     return (
-      <span className={cn('flex size-full items-center justify-center rounded-[3px] text-center text-[12px] font-medium',
-        node.activeTab === 'chat' ? 'bg-[#522828] text-[#ffcac7]' : node.activeTab ? 'bg-[#2c2c2b] text-foreground/90' : 'border border-dashed border-[#434341] text-muted-foreground'
+      <span className={cn('flex size-full items-center justify-center rounded-[3px] text-center text-xs font-medium',
+        node.activeTab ? 'bg-strong text-foreground' : 'border border-dashed border-strong text-muted-foreground'
       )}>
         {node.tabs.length ? (
           node.tabs.map(tab => BUILTIN_PANEL_LABELS[tab as BuiltinPanelId]).join(' · ')
@@ -60,6 +60,19 @@ function PickerContent({ mode, cancel, apply }: {
   const { obs, auth } = useDashboard()
   const [setup, setSetup] = React.useState<'twitch' | 'obs' | null>(null)
   const firstChoice = React.useRef<HTMLButtonElement>(null)
+  const previousSetup = React.useRef(setup)
+  const twitchButton = React.useRef<HTMLButtonElement>(null)
+  const obsButton = React.useRef<HTMLButtonElement>(null)
+  const accountBody = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (setup) {
+      accountBody.current?.querySelector<HTMLElement>('input, button:not(:disabled)')?.focus()
+    } else if (previousSetup.current) {
+      const trigger = previousSetup.current === 'twitch' ? twitchButton : obsButton
+      trigger.current?.focus()
+    }
+    previousSetup.current = setup
+  }, [setup])
   const accountTitle = setup === 'twitch' ? 'Twitch account' : 'OBS Studio'
   const welcome = mode === 'welcome'
   const clearing = mode === 'empty'
@@ -81,7 +94,7 @@ function PickerContent({ mode, cancel, apply }: {
           </DialogDescription>
         </DialogHeader>
         {setup ? (
-          <DialogBody>{setup === 'twitch' ? <BroadcasterLogin /> : <ObsConnection onboarding />}</DialogBody>
+          <DialogBody ref={accountBody}>{setup === 'twitch' ? <BroadcasterLogin /> : <ObsConnection onboarding />}</DialogBody>
         ) : !clearing && (
           <DialogBody className="grid gap-3 sm:grid-cols-2">
             {previews.filter(p => p.id !== 'studio' || obs?.configured || selected === 'studio').map(({ id, name, hint, tree }) => (
@@ -95,7 +108,7 @@ function PickerContent({ mode, cancel, apply }: {
                   selected === id ? 'border-primary bg-primary/[0.05]' : 'border-border hover:border-muted-foreground')}
               >
                 <span aria-hidden className="mb-1 block h-24 w-full"><Diagram node={tree} /></span>
-                <span className="flex w-full items-center justify-between text-[13px] font-semibold">
+                <span className="flex w-full items-center justify-between text-sm font-semibold">
                   {name}
                   {selected === id && <IconCheck className="size-4 text-[#ff8a80]" />}
                 </span>
@@ -112,10 +125,10 @@ function PickerContent({ mode, cancel, apply }: {
               {welcome && (
                 <div className="mr-auto flex flex-wrap items-center gap-2">
                   <span className="text-xs text-muted-foreground">Optional</span>
-                  <Button variant="outline" onClick={() => setSetup('twitch')}>
+                  <Button ref={twitchButton} variant="outline" onClick={() => setSetup('twitch')}>
                     <IconBrandTwitch />{auth.status === 'connected' ? 'Twitch connected' : 'Sign in to Twitch'}
                   </Button>
-                  <Button variant="outline" onClick={() => setSetup('obs')}>
+                  <Button ref={obsButton} variant="outline" onClick={() => setSetup('obs')}>
                     <IconBroadcast />{obs?.status === 'connected' ? 'OBS connected' : 'Connect OBS Studio'}
                   </Button>
                 </div>

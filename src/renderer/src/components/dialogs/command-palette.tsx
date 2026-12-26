@@ -40,7 +40,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 type GroupId = 'panels' | 'layouts' | 'actions' | 'plugin-commands'
 
 const GROUPS: ReadonlyArray<{ id: GroupId; label: string }> = [
-  { id: 'panels', label: 'Panels & Apps' },
+  { id: 'panels', label: 'Panels, plugins & sidebar apps' },
   { id: 'layouts', label: 'Layout Presets' },
   { id: 'actions', label: 'Quick Actions' },
   { id: 'plugin-commands', label: 'Plugin Commands' }
@@ -381,10 +381,22 @@ function useCommands(close: () => void): Command[] {
   ])
 }
 
-function FooterHint({ keys, children, className }: { keys: string; children: React.ReactNode; className?: string }) {
+function Shortcut({ keys }: { keys: string }) {
   return (
-    <span className={cn('flex items-center gap-1.5', className)}>
-      <kbd className="rounded border border-[#41413e] bg-[#222220] px-1.5 py-0.5 font-sans text-foreground">{keys}</kbd>
+    <span className="inline-flex shrink-0 items-center gap-1" aria-label={keys}>
+      {keys.split(/[+ ]/).map((key, i) => (
+        <kbd key={i} className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-strong bg-hover px-1 font-sans text-xs font-medium text-foreground">
+          {key}
+        </kbd>
+      ))}
+    </span>
+  )
+}
+
+function FooterHint({ keys, children }: { keys: string; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <Shortcut keys={keys} />
       {children}
     </span>
   )
@@ -485,14 +497,14 @@ function PaletteBody({
   let row = -1
   return (
     <>
-      <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-[#2a2a2a] px-3.5">
+      <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3.5">
         <IconSearch className="size-4 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search panels, plugins, layouts, commands…"
+          placeholder="Search panels, plugins, sidebar apps and commands…"
           aria-label="Search commands"
           role="combobox"
           aria-expanded
@@ -500,23 +512,22 @@ function PaletteBody({
           aria-activedescendant={activeId ? `${listId}-${activeId}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          className="h-full min-w-0 flex-1 bg-transparent text-[13px] select-text text-[#faf9f5] outline-none placeholder:text-muted-foreground"
+          className="h-full min-w-0 flex-1 bg-transparent text-sm select-text text-foreground outline-none placeholder:text-muted-foreground"
         />
-        <kbd className="rounded border border-[#41413e] px-1.5 py-0.5 font-sans text-xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
       </div>
       <div
         ref={listRef}
         id={listId}
         role="listbox"
         aria-label="Commands"
-        className="max-h-[min(414px,60vh)] min-h-0 overflow-y-auto p-1.5 [scrollbar-width:thin] [scrollbar-color:#706f6b_transparent]"
+        className="max-h-[414px] min-h-0 overflow-y-auto p-1.5 [scrollbar-width:thin] [scrollbar-color:#706f6b_transparent]"
       >
         {sections.length === 0 ? (
-          <p className="px-3 py-8 text-center text-[12px] text-muted-foreground">No matches for “{query.trim()}”</p>
+          <p className="px-3 py-8 text-center text-xs text-muted-foreground">No matches for “{query.trim()}”</p>
         ) : (
           sections.map((section) => (
             <div key={section.id} role="group" aria-label={section.label} className="pb-1 last:pb-0">
-              <div className="flex h-6 items-center px-2 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
+              <div className="flex h-6 items-center px-2 text-xs font-medium tracking-[0.08em] text-muted-foreground uppercase">
                 {section.label}
               </div>
               {section.items.map((cmd) => {
@@ -534,29 +545,22 @@ function PaletteBody({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => cmd.run()}
                     className={cn(
-                      'flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-[13px]',
-                      selected ? 'bg-[#323230] text-foreground shadow-[inset_3px_0_0_#e45858]' : 'text-foreground/90'
+                      'flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-sm',
+                      selected ? 'bg-strong text-foreground shadow-[inset_3px_0_0_var(--foreground)]' : 'text-foreground'
                     )}
                   >
                     <span
                       className={cn(
                         'flex size-4 shrink-0 items-center justify-center',
-                        selected ? 'text-[#faf9f5]' : 'text-muted-foreground'
+                        selected ? 'text-foreground' : 'text-muted-foreground'
                       )}
                     >
                       {cmd.icon}
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{cmd.label}</span>
-                    {cmd.shortcut && <kbd className="rounded border border-[#50504d] px-1.5 text-xs">{cmd.shortcut}</kbd>}
+                    <span className="min-w-0 flex-1 truncate font-medium">{cmd.label}</span>
+                    {cmd.shortcut && <Shortcut keys={cmd.shortcut} />}
                     {cmd.hint && (
-                      <span
-                        className={cn(
-                          'max-w-[45%] truncate text-xs',
-                          selected ? 'text-foreground' : 'text-muted-foreground'
-                        )}
-                      >
-                        {cmd.hint}
-                      </span>
+                      <span className="max-w-[42%] truncate text-xs text-muted-foreground">{cmd.hint}</span>
                     )}
                   </div>
                 )
@@ -565,11 +569,11 @@ function PaletteBody({
           ))
         )}
       </div>
-      <div className="flex h-10 shrink-0 items-center gap-4 border-t border-[#2a2a2a] bg-[#0f0f0e] px-3.5 text-[11px] text-muted-foreground">
+      <div className="flex h-10 shrink-0 items-center gap-4 border-t border-border bg-field px-3.5 text-xs text-muted-foreground">
         <span className="mr-auto text-xs tabular-nums" aria-live="polite">
-          {activeIndex + 1} of {flat.length} commands
+          {activeIndex + 1} of {flat.length} command{flat.length === 1 ? '' : 's'}
         </span>
-        <FooterHint keys="↑↓">Navigate</FooterHint>
+        <FooterHint keys="↑ ↓">Navigate</FooterHint>
         <FooterHint keys="↵">Run</FooterHint>
         <FooterHint keys="Esc">
           Close
@@ -608,7 +612,7 @@ export function CommandPalette() {
       <DialogContent
         showCloseButton={false}
         initialFocus={inputRef}
-        className="top-[14vh] translate-y-0 gap-0 overflow-hidden border-[#2a2a2a] bg-[#131312] p-0 select-none sm:max-w-[600px]"
+        className="top-[14vh] translate-y-0 gap-0 overflow-hidden border-border bg-panel p-0 select-none sm:max-w-[600px]"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <PaletteBody onClose={close} inputRef={inputRef} />

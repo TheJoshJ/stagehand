@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import { PreferenceToggle } from '@/components/ui/preference-toggle'
+import { Switch } from '@/components/ui/switch'
 import type {
   InstalledPluginView,
   PluginHotkeyBinding,
@@ -52,7 +52,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
   if (fields.length === 0) {
     // The hotkeys section stands in for settings when that's all a plugin declares.
     if (plugin.hotkeyBindings?.length) return null
-    return <p className="text-[12px] text-muted-foreground">This plugin has no settings.</p>
+    return <p className="text-xs text-muted-foreground">This plugin has no settings.</p>
   }
 
   const apply = (r: ActionResult<PluginsState>) => {
@@ -141,9 +141,9 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
       {[...fields].sort((a, b) => Number(!!b.required) - Number(!!a.required)).map((field) => {
         const id = `plugin-${plugin.id}-${field.key}`
         const label = (
-          <label htmlFor={id} className="text-[13px] font-medium text-foreground">
+          <label htmlFor={id} className="text-sm font-medium text-foreground">
             {field.label}
-            {field.required && <span className="ml-2 text-xs text-amber-200">Required</span>}
+            {field.required && <span className="ml-2 text-xs text-warn">Required</span>}
           </label>
         )
         const hint = field.description && (
@@ -157,7 +157,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
                 {label}
                 {hint}
               </div>
-              <PreferenceToggle
+              <Switch
                 id={id}
                 aria-label={field.label}
                 checked={Boolean(draft[field.key])}
@@ -209,7 +209,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
                   size="sm"
                   disabled={clearing === field.key}
                   onClick={() => void clearSecret(field)}
-                  className="text-muted-foreground hover:text-[#ff7a70]"
+                  className="text-muted-foreground hover:text-danger"
                 >
                   {clearing === field.key && <Spinner />}
                   Clear
@@ -417,12 +417,12 @@ function HotkeyRow({ plugin, binding }: { plugin: InstalledPluginView; binding: 
   return (
     <div className="flex items-center justify-between gap-3 px-3 py-2.5">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-[12px] font-medium text-foreground/90">{binding.label}</span>
+        <span className="truncate text-xs font-medium text-foreground/90">{binding.label}</span>
         {binding.description && (
           <span className="text-xs leading-snug text-muted-foreground">{binding.description}</span>
         )}
         {binding.conflict && (
-          <span className="text-xs leading-snug text-[#e0b25c]">{binding.conflict}</span>
+          <span className="text-xs leading-snug text-warn">{binding.conflict}</span>
         )}
         {inactive && (
           <span className="text-xs leading-snug text-muted-foreground">
@@ -457,13 +457,13 @@ function HotkeyRow({ plugin, binding }: { plugin: InstalledPluginView; binding: 
           onClick={() => setRecording((r) => !r)}
           onBlur={() => setRecording(false)}
           className={cn(
-            'flex h-7 min-w-[84px] items-center justify-center rounded-[4px] border px-2 font-mono text-[12px] whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50',
+            'flex h-7 min-w-[84px] items-center justify-center rounded-[4px] border px-2 font-mono text-xs whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50',
             recording
-              ? 'border-ring/70 bg-[#161615] text-foreground'
+              ? 'border-ring/70 bg-raised text-foreground'
               : bound
                 ? 'border-[#2e2e2c] bg-[#0e0e0d] text-foreground hover:border-[#3a3937]'
                 : 'border-[#2e2e2c] bg-[#0e0e0d] text-muted-foreground hover:border-[#3a3937] hover:text-foreground',
-            binding.conflict && !recording && 'border-[#e0b25c]/40'
+            binding.conflict && !recording && 'border-warn/40'
           )}
         >
           {recording
@@ -499,10 +499,10 @@ export function PluginHotkeysSection({ plugin, className }: { plugin: InstalledP
   return (
     <section aria-label="Hotkeys" className={cn('flex flex-col gap-2 select-none', className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[13px] font-medium text-foreground">Hotkeys</h3>
-        <span className="text-[11px] text-muted-foreground">Work while other apps are focused</span>
+        <h3 className="text-sm font-medium text-foreground">Hotkeys</h3>
+        <span className="text-xs text-muted-foreground">Work even when Stagehand is in the background</span>
       </div>
-      <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-[#0b0b0b]">
+      <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-field">
         {bindings.map((b) => (
           <HotkeyRow key={b.id} plugin={plugin} binding={b} />
         ))}

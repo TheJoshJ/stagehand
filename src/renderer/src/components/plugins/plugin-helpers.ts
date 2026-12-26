@@ -17,9 +17,9 @@ export const errMsg = (err: unknown) => (err instanceof Error ? err.message : St
 export type IconComponent = typeof IconBolt
 
 export const PLUGIN_STATUS_STYLE: Record<PluginRuntimeStatus, { dot: string; label: string }> = {
-  running: { dot: 'bg-emerald-400', label: 'Running' },
-  starting: { dot: 'bg-amber-400', label: 'Starting' },
-  error: { dot: 'bg-[#ff8a80]', label: 'Error' },
+  running: { dot: 'bg-live', label: 'Running' },
+  starting: { dot: 'bg-warn', label: 'Starting' },
+  error: { dot: 'bg-danger', label: 'Error' },
   stopped: { dot: 'bg-muted-foreground/40', label: 'Stopped' }
 }
 

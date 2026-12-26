@@ -34,25 +34,25 @@ export function ManualUpdateNotice() {
   const { update } = useDashboard()
   if (!needsManualUpdate(update)) return null
   return (
-    <section className="px-5 py-4">
+    <section className="py-4">
       <div
         role="alert"
-        className="flex items-start gap-2.5 rounded-[5px] border border-amber-500/30 bg-amber-500/[0.07] px-3 py-2.5"
+        className="flex items-start gap-2.5 rounded-[5px] border border-warn/30 bg-warn/[0.07] px-3 py-2.5"
       >
-        <IconAlertTriangle className="mt-px size-3.5 shrink-0 text-amber-400" />
+        <IconAlertTriangle className="mt-px size-3.5 shrink-0 text-warn" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[12px] font-medium text-amber-100/95">
+            <span className="text-xs font-medium text-warn">
               Stagehand v{update.availableVersion} is available
             </span>
-            <span className="text-[12px] leading-[1.45] break-words text-amber-100/75">
+            <span className="text-xs leading-[1.45] break-words text-muted-foreground">
               {update.error ||
                 "Automatic update isn't available on this build — download the latest installer from GitHub."}
             </span>
           </div>
-          <Button size="xs" variant="outline" className="self-start" onClick={() => openRelease(update)}>
+          <Button size="sm" variant="outline" className="self-start" onClick={() => openRelease(update)}>
             <IconBrandGithub />
-            Open GitHub Release
+            Open GitHub release
           </Button>
         </div>
       </div>
@@ -82,7 +82,7 @@ export function UpdateButton() {
 
   if (needsManualUpdate(update)) {
     return (
-      <Button size="xs" variant="outline" onClick={() => openRelease(update)} className="text-amber-200">
+      <Button size="sm" variant="outline" onClick={() => openRelease(update)} className="text-warn">
         <IconBrandGithub />
         Get v{update.availableVersion}
       </Button>
@@ -92,21 +92,21 @@ export function UpdateButton() {
   switch (update.status) {
     case 'downloaded':
       return (
-        <Button size="xs" onClick={() => void window.stagehand.updater.quitAndInstall()}>
+        <Button size="sm" onClick={() => void window.stagehand.updater.quitAndInstall()}>
           <IconRocket />
-          Restart to Update
+          Restart to update
         </Button>
       )
     case 'available':
       return (
-        <Button size="xs" variant="outline" onClick={() => void download()}>
+        <Button size="sm" variant="outline" onClick={() => void download()}>
           <IconCloudDownload />
           Get v{update.availableVersion}
         </Button>
       )
     case 'downloading':
       return (
-        <Button size="xs" variant="outline" disabled>
+        <Button size="sm" variant="outline" disabled>
           <Spinner />
           {Math.round(update.progress ?? 0)}%
         </Button>
@@ -116,15 +116,15 @@ export function UpdateButton() {
       const upToDate = update.status === 'not-available' && !busy
       return (
         <Button
-          size="xs"
+          size="sm"
           variant="ghost"
           disabled={busy}
           onClick={() => void check()}
           title={update.status === 'error' ? update.error : undefined}
-          className={cn(update.status === 'error' && 'text-[#ff9b93]')}
+          className={cn(update.status === 'error' && 'text-danger')}
         >
-          {busy ? <Spinner /> : upToDate ? <IconCheck className="text-emerald-400" /> : <IconRefresh />}
-          {busy ? 'Checking…' : upToDate ? 'Up to date' : update.status === 'error' ? 'Retry' : 'Check Updates'}
+          {busy ? <Spinner /> : upToDate ? <IconCheck className="text-live" /> : <IconRefresh />}
+          {busy ? 'Checking…' : upToDate ? 'Up to date' : update.status === 'error' ? 'Retry' : 'Check for updates'}
         </Button>
       )
     }
