@@ -626,7 +626,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   if (!timeMark) return item
   return (
     <>
-      <div aria-hidden className="flex h-7 items-end gap-2 pr-3 pb-0.5 pl-3 text-xs text-muted-foreground tabular-nums select-none">
+      <div aria-hidden className={cn('flex h-7 items-end gap-2 pr-3 pb-0.5 text-xs text-muted-foreground tabular-nums select-none', readOnly || !ownRoom ? 'pl-3' : 'pl-8')}>
         {formatClock(msg.timestamp)}
         <span className="mb-[9px] h-px flex-1 bg-border" />
       </div>

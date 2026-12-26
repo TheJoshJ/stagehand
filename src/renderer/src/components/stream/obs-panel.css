@@ -39,6 +39,10 @@
   inset: 0;
   clip-path: inset(0 var(--unlit) 0 0);
 }
+/* The volume a muted channel returns to stays readable, but steps back. */
+.obs-fader[data-muted='true'] {
+  --set: #75736b;
+}
 .obs-fader[data-muted='true'] .obs-meter {
   filter: grayscale(1);
 }
@@ -75,7 +79,7 @@
 .obs-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, #b7b5a9 var(--fill), #3d3d3a var(--fill));
+  background: linear-gradient(to right, var(--set, #b7b5a9) var(--fill), #3d3d3a var(--fill));
 }
 .obs-range::-webkit-slider-thumb {
   appearance: none;
@@ -129,7 +133,7 @@
 .obs-strip .obs-range::-webkit-slider-runnable-track {
   width: 4px;
   height: 100%;
-  background: linear-gradient(to top, #b7b5a9 var(--fill), #3d3d3a var(--fill));
+  background: linear-gradient(to top, var(--set, #b7b5a9) var(--fill), #3d3d3a var(--fill));
 }
 .obs-strip .obs-range::-webkit-slider-thumb {
   width: 18px;
