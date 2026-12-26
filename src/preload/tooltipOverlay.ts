@@ -4,11 +4,11 @@ import { contextBridge, ipcRenderer } from 'electron'
 // Keep channel strings inline so Rollup never emits shared chunks.
 contextBridge.exposeInMainWorld('stagehandTooltip', {
   onUpdate: (
-    cb: (data: { seq: number; title: string; description?: string; hint?: string }) => void
+    cb: (data: { seq: number; title: string; description?: string; hint?: string; keys?: string }) => void
   ) => {
     const handler = (
       _evt: Electron.IpcRendererEvent,
-      data: { seq: number; title: string; description?: string; hint?: string }
+      data: { seq: number; title: string; description?: string; hint?: string; keys?: string }
     ) => cb(data)
     ipcRenderer.on('tooltip:render', handler)
     return () => ipcRenderer.removeListener('tooltip:render', handler)

@@ -37,6 +37,8 @@ export interface TooltipPayload {
   title: string
   description?: string
   hint?: string
+  /** A shortcut such as `Ctrl 1`, drawn as a key cap beside the title. */
+  keys?: string
   anchor: RectBounds
   side?: TooltipSide
 }

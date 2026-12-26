@@ -2,7 +2,7 @@ import { BroadcasterLogin } from './settings/twitch-account-section'
 import { ObsConnection } from './settings/obs-connection'
 import { useDashboard } from '@/state/dashboard'
 import * as React from 'react'
-import { IconBrandTwitch, IconVideo, IconCheck, IconPlus } from '@tabler/icons-react'
+import { IconBrandTwitch, IconAperture, IconCheck, IconPlus } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BUILTIN_PANEL_LABELS, createStarterLayout, type BuiltinPanelId, type LayoutNode, type StarterLayout } from '@/lib/layout-tree'
@@ -129,7 +129,7 @@ function PickerContent({ mode, cancel, apply }: {
                     <IconBrandTwitch />{auth.status === 'connected' ? 'Twitch connected' : 'Connect Twitch'}
                   </Button>
                   <Button ref={obsButton} variant="outline" onClick={() => setSetup('obs')}>
-                    <IconVideo />{obs?.status === 'connected' ? 'OBS connected' : 'Connect OBS'}
+                    <IconAperture />{obs?.status === 'connected' ? 'OBS connected' : 'Connect OBS'}
                   </Button>
                 </div>
               )}

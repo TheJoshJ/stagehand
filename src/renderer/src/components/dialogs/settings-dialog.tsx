@@ -1,6 +1,6 @@
 import * as React from 'react'
 import {
-  IconDeviceDesktop, IconAlertCircle, IconBrowser, IconBrandTwitch, IconVideo,
+  IconDeviceDesktop, IconAlertCircle, IconBrowser, IconBrandTwitch, IconAperture,
   IconDownload, IconKeyboard, IconRestore, IconSettings
 } from '@tabler/icons-react'
 
@@ -66,6 +66,7 @@ const shortcuts = [
   { label: 'Open the command palette', keys: [modifier, 'K'] },
   { label: 'Open or focus a panel in sidebar order', keys: [modifier, '1–9'] },
   { label: 'Open Settings', keys: [modifier, ','] },
+  { label: 'Move through the sidebar', keys: ['↑', '↓'] },
   { label: 'Close the focused workspace tab', keys: [modifier, 'W'] },
   { label: 'Undo the last activity dismissal when not typing', keys: [modifier, 'Z'] },
   { label: 'Save stream info while editing it', keys: [modifier, 'S'] },
@@ -95,7 +96,7 @@ function KeyboardShortcuts() {
 
 const pages = [
   { title: 'Twitch', Icon: IconBrandTwitch, Page: TwitchAccountSection },
-  { title: 'OBS Studio', Icon: IconVideo, Page: ObsConnectionSection },
+  { title: 'OBS Studio', Icon: IconAperture, Page: ObsConnectionSection },
   { title: 'Sidebar apps', Icon: IconBrowser, Page: RailAppsSection },
   { title: 'General', Icon: IconDeviceDesktop, Page: GeneralSection },
   { title: 'Keyboard shortcuts', Icon: IconKeyboard, Page: KeyboardShortcuts },

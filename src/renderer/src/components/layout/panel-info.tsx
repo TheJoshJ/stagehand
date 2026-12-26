@@ -2,12 +2,12 @@ import * as React from 'react'
 import {
   IconActivity,
   IconAdjustmentsHorizontal,
+  IconAperture,
   IconChartBar,
   IconDeviceTv,
   IconLayoutGrid,
   IconMessage,
   IconMovie,
-  IconScreenShare,
   IconUser,
   IconVideo,
   IconVolume
@@ -28,10 +28,10 @@ const BUILTIN_ICONS: Record<BuiltinPanelId | 'apps-empty' | 'viewer', React.Comp
   chat: IconMessage,
   player: IconDeviceTv,
   stats: IconChartBar,
-  obs: IconVideo,
+  obs: IconAperture,
   'obs-scenes': IconMovie,
   'obs-audio': IconVolume,
-  'obs-outputs': IconScreenShare,
+  'obs-outputs': IconVideo,
   'apps-empty': IconLayoutGrid
 }
 

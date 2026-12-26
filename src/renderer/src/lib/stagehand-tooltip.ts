@@ -8,9 +8,10 @@ import type { TooltipPayload, TooltipSide } from '@shared/types'
  * main process in a transparent, click-through window above every native view.
  *
  * Opt in with rich attributes:
- *   data-tooltip-title, data-tooltip-desc?, data-tooltip-hint?, data-tooltip-side?
+ *   data-tooltip-title, data-tooltip-desc?, data-tooltip-hint?, data-tooltip-keys?, data-tooltip-side?
  *   data-tooltip-focus="off"? (hover only: for controls whose visible text already names them)
- *   data-tooltip-delay? (ms, never shortened: for large passive areas such as a chat row)
+ *   data-tooltip-delay? (ms, in place of the usual wait: long for large passive areas such as a chat row,
+ *   short where the tooltip is the only name a control has, as in the sidebar)
  * or just use a plain `title` attribute — it is intercepted (moved to `data-st-title`)
  * the moment the element is hovered/focused, so the native tooltip never renders.
  */
@@ -103,7 +104,7 @@ function resolveTarget(target: EventTarget | null): HTMLElement | null {
 function resolveSide(el: HTMLElement, rect: DOMRect): TooltipSide {
   const explicit = el.getAttribute('data-tooltip-side')
   if (explicit && SIDES.has(explicit)) return explicit as TooltipSide
-  if (el.closest('nav[aria-label="Apps"]')) return 'right'
+  if (el.closest('nav[aria-label="Panels and apps"]')) return 'right'
   if (rect.top < TOP_EDGE_PX) return 'bottom'
   return 'top'
 }
@@ -119,6 +120,7 @@ function buildPayload(el: HTMLElement): TooltipPayload | null {
     title,
     description: rich ? nonEmpty(el.getAttribute('data-tooltip-desc')) : undefined,
     hint: rich ? nonEmpty(el.getAttribute('data-tooltip-hint')) : undefined,
+    keys: rich ? nonEmpty(el.getAttribute('data-tooltip-keys')) : undefined,
     anchor: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
     side: resolveSide(el, rect)
   }
@@ -185,7 +187,7 @@ function activate(el: HTMLElement, source: Source): void {
   // While warm the previous tooltip stays up and is swapped in place — no flicker.
   const own = Number(el.getAttribute('data-tooltip-delay'))
   // A slow target must not keep its neighbour's tooltip up while it waits.
-  if (own) hideVisible()
+  if (own > SHOW_DELAY_MS) hideVisible()
   state.timer = setTimeout(showActive, own || (warm ? WARM_DELAY_MS : SHOW_DELAY_MS))
 }
 
@@ -297,7 +299,7 @@ function attach(): () => void {
   observer.observe(root, {
     subtree: true,
     attributes: true,
-    attributeFilter: ['title', 'data-tooltip-title', 'data-tooltip-desc', 'data-tooltip-hint', 'data-tooltip-side']
+    attributeFilter: ['title', 'data-tooltip-title', 'data-tooltip-desc', 'data-tooltip-hint', 'data-tooltip-keys', 'data-tooltip-side']
   })
 
   document.addEventListener('mouseover', onMouseOver, passiveCapture)

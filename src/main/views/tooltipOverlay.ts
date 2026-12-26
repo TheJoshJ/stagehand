@@ -44,6 +44,20 @@ function buildTooltipHtml(): string {
       color: #faf9f5;
       white-space: pre-wrap;
     }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .keys {
+      flex: none;
+      padding: 0 5px;
+      border: 1px solid #4a4a46;
+      border-radius: 4px;
+      font-size: 12px;
+      line-height: 17px;
+      color: #c9c7bc;
+    }
     .desc {
       margin-top: 2px;
       font-size: 12px;
@@ -61,7 +75,7 @@ function buildTooltipHtml(): string {
 <body>
   <div class="wrap" id="wrap">
     <div class="card" id="card">
-      <div class="title" id="title"></div>
+      <div class="head"><div class="title" id="title"></div><div class="keys" id="keys" hidden></div></div>
       <div class="desc" id="desc" hidden></div>
       <div class="hint" id="hint" hidden></div>
     </div>
@@ -69,12 +83,15 @@ function buildTooltipHtml(): string {
   <script>
     const api = window.stagehandTooltip
     const titleEl = document.getElementById('title')
+    const keysEl = document.getElementById('keys')
     const descEl = document.getElementById('desc')
     const hintEl = document.getElementById('hint')
     const wrapEl = document.getElementById('wrap')
 
     api.onUpdate((data) => {
       titleEl.textContent = data.title || ''
+      keysEl.textContent = data.keys || ''
+      keysEl.hidden = !data.keys
       if (data.description) {
         descEl.textContent = data.description
         descEl.hidden = false
@@ -194,7 +211,8 @@ export class TooltipOverlayManager {
       seq,
       title: payload.title,
       description: payload.description,
-      hint: payload.hint
+      hint: payload.hint,
+      keys: payload.keys
     })
   }
 

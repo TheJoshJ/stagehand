@@ -1,7 +1,7 @@
 import * as React from 'react'
 import {
   IconAlertCircle,
-  IconArrowUpCircle,
+  IconDownload,
   IconBrandGithub,
   IconDots,
   IconExternalLink,
@@ -30,83 +30,134 @@ import { Spinner } from '@/components/ui/spinner'
 import { LATEST_RELEASE_URL } from '@shared/constants'
 import type { LeftAppItem, UpdateState } from '@shared/types'
 
-/** Icon over caption, at every window size; what does not fit moves into the More menu. */
+/** Which open-panel marking this build shows; round 1 compares three. */
+const MARK = (import.meta.env.VITE_RAIL ?? 'pill') as 'pill' | 'tile' | 'bar'
+
+/** Icon only: the name pops out beside it on hover or keyboard focus. */
 const RAIL_ITEM =
-  'relative flex min-h-10 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-[18px] [&>svg]:shrink-0'
+  'relative flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0'
 
-function RailCaption({ children }: { children: React.ReactNode }) {
-  return (
-    <span aria-hidden className="line-clamp-2 w-full px-0.5 text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
-      {children}
-    </span>
-  )
-}
+/** Names pop out almost at once: they are how you read an icon-only rail. */
+const RAIL_TIP = { 'data-tooltip-side': 'right', 'data-tooltip-delay': 60 } as const
 
-/**
- * Where a panel is: a solid bar while it is on screen, a short one while it sits
- * behind another tab or in a popout window.
- */
-function RailMarker({ active }: { active: boolean }) {
+/** `on` = on screen now, `behind` = open behind another tab or in its own window. */
+type Presence = 'on' | 'behind'
+
+function RailMarker({ presence }: { presence: Presence }) {
+  if (MARK === 'tile') return null
   return (
     <span
       aria-hidden
       className={cn(
-        'absolute top-1/2 left-0 -translate-y-1/2 rounded-r-full',
-        active ? 'h-6 w-[3px] bg-foreground' : 'h-3 w-[3px] bg-muted-foreground'
+        'absolute rounded-full transition-[width,height]',
+        presence === 'on' ? 'bg-foreground' : 'bg-muted-foreground',
+        MARK === 'pill'
+          ? cn('bottom-[3px] left-1/2 h-[3px] -translate-x-1/2', presence === 'on' ? 'w-3.5' : 'w-[3px]')
+          : cn('top-1/2 -left-1.5 w-[3px] -translate-y-1/2 rounded-l-none', presence === 'on' ? 'h-5' : 'h-1.5')
       )}
     />
   )
 }
 
-/** Longer captions may be cut at two lines, so their tooltip spells the name out. */
-const CAPTION_FITS = 20
+const presenceClass = (presence?: Presence) =>
+  presence &&
+  cn(
+    'text-foreground',
+    MARK === 'tile' && (presence === 'on' ? 'bg-strong/70 hover:bg-strong' : 'ring-1 ring-strong ring-inset')
+  )
 
-/**
- * The caption already names the button, so a tooltip only shows on hover and
- * only when it adds something: the shortcut, a state, or a name that was cut.
- */
+/** A counter or short tag over an icon's corner. */
+function RailBadge({ strong, children }: { strong?: boolean; children: React.ReactNode }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'absolute top-0 left-1/2 ml-1 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums ring-2 ring-panel select-none',
+        strong ? 'bg-foreground text-background' : 'bg-strong text-foreground'
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
 function RailButton({
   label,
-  caption,
   shortcut,
   note,
   onClick,
-  active,
+  presence,
+  selected,
   children,
   className,
   ...rest
 }: {
   label: string
-  /** Visible text under the icon. */
-  caption: string
   shortcut?: string
-  /** State the caption does not show, such as a failure or waiting updates. */
+  /** State worth words: a failure, waiting updates, or where the panel is open. */
   note?: string
   onClick: () => void
-  active?: boolean
+  presence?: Presence
+  /** The one page that covers the workspace. */
+  selected?: boolean
   children: React.ReactNode
   className?: string
 } & Omit<React.ComponentProps<'button'>, 'onClick' | 'children' | 'title'>) {
-  const adds = shortcut || note || label !== caption || caption.length > CAPTION_FITS
   return (
     <button
       type="button"
+      data-rail-item
       aria-label={label}
       aria-description={note}
       aria-keyshortcuts={shortcut?.replace('Ctrl ', 'Control+').replace('⌘ ', 'Meta+')}
       onClick={onClick}
-      data-tooltip-focus="off"
-      data-tooltip-title={adds ? label : undefined}
+      data-tooltip-title={label}
       data-tooltip-desc={note}
-      data-tooltip-hint={shortcut}
-      data-tooltip-side="right"
-      className={cn(RAIL_ITEM, active && 'bg-strong/70 text-foreground hover:bg-strong', className)}
+      data-tooltip-keys={shortcut}
+      {...RAIL_TIP}
+      className={cn(RAIL_ITEM, presenceClass(presence), selected && 'bg-strong/70 text-foreground hover:bg-strong', className)}
       {...rest}
     >
       {children}
-      <RailCaption>{caption}</RailCaption>
+      {presence && <RailMarker presence={presence} />}
     </button>
   )
+}
+
+/**
+ * One Tab stop for the whole rail, as in a toolbar: the arrow keys, Home and End
+ * move between its buttons, and Tab goes on to the workspace.
+ */
+function useRovingFocus() {
+  const ref = React.useRef<HTMLElement>(null)
+  const items = () =>
+    [...(ref.current?.querySelectorAll<HTMLElement>('[data-rail-item]:enabled') ?? [])].filter(
+      (el) => getComputedStyle(el).visibility !== 'hidden'
+    )
+  const settle = (to?: HTMLElement) => {
+    const all = items()
+    const stop = to ?? all.find((el) => el.tabIndex === 0) ?? all[0]
+    ref.current?.querySelectorAll<HTMLElement>('[data-rail-item]').forEach((el) => (el.tabIndex = el === stop ? 0 : -1))
+  }
+  // After every render: buttons come and go with plugins, updates and the window's height.
+  React.useLayoutEffect(() => settle())
+  return {
+    ref,
+    onFocus: (e: React.FocusEvent) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-rail-item]')
+      if (el && ref.current?.contains(el)) settle(el)
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (!ref.current?.contains(e.target as Node) || e.ctrlKey || e.metaKey || e.altKey) return
+      const all = items()
+      const at = all.indexOf(document.activeElement as HTMLElement)
+      if (at < 0) return
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key]
+      if (to === undefined) return
+      e.preventDefault()
+      all[(to + all.length) % all.length]?.focus()
+    }
+  }
 }
 
 const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
@@ -274,7 +325,7 @@ function UpdateRailButton() {
       <>
         <p className="text-xs leading-[1.45] text-muted-foreground">A new version of Stagehand is ready to download.</p>
         <Button size="sm" className="w-full" disabled={busy !== null} onClick={() => void download()}>
-          {busy === 'download' ? <Spinner className="text-current" /> : <IconArrowUpCircle />}
+          {busy === 'download' ? <Spinner className="text-current" /> : <IconDownload />}
           Download Update
         </Button>
         {update.releaseUrl && (
@@ -295,18 +346,17 @@ function UpdateRailButton() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={version ? `Update Stagehand to v${version}` : 'Update Stagehand'}
-        data-tooltip-focus="off"
+        data-rail-item
         data-tooltip-title={version ? `Update to v${version}` : 'App update'}
         data-tooltip-desc={tooltip}
-        data-tooltip-side="right"
+        {...RAIL_TIP}
         className={cn(RAIL_ITEM, 'text-foreground data-popup-open:bg-hover')}
       >
-        <IconArrowUpCircle />
-        <RailCaption>Update</RailCaption>
+        <IconDownload />
         {indicator && (
           <span
             aria-hidden
-            className={cn('absolute top-1 right-4 size-2 rounded-[3px] ring-2 ring-panel', indicator)}
+            className={cn('absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-panel', indicator)}
           />
         )}
         {update.status === 'downloading' && (
@@ -334,14 +384,10 @@ function UpdateRailButton() {
 interface RailEntry {
   key: string
   label: string
-  caption: string
   shortcut?: string
   note?: string
   icon: React.ReactNode
-  /** On screen now. */
-  active?: boolean
-  /** Open somewhere: on screen, behind a tab or in a popout. */
-  open?: boolean
+  presence?: Presence
   badge?: string
   failed?: boolean
   /** Starts a new group: draws a divider above. */
@@ -352,7 +398,7 @@ interface RailEntry {
 }
 
 /** Room the More button needs, including its gap. */
-const MORE_PX = 46
+const MORE_PX = 44
 
 /** How many entries fit above the More button, measured from the real buttons. */
 function useFittingEntries(key: string) {
@@ -385,22 +431,20 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
   React.useEffect(() => {
     if (dragging) setOpen(false)
   }, [dragging])
-  const active = entries.some((e) => e.active)
-  const present = entries.some((e) => e.open)
+  const presence = entries.some((e) => e.presence === 'on') ? 'on' : entries.some((e) => e.presence) ? 'behind' : undefined
   return (
-    <div className="absolute inset-x-0 px-1" style={{ top: top + 2 }}>
-      {present && <RailMarker active={active} />}
+    <div className="absolute inset-x-0 flex justify-center" style={{ top: top + 4 }}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           aria-label={`More panels and apps (${entries.length})`}
-          data-tooltip-focus="off"
+          data-rail-item
           data-tooltip-title="More"
           data-tooltip-desc={entries.map((e) => e.label).join(', ')}
-          data-tooltip-side="right"
-          className={cn(RAIL_ITEM, 'data-popup-open:bg-hover data-popup-open:text-foreground')}
+          {...RAIL_TIP}
+          className={cn(RAIL_ITEM, presenceClass(presence), 'data-popup-open:bg-hover data-popup-open:text-foreground')}
         >
           <IconDots />
-          <RailCaption>More</RailCaption>
+          {presence && <RailMarker presence={presence} />}
         </PopoverTrigger>
         <PopoverContent side="right" align="end" sideOffset={8} className="flex max-h-(--available-height) w-60 flex-col overflow-y-auto p-1 select-none">
           {entries.map((e, i) => (
@@ -418,9 +462,9 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
               >
                 {e.icon}
                 <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                {(e.failed || e.badge || e.open) && (
+                {(e.failed || e.badge || e.presence) && (
                   <span className={cn('shrink-0 text-xs', e.failed ? 'text-danger' : 'text-muted-foreground')}>
-                    {e.failed ? 'Failed to load' : e.badge || (e.active ? 'On screen' : 'Open')}
+                    {e.failed ? 'Failed to load' : e.badge || (e.presence === 'on' ? 'On screen' : 'Open')}
                   </span>
                 )}
               </button>
@@ -493,24 +537,19 @@ export function AppRail() {
   }
 
   /** The Plugins browser covers the dock, so nothing in it reads as "on screen". */
-  const presence = (panelId: DockPanelId) => {
-    const active = !pluginsOpen && visiblePanels.has(panelId)
-    const docked = active || panelsInTree.has(panelId)
-    const poppedOut = !docked && Boolean(poppedOutPanels[panelId])
-    return { active, open: docked || poppedOut, note: poppedOut ? 'Open in its own window' : docked && !active && !pluginsOpen ? 'Open behind another tab' : undefined }
+  const whereIs = (panelId: DockPanelId): Pick<RailEntry, 'presence' | 'note'> => {
+    if (!pluginsOpen && visiblePanels.has(panelId)) return { presence: 'on' }
+    if (panelsInTree.has(panelId)) return { presence: 'behind', note: pluginsOpen ? undefined : 'Open behind another tab' }
+    return poppedOutPanels[panelId] ? { presence: 'behind', note: 'Open in its own window' } : {}
   }
 
   const builtin = (id: BuiltinPanelId): RailEntry => {
-    const { active, open, note } = presence(id)
     return {
       key: id,
       label: BUILTIN_PANEL_LABELS[id],
-      caption: BUILTIN_PANEL_LABELS[id],
       shortcut: railShortcut(panels, id),
-      note,
+      ...whereIs(id),
       icon: <PanelIcon panelId={id} />,
-      active,
-      open,
       divider: id === 'obs',
       onClick: () => !dragJustEnded() && openPanel(id),
       onPointerDown: (e) => beginPanelDrag(e, id, BUILTIN_PANEL_LABELS[id])
@@ -520,19 +559,17 @@ export function AppRail() {
   const appEntry = (app: LeftAppItem): RailEntry => {
     const panelId = appPanelId(app.id)
     // A popped-out app lives in its own window: clicking focuses it (see `openPanel`).
-    const { active, open, note } = presence(panelId)
+    const { presence, note } = whereIs(panelId)
     const failed = Boolean(apps.appErrors[app.id])
     const badge = app.pluginId ? pluginBadges.get(app.pluginId) : undefined
     return {
       key: app.id,
       label: app.name,
-      caption: app.name,
       shortcut: railShortcut(panels, panelId),
       // The badge shows four characters; the tooltip has room for all of it.
       note: failed ? 'Failed to load' : badge && badge.length > 4 ? badge : note,
-      icon: <AppIconView icon={app.icon} className="size-[18px]" />,
-      active,
-      open,
+      icon: <AppIconView icon={app.icon} className="size-5" />,
+      presence,
       badge,
       failed,
       divider: app === apps.apps[0],
@@ -552,72 +589,58 @@ export function AppRail() {
     {
       key: 'add-website',
       label: 'Add website',
-      caption: 'Add website',
       icon: <IconPlus />,
       divider: apps.apps.length === 0,
       onClick: openAddApp
     }
   ]
-  const { listRef, count, bottom } = useFittingEntries(entries.map((e) => e.key + e.caption).join('|'))
+  const { listRef, count, bottom } = useFittingEntries(entries.map((e) => e.key).join('|'))
 
   const onPluginsClick = () => {
     if (pluginsOpen) closePlugins()
     else openPlugins()
   }
 
+  const roving = useRovingFocus()
+
   return (
     <nav
       aria-label="Panels and apps"
-      className="flex w-[92px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5"
+      className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5"
+      {...roving}
     >
-      <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-0.5 overflow-hidden">
+      <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden">
         {entries.map((e, i) => (
           // Entries past the fold keep their place, unseen, so the fit can be measured again.
-          <div key={e.key} data-rail-entry className={cn('w-full shrink-0', i >= count && 'invisible')}>
-            {e.divider && <Separator className="mx-auto my-1 w-8!" />}
-            <div className="relative px-1">
-              {e.open && <RailMarker active={Boolean(e.active)} />}
-              <RailButton
-                label={e.label}
-                caption={e.caption}
-                shortcut={e.shortcut}
-                note={e.note}
-                active={e.active}
-                // Open behind another tab: a fainter tile than one on screen, and unlike one that is closed.
-                className={cn(e.open && !e.active && !pluginsOpen && 'bg-raised')}
-                aria-pressed={e.onPointerDown ? Boolean(e.active) : undefined}
-                onClick={e.onClick}
-                onPointerDown={e.onPointerDown}
-                onContextMenu={e.onContextMenu}
-              >
-                {e.icon}
-                {/* Plugin-set counter/tag: neutral so it never reads as an error. */}
-                {e.badge && (
-                  <span
-                    aria-hidden
-                    className="absolute top-[3px] left-1/2 ml-[11px] flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-2xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
-                  >
-                    {e.badge.slice(0, 4)}
-                  </span>
-                )}
-                {/* Healthy apps stay quiet; only a failure earns a mark. */}
-                {e.failed && (
-                  <span aria-hidden className="absolute top-1 right-4 size-1.5 rounded-[1px] bg-destructive ring-2 ring-panel" />
-                )}
-              </RailButton>
-            </div>
+          <div key={e.key} data-rail-entry className={cn('flex w-full shrink-0 flex-col items-center', i >= count && 'invisible')}>
+            {e.divider && <Separator className="mt-1 mb-2 w-6!" />}
+            <RailButton
+              label={e.label}
+              shortcut={e.shortcut}
+              note={e.note}
+              presence={e.presence}
+              aria-pressed={e.onPointerDown ? e.presence === 'on' : undefined}
+              onClick={e.onClick}
+              onPointerDown={e.onPointerDown}
+              onContextMenu={e.onContextMenu}
+            >
+              {e.icon}
+              {/* Plugin-set counter/tag: neutral so it never reads as an error. */}
+              {e.badge && !e.failed && <RailBadge>{e.badge.slice(0, 4)}</RailBadge>}
+              {/* Healthy apps stay quiet; only a failure earns a mark. */}
+              {e.failed && <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-panel" />}
+            </RailButton>
           </div>
         ))}
         {count < entries.length && <MoreMenu entries={entries.slice(count)} top={bottom} />}
       </div>
 
-      <Separator className="my-1.5 w-8!" />
+      <Separator className="my-2 w-6!" />
 
-      <div className="flex w-full flex-col items-center gap-0.5 px-1">
+      <div className="flex w-full flex-col items-center gap-1">
         {apps.manifestUrl && (
           <RailButton
             label="Sync website list"
-            caption="Sync"
             note={manifestSyncing ? 'Syncing…' : undefined}
             onClick={() => void syncManifest()}
             disabled={manifestSyncing}
@@ -625,28 +648,17 @@ export function AppRail() {
             <IconRefresh className={cn(manifestSyncing && 'animate-spin')} />
           </RailButton>
         )}
-        <div className="relative w-full shrink-0">
-          {pluginsOpen && <span className="absolute inset-y-0 -left-1"><RailMarker active /></span>}
-          <RailButton
-            label="Plugins"
-            caption="Plugins"
-            note={pluginUpdates ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready` : undefined}
-            active={pluginsOpen}
-            aria-pressed={pluginsOpen}
-            onClick={onPluginsClick}
-          >
-            <IconPuzzle />
-            {pluginUpdates > 0 && (
-              <span
-                aria-hidden
-                className="absolute top-[3px] left-1/2 ml-[11px] flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-2xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
-              >
-                {pluginUpdates}
-              </span>
-            )}
-          </RailButton>
-        </div>
-        <RailButton label="Settings" caption="Settings" shortcut={SETTINGS_SHORTCUT} onClick={() => openSettings()}>
+        <RailButton
+          label="Plugins"
+          note={pluginUpdates ? `${pluginUpdates} update${pluginUpdates === 1 ? '' : 's'} ready` : undefined}
+          selected={pluginsOpen}
+          aria-pressed={pluginsOpen}
+          onClick={onPluginsClick}
+        >
+          <IconPuzzle />
+          {pluginUpdates > 0 && <RailBadge strong>{pluginUpdates}</RailBadge>}
+        </RailButton>
+        <RailButton label="Settings" shortcut={SETTINGS_SHORTCUT} onClick={() => openSettings()}>
           <IconSettings />
         </RailButton>
         <UpdateRailButton />
