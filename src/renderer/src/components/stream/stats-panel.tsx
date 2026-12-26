@@ -156,6 +156,8 @@ interface StatValue {
   value: string
   /** Secondary reading beside the value; always visible. */
   note?: string
+  /** Reads after the value, as in "14 (0.0%)". */
+  suffix?: string
   tone?: Tone
 }
 
@@ -194,6 +196,7 @@ function StatRow({ label, stat }: { label: string; stat: StatValue }) {
       <dd className="ml-auto flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
         {stat.note && <span className="text-xs text-muted-foreground">{stat.note}</span>}
         <span className={cn('text-lg font-semibold', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
+        {stat.suffix && <span className="-ml-0.5 text-xs text-muted-foreground">{stat.suffix}</span>}
       </dd>
     </div>
   )
@@ -480,7 +483,7 @@ function droppedValue(t: ObsTelemetry | null | undefined): StatValue {
   const pct = total > 0 ? (t.droppedFrames / total) * 100 : 0
   return {
     value: fmt(t.droppedFrames),
-    note: `${pct.toFixed(1)}%`,
+    suffix: `(${pct.toFixed(1)}%)`,
     tone: pct > 2 ? 'bad' : pct > 0.5 ? 'warn' : 'default'
   }
 }

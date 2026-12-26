@@ -400,7 +400,7 @@ function ChatView({
     return () => ro.disconnect()
   }, [pinToBottom])
 
-  const hint = useFittingText(inputRef, placeholder, 'Send a message', 'Message')
+  const hint = useFittingText(inputRef, placeholder, ...(channel ? [`Message #${channel}`, `To #${channel}`] : []), 'Send a message', 'Message')
 
   const rows = virtualizer.getVirtualItems()
   // Tab lands on the row last used while it is rendered, else on the newest one in view.

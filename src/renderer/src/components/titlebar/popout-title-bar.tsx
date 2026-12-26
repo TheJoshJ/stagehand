@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconArrowBackUp, IconCopy, IconMinus, IconPin, IconPinFilled, IconSquare, IconX } from '@tabler/icons-react'
+import { IconPictureInPictureOff, IconCopy, IconMinus, IconPin, IconPinFilled, IconSquare, IconX } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { useDashboard } from '@/state/dashboard'
@@ -60,7 +60,7 @@ export function PopoutTitleBar() {
           description="Return every tab to the main window"
           onClick={dockBackToMain}
         >
-          <IconArrowBackUp />
+          <IconPictureInPictureOff />
         </BarIconButton>
         <BarIconButton
           label={windowState.alwaysOnTop ? 'Unpin from top' : 'Keep window on top'}
