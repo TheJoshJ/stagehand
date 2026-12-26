@@ -1,7 +1,7 @@
 import { ObsOverlayButtons } from '@/components/stream/obs-panel'
 import * as React from 'react'
 import {
-  IconAlertTriangle,
+  IconAdjustmentsHorizontal,
   IconArrowsMaximize,
   IconChevronLeft,
   IconChevronRight,
@@ -9,8 +9,6 @@ import {
   IconExternalLink,
   IconRefresh,
   IconTrash,
-  IconWand,
-  IconWorld,
   IconX
 } from '@tabler/icons-react'
 
@@ -24,11 +22,12 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import type { PluginFeed, PluginsState } from '@shared/plugin-types'
-import type { ActionResult } from '@shared/types'
+import type { ActionResult, PluginPageSection } from '@shared/types'
 
 import {
+  defaultSection,
   errMsg,
-  feedLabel,
+  needsSetup,
   itemTags,
   runtimeLabel,
   safeImageUrl,
@@ -37,9 +36,9 @@ import {
   type PreviewFn,
   type UpdateFn
 } from './plugin-helpers'
-import { BuiltInTag, PluginIcon, SectionTitle, StatusDot, Tag } from './plugin-primitives'
+import { PluginIcon, SectionTitle, StatusDot, Tag } from './plugin-primitives'
 import { PermissionLine, PermissionList } from './plugin-install-review'
-import { PluginHotkeysSection, PluginSettingsForm } from './plugin-settings-form'
+import { PluginSettingsView } from './plugin-settings-view'
 import { PluginLogsView } from './plugin-logs'
 import { pluginPreviews } from './plugin-previews'
 
@@ -61,8 +60,6 @@ function useArmed(): [boolean, () => boolean, () => void] {
   }, [armed])
   return [armed, trigger, () => setArmed(false)]
 }
-
-type DetailTab = 'overview' | 'details' | 'settings' | 'permissions' | 'logs'
 
 function SubTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -176,7 +173,7 @@ function ScreenshotLightbox({
   )
 }
 
-function ScreenshotGallery({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) {
+function ScreenshotGallery({ item }: { item: CatalogItem }) {
   const [failed, setFailed] = React.useState<Set<string>>(() => new Set())
   const [selected, setSelected] = React.useState<string | null>(null)
   const { shots, bundled } = pluginPreviews(item, failed)
@@ -185,7 +182,7 @@ function ScreenshotGallery({ item, feeds }: { item: CatalogItem; feeds: PluginFe
   if (!shots.length) {
     const artwork = safeImageUrl(item.bannerUrl)
     if (!artwork || failed.has(artwork)) {
-      return <div className="max-w-md"><AboutCard item={item} feeds={feeds} /></div>
+      return null
     }
     return (
       <img
@@ -307,11 +304,14 @@ function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) 
 export function PluginDetail({
   item,
   feeds,
+  initialSection,
   onPreview,
   onUpdate
 }: {
   item: CatalogItem
   feeds: PluginFeed[]
+  /** Tab to open on; defaults to the most useful one for this plugin. */
+  initialSection: PluginPageSection | null
   onPreview: PreviewFn
   onUpdate: UpdateFn
 }) {
@@ -321,8 +321,10 @@ export function PluginDetail({
   const [armed, trigger] = useArmed()
   const { installed: plugin, entry } = item
   const name = item.name
-  const [section, setSection] = React.useState<DetailTab>('overview')
-  const tab = !plugin && (section === 'settings' || section === 'logs') ? 'overview' : section
+  const [section, setSection] = React.useState<PluginPageSection>(() => initialSection ?? defaultSection(plugin))
+  const tab = plugin ? section : 'about'
+  // The plugin's own settings page is a native view: it needs a fixed box, not a scrolling page.
+  const fills = Boolean(tab === 'settings' && plugin?.enabled && plugin.manifest.setupUi)
 
   const run = async (
     key: NonNullable<typeof busy>,
@@ -367,21 +369,11 @@ export function PluginDetail({
 
   const update = plugin?.pendingUpdate
   const canOpen = Boolean(plugin?.manifest.ui && plugin.enabled)
-  const canSetup = Boolean(plugin?.manifest.setupUi && plugin.enabled)
-
-  const openSetup = async () => {
-    if (!plugin) return
-    try {
-      const r = await window.stagehand.plugins.openSetup(plugin.id)
-      if (!r.ok) toast.error(`Could not open ${name} setup`, r.error)
-    } catch (err) {
-      toast.error(`Could not open ${name} setup`, errMsg(err))
-    }
-  }
+  const unfinished = Boolean(plugin && needsSetup(plugin))
 
   return (
-    <div className="flex w-full flex-col gap-5">
-      <section className="pt-1">
+    <div className={cn('flex w-full flex-col gap-5', fills ? 'h-full min-h-0 gap-4' : 'pb-5')}>
+      <section className="shrink-0 pt-1">
         <div className="flex flex-wrap items-start gap-4">
           <span className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-[#2f2f2d] bg-[#161615] text-[#faf9f5]">
             <PluginIcon icon={item.icon} className="size-7" />
@@ -412,7 +404,7 @@ export function PluginDetail({
                 </>
               )}
             </div>
-            {item.description && (
+            {item.description && tab === 'about' && (
               <p className="mt-1 max-w-4xl text-[14px] @max-2xl:-ml-[72px] leading-relaxed text-foreground/85">{item.description}</p>
             )}
           </div>
@@ -420,8 +412,14 @@ export function PluginDetail({
           {plugin ? (
             <div className="flex flex-wrap items-center gap-2 @2xl:max-w-[50%] @2xl:justify-end">
               {plugin.enabled && <ObsOverlayButtons id={plugin.id} />}
+              {unfinished && tab !== 'settings' && (
+                <Button size="sm" onClick={() => setSection('settings')}>
+                  <IconAdjustmentsHorizontal />
+                  Finish setup
+                </Button>
+              )}
               {canOpen && (
-                <Button size="sm" onClick={() => openPanel(appPanelId(`plugin:${plugin.id}`))}>
+                <Button size="sm" variant={unfinished ? 'outline' : 'default'} onClick={() => openPanel(appPanelId(`plugin:${plugin.id}`))}>
                   <IconExternalLink />
                   Open
                 </Button>
@@ -454,13 +452,29 @@ export function PluginDetail({
                 />
                 {plugin.enabled ? 'Enabled' : 'Disabled'}
               </label>
-              {canSetup && (
-                <Button size="sm" variant="outline" onClick={() => void openSetup()} title="Open this plugin's setup window">
-                  <IconWand />
-                  Setup
-                </Button>
-              )}
-
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={busy !== null || !plugin.enabled}
+                aria-label={`Reload ${name}`}
+                title="Reload plugin"
+                onClick={() =>
+                  void run('reload', () => window.stagehand.plugins.reload(plugin.id), `Reloaded ${name}`, `Could not reload ${name}`)
+                }
+              >
+                <IconRefresh className={cn(busy === 'reload' && 'animate-spin')} />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy === 'uninstall'}
+                onClick={uninstall}
+                aria-label={armed ? `Click again to uninstall ${name}` : `Uninstall ${name}`}
+                className={cn('hover:text-[#ff7a70]', armed && 'bg-destructive/15 text-[#ff7a70] hover:bg-destructive/25')}
+              >
+                {busy === 'uninstall' ? <Spinner /> : <IconTrash />}
+                {armed ? 'Confirm uninstall' : 'Uninstall'}
+              </Button>
             </div>
           ) : (
             <div className="flex shrink-0 flex-col gap-1.5 @2xl:items-end">
@@ -487,110 +501,52 @@ export function PluginDetail({
         </div>
       )}
 
-      <div role="group" aria-label="Plugin details" className="flex items-stretch gap-4 overflow-x-auto overflow-y-hidden @2xl:gap-5 border-b border-[#282826]">
-        <SubTab active={tab === 'overview'} onClick={() => setSection('overview')}>Overview</SubTab>
-        {plugin && <SubTab active={tab === 'settings'} onClick={() => setSection('settings')}>Settings</SubTab>}
-        <SubTab active={tab === 'permissions'} onClick={() => setSection('permissions')}>Permissions</SubTab>
-        {plugin && (
+      {plugin && (
+        <div role="group" aria-label="Plugin details" className="flex shrink-0 items-stretch gap-5 border-b border-[#282826]">
+          <SubTab active={tab === 'settings'} onClick={() => setSection('settings')}>
+            Settings
+            {unfinished && <span aria-label="Setup not finished" className="size-1.5 rounded-full bg-amber-400" />}
+          </SubTab>
+          <SubTab active={tab === 'about'} onClick={() => setSection('about')}>About</SubTab>
           <SubTab active={tab === 'logs'} onClick={() => setSection('logs')}>
             Logs
             {plugin.status === 'error' && <span aria-label="Error" className="size-1.5 rounded-full bg-primary" />}
           </SubTab>
-        )}
-        <SubTab active={tab === 'details'} onClick={() => setSection('details')}>Details</SubTab>
-      </div>
+        </div>
+      )}
 
-      {tab === 'overview' && <ScreenshotGallery item={item} feeds={feeds} />}
-      {plugin && (
+      {plugin && tab === 'settings' && <PluginSettingsView plugin={plugin} layer="surface" />}
+      {plugin && tab === 'logs' && (
+        <div className="flex h-[440px] flex-col">
+          <PluginLogsView plugin={plugin} />
+        </div>
+      )}
+      {tab === 'about' && (
         <>
-          {tab === 'settings' && (
-            <div className="flex max-w-2xl flex-col gap-3">
-              {plugin.status === 'error' && plugin.error && (
-                <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/[0.07] px-3 py-2 text-[11.5px] text-[#ff9b93]">
-                  <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                  <span className="min-w-0 flex-1 break-words select-text">{plugin.error}</span>
-                </div>
-              )}
-              <PluginSettingsForm plugin={plugin} />
-              <PluginHotkeysSection plugin={plugin} className="mt-2" />
-            </div>
-          )}
-          {tab === 'permissions' && (
-            <div className="flex max-w-3xl flex-col gap-2">
-              <PermissionList permissions={plugin.grantedPermissions} empty="No external permissions (fully isolated)" />
-              <p className="text-[11px] text-muted-foreground">Sandboxed. Limited to the permissions you approved.</p>
-            </div>
-          )}
-          {tab === 'logs' && (
-            <div className="flex h-[440px] flex-col">
-              <PluginLogsView plugin={plugin} />
-            </div>
-          )}
-        </>
-      )}
-      {!plugin && tab === 'permissions' && (
-        <div className="flex min-w-0 flex-col gap-5">
-          <section className="flex max-w-3xl flex-col gap-2">
-            <SectionTitle>Permissions</SectionTitle>
-            {entry?.permissions ? (
-              <PermissionList permissions={entry.permissions} empty="No external permissions (fully isolated)" />
-            ) : (
-              <p className="text-[11.5px] text-muted-foreground">No special permissions listed.</p>
-            )}
-            <p className="text-[11px] text-muted-foreground">Confirmed against the plugin's manifest before install.</p>
-          </section>
-          {item.feed && (
-            <section className="flex max-w-3xl flex-col gap-2">
-              <SectionTitle>Collection</SectionTitle>
-              <div className="flex items-center gap-2.5 rounded-md border border-[#2a2a28] bg-[#131312] px-3 py-2">
-                <IconWorld className="size-3.5 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-[12px] text-foreground/90">
-                    {feedLabel(item.feed)}
-                    {item.feed.builtIn && <BuiltInTag />}
-                  </div>
-                  <div className="truncate font-mono text-[10.5px] text-muted-foreground/70" title={item.feed.url}>
-                    {item.feed.url}
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-        </div>
-      )}
-      {tab === 'details' && (
-        <div className="grid items-start gap-5 @4xl:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4">
+          <ScreenshotGallery item={item} />
+          <div className="grid items-start gap-5 @4xl:grid-cols-[320px_minmax(0,1fr)]">
             <AboutCard item={item} feeds={feeds} />
-            {plugin && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy !== null || !plugin.enabled}
-                  onClick={() =>
-                    void run('reload', () => window.stagehand.plugins.reload(plugin.id), `Reloaded ${name}`, `Could not reload ${name}`)
-                  }
-                >
-                  <IconRefresh className={cn(busy === 'reload' && 'animate-spin')} />
-                  Reload
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy === 'uninstall'}
-                  onClick={uninstall}
-                  aria-label={armed ? `Click again to uninstall ${name}` : `Uninstall ${name}`}
-                  className={cn('hover:text-[#ff7a70]', armed && 'bg-destructive/15 text-[#ff7a70] hover:bg-destructive/25')}
-                >
-                  {busy === 'uninstall' ? <Spinner /> : <IconTrash />}
-                  {armed ? 'Confirm Uninstall' : 'Uninstall'}
-                </Button>
-              </div>
-            )}
+            <div className="flex min-w-0 flex-col gap-5">
+              <ChangelogCard item={item} />
+              <section className="flex min-w-0 flex-col gap-2">
+                <SectionTitle>Permissions</SectionTitle>
+                {plugin || entry?.permissions ? (
+                  <PermissionList
+                    permissions={plugin?.grantedPermissions ?? entry?.permissions ?? []}
+                    empty="No external permissions (fully isolated)"
+                  />
+                ) : (
+                  <p className="text-[11.5px] text-muted-foreground">No special permissions listed.</p>
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  {plugin
+                    ? 'Sandboxed. Limited to the permissions you approved.'
+                    : "Confirmed against the plugin's manifest before install."}
+                </p>
+              </section>
+            </div>
           </div>
-          <ChangelogCard item={item} />
-        </div>
+        </>
       )}
     </div>
   )

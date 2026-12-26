@@ -326,7 +326,7 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
             },
             { type: 'separator' },
             {
-              label: 'Plugin Settings…',
+              label: 'Settings…',
               click: () => {
                 picked = 'edit'
               }

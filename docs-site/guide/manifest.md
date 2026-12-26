@@ -27,7 +27,7 @@ Every plugin has a `plugin.json` at its root. If it's in a `.zip`, it can be at 
   // ── Code ───────────────────────────────────────────────────
   "entry": "plugin.js",                  // hidden background worker
   "ui": "panel.html",                    // dockable live panel
-  "setupUi": "setup.html",               // dedicated 960×680 setup window
+  "setupUi": "setup.html",               // settings page, shown in the plugin's Settings
 
   // ── Capabilities ───────────────────────────────────────────
   "permissions": [
@@ -84,7 +84,7 @@ The comments above are for illustration only. Your real `plugin.json` must be st
 | `tags` | `string[]` | | Up to **6** short category tags. Empty strings are dropped. |
 | `entry` | `string` | † | Safe relative path to the worker script. |
 | `ui` | `string` | † | Safe relative path to the live panel HTML. |
-| `setupUi` | `string` | | Safe relative path to the setup window HTML. |
+| `setupUi` | `string` | | Safe relative path to the settings page HTML. |
 | `permissions` | `string[]` | | See [Permissions](./permissions-and-security). **One invalid permission rejects the whole manifest.** Duplicates are removed. |
 | `settings` | `SettingField[]` | | Auto-rendered settings form. Invalid fields are silently skipped. |
 | `hotkeys` | `HotkeyDeclaration[]` | | Global hotkey actions the streamer can bind. See [Hotkeys](#hotkeys). Max **16**. |

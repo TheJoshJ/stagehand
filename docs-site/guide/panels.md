@@ -1,6 +1,6 @@
-# Live Panels & Setup Windows
+# Live Panels & Settings
 
-Plugins have two kinds of UI. The **live panel** (`ui`) is docked in a Stagehand pane for one-click control mid-stream. The **Setup UI** (`setupUi`) is for anything that needs room: it opens inside the pane on its own tab, and users can pop it out into a separate 960×680 window.
+Plugins have two kinds of UI. The **live panel** (`ui`) is docked in a Stagehand pane for one-click control mid-stream. The **settings page** (`setupUi`) is for anything that needs room: it fills the plugin's Settings screen, and users can pop it out into a separate 960×680 window.
 
 ```json
 {
@@ -33,18 +33,19 @@ Served MIME types: `.html .htm .js .mjs .css .json .svg .png .jpg .jpeg .webp .g
 Every plugin pane has a header drawn by Stagehand, not by your plugin. It always has exactly two plugin controls:
 
 - **Reload** hot-reloads your worker and panel together.
-- **Settings** swaps the pane body for Stagehand's settings surface. Your `panel.html` stays alive (hidden, not reloaded) while it is open. The surface has these tabs:
-  - **Setup** shows your `setupUi` page directly inside the pane. It is the default tab when the plugin is enabled and declares `setupUi`. A pop-out button on the right of the surface header (the ↗ icon) opens the same page in its own window for users who want more room.
-  - **Settings** shows your manifest [settings, secrets](./storage-and-settings) and [hotkeys](./hotkeys-and-ui). If the plugin has a `setupUi` but declares no settings or hotkeys, this tab is left out instead of showing an empty page.
-  - **Logs** shows the plugin's recent log lines.
+- **Settings** swaps the pane body for the plugin's Settings screen. Your `panel.html` stays alive (hidden, not reloaded) while it is open. The same screen appears on the plugin's page in Plugins, so there is only one place to send people.
+  - Your manifest [settings, secrets](./storage-and-settings) and [hotkeys](./hotkeys-and-ui) come first. If you also have a `setupUi`, they fold into a section above it.
+  - Your `setupUi` page fills the rest. The ↗ icon opens it in its own window.
+  - While a `required` setting has no value, Stagehand marks the plugin **Finish setup** and opens that section first. Mark only what the plugin cannot run without.
+  - A separate **Logs** tab shows the plugin's recent log lines.
 
-  Back or <kbd>Esc</kbd> returns to the live panel. (<kbd>Esc</kbd> only works while focus is in Stagehand's surface. While the user is typing in your Setup page, Back or the header's Settings toggle closes it.)
+  Back or <kbd>Esc</kbd> returns to the live panel. (<kbd>Esc</kbd> only works while focus is in Stagehand's surface. While the user is typing in your settings page, Back or the header's Settings toggle closes it.)
 
 Because the host already provides these controls, **don't duplicate them in `panel.html`**:
 
 - No reload button, and no row of icons for "settings", "setup" or "configure" across the top of the panel.
 - Start with live controls: status, scene buttons, counters, toggles.
-- Only call `stagehandPlugin.openSetup()` from a contextual prompt, for example a "Not connected — Set up" message shown while the plugin is unconfigured or disconnected.
+- Only call `stagehandPlugin.openSetup()` from a contextual prompt, for example a "Not connected — Open Settings" message shown while the plugin is unconfigured or disconnected.
 
 ## Panel pattern
 
@@ -130,24 +131,21 @@ Event payloads contain viewer-controlled text, such as chat messages, display na
 </html>
 ```
 
-Open it from code, for example on first run when nothing is configured:
+Open it from code when the user asks for it:
 
 ```js
-// plugin.js (classic script, so wrap top-level awaits in an async function)
-;(async () => {
-  const configured = await window.stagehandPlugin.storage.get('rules')
-  if (!configured) {
-    const res = await window.stagehandPlugin.openSetup()
-    if (!res.ok) window.stagehandPlugin.log.warn(res.error)
-  }
-})()
+// panel.html
+document.getElementById('open-settings').onclick = async () => {
+  const res = await window.stagehandPlugin.openSetup()
+  if (!res.ok) window.stagehandPlugin.log.warn(res.error)
+}
 ```
 
-`openSetup()` opens the separate Setup window. It resolves to `{ ok: false, error }` if the plugin is disabled or has no `setupUi`. If the window is already open, the call restores and focuses it.
+`openSetup()` opens the plugin's Settings inside Stagehand, beside its panel. It brings the plugin into view, so call it in response to a click rather than on startup. It resolves to `{ ok: false, error }` if the plugin is disabled or has no settings.
 
-## Panel vs. setup checklist
+## Panel vs. settings checklist
 
-| Belongs in the **panel** | Belongs in **setup** |
+| Belongs in the **panel** | Belongs in **settings** |
 |---|---|
 | Scene / source buttons | Reward → action mapping tables |
 | Connection status dot | Device discovery & pairing |
@@ -171,4 +169,4 @@ button { border-radius: 5px; border: 1px solid var(--border); background: var(--
 button.active, button.primary { background: var(--accent); border-color: transparent; }
 ```
 
-The Setup UI's native background is `#0c0c0b`, both in the pane and in the pop-out window, so match it to avoid a flash before your page paints.
+The settings page's native background is `#0c0c0b`, both in the pane and in the pop-out window, so match it to avoid a flash before your page paints.

@@ -37,6 +37,10 @@ function Workspace() {
   )
 }
 
+function MainToaster() {
+  return <Toaster top={useShell().pluginsOpen} />
+}
+
 function Shell() {
   const { setApps } = useDashboard()
 
@@ -63,7 +67,7 @@ function Shell() {
         <SettingsDialog />
         <AddAppDialog />
         <CommandPalette />
-        <Toaster />
+        <MainToaster />
       </TooltipProvider>
     </ShellProvider>
   )

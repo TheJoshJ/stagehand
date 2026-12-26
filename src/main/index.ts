@@ -508,6 +508,8 @@ if (!gotSingleInstanceLock) {
       onStateChanged: (state) => sendToRenderer(IPC.PLUGINS_STATE_CHANGED, state),
       onRailItemsChanged: (items, reloadPluginId) =>
         appViewManager?.setPluginItems(items, reloadPluginId),
+      onOpenSettings: (pluginId) =>
+        windowManager.dispatchMainAction({ type: 'open-plugin-settings', pluginId }),
       onPluginToast: (payload) => sendToRenderer(IPC.PLUGINS_TOAST, payload)
     })
 

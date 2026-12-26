@@ -17,9 +17,18 @@ import type { RectBounds } from '@shared/types'
  * while a pane shows its own DOM surface (plugin settings) over the view.
  * That hides exactly that view with no geometry involved, so it can never
  * bleed into a neighbouring pane the way a padded overlay box could.
+ *
+ * A full-workspace surface (the Plugins browser) takes over with
+ * `acquireNativeSurface`: every docked slot is occluded and only slots
+ * registered on the `surface` layer are positioned.
  */
 
+export type NativeSlotLayer = 'dock' | 'surface'
+
 const slots = new Map<string, HTMLElement>()
+/** Slots inside the full-workspace surface; used instead of `slots` while one is held. */
+const surfaceSlots = new Map<string, HTMLElement>()
+let surfaceHolders = 0
 /** Ref-counted explicit occlusions, keyed by app id. */
 const slotOcclusions = new Map<string, number>()
 const overlays = new Set<HTMLElement>()
@@ -74,10 +83,14 @@ function measure(): { bounds: Record<string, RectBounds>; occluded: string[] } {
   const bounds: Record<string, RectBounds> = {}
   const occluded: string[] = []
   const overlayBoxes = measureOverlays()
-  for (const [appId, el] of slots) {
+  const onSurface = surfaceHolders > 0
+  if (onSurface) {
+    for (const [appId, el] of slots) if (el.isConnected && !surfaceSlots.has(appId)) occluded.push(appId)
+  }
+  for (const [appId, el] of onSurface ? surfaceSlots : slots) {
     if (!el.isConnected) continue
     // Explicitly occluded: hide (never destroy) just this view.
-    if ((slotOcclusions.get(appId) ?? 0) > 0) {
+    if (!onSurface && (slotOcclusions.get(appId) ?? 0) > 0) {
       occluded.push(appId)
       continue
     }
@@ -144,14 +157,31 @@ function ensureListeners(): void {
 }
 
 /** Registers the element a native app view should cover. Returns an unregister function. */
-export function registerNativeSlot(appId: string, el: HTMLElement): () => void {
+export function registerNativeSlot(appId: string, el: HTMLElement, layer: NativeSlotLayer = 'dock'): () => void {
   ensureListeners()
-  slots.set(appId, el)
+  const layerSlots = layer === 'surface' ? surfaceSlots : slots
+  layerSlots.set(appId, el)
   resizeObserver?.observe(el)
   scheduleNativeViewSync()
   return () => {
     resizeObserver?.unobserve(el)
-    if (slots.get(appId) === el) slots.delete(appId)
+    if (layerSlots.get(appId) === el) layerSlots.delete(appId)
+    scheduleNativeViewSync()
+  }
+}
+
+/**
+ * Hides every docked native view (kept alive, never reloaded) while a
+ * full-workspace surface covers the dock. Returns an idempotent release function.
+ */
+export function acquireNativeSurface(): () => void {
+  surfaceHolders += 1
+  scheduleNativeViewSync()
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    surfaceHolders -= 1
     scheduleNativeViewSync()
   }
 }

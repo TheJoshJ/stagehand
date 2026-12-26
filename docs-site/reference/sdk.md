@@ -60,10 +60,10 @@ Opens an `http:` or `https:` URL in the user's default browser. Other schemes an
 openSetup(): Promise<{ ok: boolean; error?: string }>
 ```
 
-Opens the plugin's [`setupUi`](../guide/panels) window, or focuses it if it's already open. Resolves `{ ok: false }` with one of these errors:
+Opens the plugin's [Settings](../guide/panels) inside Stagehand, beside its panel. Resolves `{ ok: false }` with one of these errors:
 
-- `Enable this plugin before opening Setup.`
-- `This plugin does not provide a dedicated Setup window.`
+- `Enable this plugin before opening its settings.`
+- `This plugin has no settings.`
 
 ---
 

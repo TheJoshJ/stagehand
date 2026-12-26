@@ -358,7 +358,7 @@ export function AppRail() {
     pluginsOpen,
     openPlugins,
     closePlugins,
-    setPluginSettingsOpen,
+    showPluginSettings,
     syncManifest,
     manifestSyncing
   } = useShell()
@@ -384,12 +384,7 @@ export function AppRail() {
       | typeof window.stagehand.apps.showContextMenu
       | undefined
     const isPlugin = app.source === 'plugin'
-    // "Plugin Settings…": dock/focus the plugin and show its in-pane settings.
-    const openPluginSettings = () => {
-      if (!app.pluginId) return openPlugins()
-      openPanel(appPanelId(app.id))
-      setPluginSettingsOpen(app.pluginId, true)
-    }
+    const openPluginSettings = () => (app.pluginId ? showPluginSettings(app.pluginId) : openPlugins())
     const fallback = () => {
       if (isPlugin) openPluginSettings()
       else if (app.source === 'custom') openEditApp(app)

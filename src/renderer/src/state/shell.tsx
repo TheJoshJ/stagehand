@@ -6,6 +6,7 @@ import type {
   EmoteInfo,
   LeftAppItem,
   MainWindowAction,
+  PluginPageSection,
   ThirdPartyEmoteProvider
 } from '@shared/types'
 import {
@@ -41,8 +42,12 @@ export interface ShellUi {
   pluginsOpen: boolean
   /** Plugin whose page the Plugins browser should open on. */
   focusedPluginId: string | null
+  /** Tab that page should open on (null = pick the most useful one). */
+  focusedPluginSection: PluginPageSection | null
   /** Switches the workspace to the Plugins browser (optionally straight to one plugin's page). */
-  openPlugins: (pluginId?: string) => void
+  openPlugins: (pluginId?: string, section?: PluginPageSection) => void
+  /** The one way into a plugin's settings: beside its panel, in whichever window shows it. */
+  showPluginSettings: (pluginId: string) => void
   /** Returns from the Plugins browser to the dock workspace. */
   closePlugins: () => void
   /** Plugin ids whose docked pane currently shows the in-pane settings view. */
@@ -295,9 +300,11 @@ export function ShellProvider({
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [addAppOpen, setAddAppOpen] = React.useState(false)
   const [editingApp, setEditingApp] = React.useState<LeftAppItem | null>(null)
-  const { surface, setSurface, panelsInTree, poppedOutPanels, openViewerPanel, closePanelEverywhere } = useLayout()
+  const { surface, setSurface, panelsInTree, poppedOutPanels, openPanel, openViewerPanel, closePanelEverywhere } =
+    useLayout()
   const pluginsOpen = surface === 'plugins'
   const [focusedPluginId, setFocusedPluginId] = React.useState<string | null>(null)
+  const [focusedPluginSection, setFocusedPluginSection] = React.useState<PluginPageSection | null>(null)
   const [manifestSyncing, setManifestSyncing] = React.useState(false)
   const [chatFontSize, setChatFontSize] = usePersistentValue('stagehand.chatFontSize', DEFAULT_CHAT_FONT_SIZE, parseFontSize)
   const [showChatTimestamps, setShowChatTimestamps] = usePersistentBoolean(
@@ -368,9 +375,10 @@ export function ShellProvider({
     setAddAppOpen(true)
   }, [])
   const openPlugins = React.useCallback(
-    (pluginId?: string) => {
-      if (!isMainWindow) return forwardToMainWindow({ type: 'open-plugins', pluginId })
+    (pluginId?: string, section?: PluginPageSection) => {
+      if (!isMainWindow) return forwardToMainWindow({ type: 'open-plugins', pluginId, section })
       setFocusedPluginId(pluginId ?? null)
+      setFocusedPluginSection(section ?? null)
       setSurface('plugins')
     },
     [setSurface]
@@ -391,6 +399,11 @@ export function ShellProvider({
       return next
     })
   }, [])
+  // Broadcast through main so a panel living in another window opens its settings there.
+  const showPluginSettings = React.useCallback(
+    (pluginId: string) => forwardToMainWindow({ type: 'open-plugin-settings', pluginId }),
+    []
+  )
   const togglePluginSettings = React.useCallback((pluginId: string) => {
     setOpenPluginSettingsIds((prev) => {
       const next = new Set(prev)
@@ -462,14 +475,27 @@ export function ShellProvider({
   // Requests forwarded from popout windows (see `forwardToMainWindow`).
   const appsRef = React.useRef(apps.apps)
   appsRef.current = apps.apps
+  const handlePluginSettings = (pluginId: string) => {
+    const app = appsRef.current.find((a) => a.source === 'plugin' && a.pluginId === pluginId)
+    const panelId = app && appPanelId(app.id)
+    const here = Boolean(panelId && panelsInTree.has(panelId))
+    if (!here && !isMainWindow) return
+    // Background-only plugins have no pane: their page in the browser hosts the same screen.
+    if (!panelId) return openPlugins(pluginId, 'settings')
+    openPanel(panelId) // focuses its window when popped out
+    if (here || !poppedOutPanels[panelId]) setPluginSettingsOpen(pluginId, true)
+  }
+  const pluginSettingsRef = React.useRef(handlePluginSettings)
+  pluginSettingsRef.current = handlePluginSettings
   React.useEffect(() => {
-    if (!isMainWindow) return
     return window.stagehand.window.onMainAction((action) => {
+      if (action?.type === 'open-plugin-settings') return pluginSettingsRef.current(action.pluginId)
+      if (!isMainWindow) return
       switch (action?.type) {
         case 'open-settings':
           return openSettings()
         case 'open-plugins':
-          return openPlugins(action.pluginId)
+          return openPlugins(action.pluginId, action.section)
         case 'open-add-app':
           return openAddApp()
         case 'open-edit-app': {
@@ -512,7 +538,9 @@ export function ShellProvider({
       openEditApp,
       pluginsOpen,
       focusedPluginId,
+      focusedPluginSection,
       openPlugins,
+      showPluginSettings,
       closePlugins,
       openPluginSettingsIds,
       togglePluginSettings,
@@ -550,7 +578,9 @@ export function ShellProvider({
       openEditApp,
       pluginsOpen,
       focusedPluginId,
+      focusedPluginSection,
       openPlugins,
+      showPluginSettings,
       closePlugins,
       openPluginSettingsIds,
       togglePluginSettings,

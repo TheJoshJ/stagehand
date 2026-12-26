@@ -437,7 +437,7 @@ describe('registerSandboxIpc Tier 1 Plugin APIs', () => {
       registerPaletteCommand,
       unregisterPaletteCommand,
       appendLog: vi.fn(),
-      openSetupWindow: vi.fn(() => ({ ok: true })),
+      openPluginSettings: vi.fn(() => ({ ok: true })),
       pickPluginMedia,
       listPluginMedia,
       deletePluginMedia

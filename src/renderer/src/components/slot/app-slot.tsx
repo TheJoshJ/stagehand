@@ -4,6 +4,7 @@ import {
   IconAdjustmentsHorizontal,
   IconAlertTriangle,
   IconArrowLeft,
+  IconDownload,
   IconExternalLink,
   IconGripVertical,
   IconPencil,
@@ -27,11 +28,11 @@ import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { PLUGIN_STATUS_STYLE } from '@/components/plugins/plugin-helpers'
+import { applyPluginUpdate } from '@/components/plugins/plugin-actions'
+import { PLUGIN_STATUS_STYLE, needsSetup } from '@/components/plugins/plugin-helpers'
 import { PluginLogsView } from '@/components/plugins/plugin-logs'
 import { FlatTab } from '@/components/plugins/plugin-primitives'
-import { PluginHotkeysSection, PluginSettingsForm } from '@/components/plugins/plugin-settings-form'
-import { PLUGIN_SETUP_SLOT_PREFIX } from '@shared/constants'
+import { PluginSettingsView } from '@/components/plugins/plugin-settings-view'
 import type { InstalledPluginView } from '@shared/plugin-types'
 import type { LeftAppItem } from '@shared/types'
 
@@ -52,14 +53,14 @@ function reloadApp(app: LeftAppItem): void {
   void api.apps.reload(app.id)
 }
 
-/** Pops a plugin's Setup UI (`manifest.setupUi`) out into its own window. */
+/** Pops a plugin's own settings page (`manifest.setupUi`) out into its own window. */
 function openPluginSetup(pluginId: string, name: string): void {
   void window.stagehand.plugins
     .openSetup(pluginId)
     .then((r) => {
-      if (!r.ok) toast.error(`Could not open ${name} setup`, r.error)
+      if (!r.ok) toast.error(`Could not open ${name} settings`, r.error)
     })
-    .catch((err: unknown) => toast.error(`Could not open ${name} setup`, errText(err)))
+    .catch((err: unknown) => toast.error(`Could not open ${name} settings`, errText(err)))
 }
 
 /**
@@ -100,7 +101,7 @@ function PaneIconButton({
 
 /** Right-side dock header controls for an `app:*` pane. */
 export function AppPanelActions({ appId }: { appId: string }) {
-  const { apps, setApps } = useDashboard()
+  const { apps, setApps, plugins } = useDashboard()
   const { openEditApp, openPluginSettingsIds, togglePluginSettings } = useShell()
   const app = apps.apps.find((a) => a.id === appId) ?? null
   const loading = apps.loadingAppId === appId
@@ -118,6 +119,8 @@ export function AppPanelActions({ appId }: { appId: string }) {
   const pluginId = app.source === 'plugin' ? app.pluginId : undefined
   const isWeb = /^https?:\/\//i.test(app.url)
   const isSettingsOpen = pluginId !== undefined && openPluginSettingsIds.has(pluginId)
+  const plugin = pluginId ? plugins.plugins.find((p) => p.id === pluginId) : undefined
+  const unfinished = Boolean(plugin && needsSetup(plugin))
 
   const remove = async () => {
     if (app.source !== 'custom' || removing) return
@@ -148,15 +151,22 @@ export function AppPanelActions({ appId }: { appId: string }) {
       >
         <IconRefresh className={cn(loading && 'animate-spin')} />
       </PaneIconButton>
-      {/* Plugins get exactly Reload + Settings; Settings also hosts the Setup UI. */}
+      {/* Plugins get exactly Reload + Settings. */}
       {pluginId && (
         <PaneIconButton
-          label={isSettingsOpen ? `Close ${app.name} settings` : `${app.name} settings`}
+          label={
+            isSettingsOpen
+              ? `Close ${app.name} settings`
+              : unfinished
+                ? `Finish setting up ${app.name}`
+                : `${app.name} settings`
+          }
           onClick={() => togglePluginSettings(pluginId)}
           pressed={isSettingsOpen}
-          className={cn(isSettingsOpen && 'bg-[#242422] text-foreground hover:bg-[#2a2927]')}
+          className={cn('relative', isSettingsOpen && 'bg-[#242422] text-foreground hover:bg-[#2a2927]')}
         >
           <IconAdjustmentsHorizontal />
+          {unfinished && <span aria-hidden className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-amber-400" />}
         </PaneIconButton>
       )}
       {app.source === 'custom' && (
@@ -218,38 +228,12 @@ function AppErrorState({
   )
 }
 
-type PluginPaneTab = 'setup' | 'settings' | 'logs'
-
-/**
- * Hosts a plugin's Setup UI (`manifest.setupUi`) inside the pane. The setup
- * page is its own native view (slot `plugin-setup:<id>`), distinct from the
- * occluded `plugin:<id>` panel view, so it attaches over this box. Unmounting
- * (tab switch, Back, Escape) unregisters the slot, which detaches the view.
- */
-function PluginSetupView({ plugin }: { plugin: InstalledPluginView }) {
-  const hostRef = React.useRef<HTMLDivElement>(null)
-  const slotId = `${PLUGIN_SETUP_SLOT_PREFIX}${plugin.id}`
-
-  React.useEffect(() => {
-    const el = hostRef.current
-    if (!el) return
-    return registerNativeSlot(slotId, el)
-  }, [slotId])
-
-  return (
-    <div ref={hostRef} className="relative min-h-0 flex-1 overflow-hidden bg-[#0c0c0b]">
-      {/* Placeholder until the native setup view paints over this box. */}
-      <div className="absolute inset-0 flex items-center justify-center text-muted-foreground select-none">
-        <Spinner className="size-3.5" />
-      </div>
-    </div>
-  )
-}
+type PluginPaneTab = 'settings' | 'logs'
 
 /**
  * In-pane settings surface for a docked plugin. Rendered over the pane body
  * while the plugin's own native view is occluded (detached, not reloaded).
- * Plugins with a `setupUi` open straight onto their Setup tab.
+ * The settings themselves are the same screen the Plugins browser shows.
  */
 function PluginSettingsSurface({
   plugin,
@@ -261,17 +245,10 @@ function PluginSettingsSurface({
   onBack: () => void
 }) {
   const { openPlugins } = useShell()
-  const hasSetup = Boolean(plugin?.enabled && plugin.manifest.setupUi)
-  const hasConfig = Boolean((plugin?.manifest.settings?.length ?? 0) > 0 || (plugin?.manifest.hotkeys?.length ?? 0) > 0)
-  // A setup-only plugin skips the Settings tab rather than showing an empty one.
-  const showSettings = !hasSetup || hasConfig
-  const [selectedTab, setTab] = React.useState<PluginPaneTab>(() => (hasSetup ? 'setup' : 'settings'))
-  const tab: PluginPaneTab =
-    selectedTab === 'setup' && !hasSetup
-      ? 'settings'
-      : selectedTab === 'settings' && !showSettings
-        ? 'setup'
-        : selectedTab
+  const { setPlugins } = useDashboard()
+  const [tab, setTab] = React.useState<PluginPaneTab>('settings')
+  const [updating, setUpdating] = React.useState(false)
+  const update = plugin?.pendingUpdate
   const surfaceRef = React.useRef<HTMLDivElement>(null)
 
   // Move focus in so Escape works right away (without stealing it from an input).
@@ -282,6 +259,15 @@ function PluginSettingsSurface({
 
   const status = plugin ? PLUGIN_STATUS_STYLE[plugin.status] : null
   const name = plugin?.manifest.name ?? appName
+
+  const runUpdate = async () => {
+    if (!plugin || !update) return
+    // New permissions need the review step, which lives in the Plugins browser.
+    if (update.newPermissions.length > 0) return openPlugins(plugin.id, 'about')
+    setUpdating(true)
+    await applyPluginUpdate(plugin, setPlugins)
+    setUpdating(false)
+  }
 
   return (
     <div
@@ -311,16 +297,9 @@ function PluginSettingsSurface({
         </button>
         {plugin && (
           <div role="tablist" aria-label={`${name} views`} className="flex shrink-0 items-stretch gap-4 pl-3.5">
-            {hasSetup && (
-              <FlatTab active={tab === 'setup'} onClick={() => setTab('setup')}>
-                Setup
-              </FlatTab>
-            )}
-            {showSettings && (
-              <FlatTab active={tab === 'settings'} onClick={() => setTab('settings')}>
-                Settings
-              </FlatTab>
-            )}
+            <FlatTab active={tab === 'settings'} onClick={() => setTab('settings')}>
+              Settings
+            </FlatTab>
             <FlatTab active={tab === 'logs'} onClick={() => setTab('logs')}>
               Logs
               {plugin.logs.length > 0 && (
@@ -342,12 +321,18 @@ function PluginSettingsSurface({
               </span>
             </span>
           )}
-          {plugin && hasSetup && (
+          {update && (
+            <Button size="xs" disabled={updating} onClick={() => void runUpdate()} title={`Update to v${update.version}`}>
+              {updating ? <Spinner className="text-current" /> : <IconDownload />}
+              Update
+            </Button>
+          )}
+          {plugin?.enabled && plugin.manifest.setupUi && (
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="Pop out Setup window"
-              title="Open Setup in a separate window"
+              aria-label="Open settings in a separate window"
+              title="Open in a separate window"
               onClick={() => openPluginSetup(plugin.id, name)}
             >
               <IconExternalLink />
@@ -356,34 +341,21 @@ function PluginSettingsSurface({
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => openPlugins(plugin?.id)}
-            title="Permissions, updates & uninstall"
+            onClick={() => openPlugins(plugin?.id, 'about')}
+            title="Version, permissions & uninstall"
           >
             Manage
           </Button>
         </div>
       </div>
-      {plugin && tab === 'setup' ? (
-        <PluginSetupView key={plugin.id} plugin={plugin} />
-      ) : (
-        <div className={cn('min-h-0 flex-1 px-4 py-3', tab === 'logs' && plugin ? 'flex flex-col' : 'overflow-y-auto')}>
-          {!plugin ? (
-            <p className="text-[11.5px] text-muted-foreground">This plugin is no longer installed.</p>
-          ) : tab === 'logs' ? (
-            <PluginLogsView plugin={plugin} />
-          ) : (
-            <div className="flex max-w-2xl flex-col gap-3">
-              {plugin.status === 'error' && plugin.error && (
-                <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/[0.07] px-3 py-2 text-[11.5px] text-[#ff9b93]">
-                  <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                  <span className="min-w-0 flex-1 break-words select-text">{plugin.error}</span>
-                </div>
-              )}
-              <PluginSettingsForm plugin={plugin} />
-              <PluginHotkeysSection plugin={plugin} className="mt-2" />
-            </div>
-          )}
+      {!plugin ? (
+        <p className="px-4 py-3 text-[11.5px] text-muted-foreground">This plugin is no longer installed.</p>
+      ) : tab === 'logs' ? (
+        <div className="flex min-h-0 flex-1 flex-col px-4 py-3">
+          <PluginLogsView plugin={plugin} />
         </div>
+      ) : (
+        <PluginSettingsView plugin={plugin} layer="dock" />
       )}
     </div>
   )

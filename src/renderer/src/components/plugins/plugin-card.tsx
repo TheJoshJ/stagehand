@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAlertTriangle, IconArrowRight, IconDownload, IconExternalLink, IconSettings } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconAlertTriangle, IconArrowRight, IconDownload, IconExternalLink } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { appPanelId } from '@/lib/layout-tree'
@@ -9,13 +9,15 @@ import { useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
-import type { AppIcon } from '@shared/types'
+import type { AppIcon, PluginPageSection } from '@shared/types'
 
 import {
   GRID_TEXTURE,
   bannerArt,
   errMsg,
+  hasSettings,
   itemTags,
+  needsSetup,
   runtimeLabel,
   safeImageUrl,
   type CatalogItem,
@@ -100,7 +102,7 @@ export function BannerBadge({ tone, children }: { tone: 'update' | 'quiet'; chil
   )
 }
 
-export type ListTab = 'browse' | 'installed' | 'updates'
+export type ListTab = 'browse' | 'installed'
 
 export function PluginCard({
   item,
@@ -111,7 +113,7 @@ export function PluginCard({
 }: {
   item: CatalogItem
   mode: ListTab
-  onOpen: (id: string) => void
+  onOpen: (id: string, section?: PluginPageSection) => void
   onPreview: PreviewFn
   onUpdate: UpdateFn
 }) {
@@ -121,8 +123,9 @@ export function PluginCard({
   const { installed, entry } = item
   const update = installed?.pendingUpdate
   const canOpen = Boolean(installed?.manifest.ui && installed.enabled)
+  const unfinished = Boolean(installed && needsSetup(installed))
   const tags = itemTags(item)
-  const isUpdates = mode === 'updates' && Boolean(installed && update)
+  const isUpdates = mode === 'installed' && Boolean(installed && update)
   // Release notes only when they describe the pending version.
   const updateNotes = update && item.changelog && item.changelogVersion === update.version ? item.changelog : undefined
   const newPermCount = update?.newPermissions.length ?? 0
@@ -154,7 +157,7 @@ export function PluginCard({
   }
   const configure = (e: React.MouseEvent) => {
     e.stopPropagation()
-    onOpen(item.id)
+    onOpen(item.id, installed && hasSettings(installed) ? 'settings' : 'about')
   }
   const setEnabled = async (v: boolean) => {
     if (!installed) return
@@ -183,38 +186,54 @@ export function PluginCard({
       Open
     </Button>
   )
-  const configureButton = (className?: string) => (
+  const configurable = Boolean(installed && hasSettings(installed))
+  const settingsButton = (className?: string) => (
     <Button size="sm" variant="outline" className={className} onClick={configure}>
-      <IconSettings />
-      Configure
+      {configurable && <IconAdjustmentsHorizontal />}
+      {configurable ? 'Settings' : 'Details'}
+    </Button>
+  )
+  const finishButton = (className?: string) => (
+    <Button size="sm" className={className} onClick={configure}>
+      <IconAdjustmentsHorizontal />
+      Finish setup
     </Button>
   )
 
+  // The next useful step comes first: install, update, finish setup, then open.
   let cta: React.ReactNode
-  if (mode === 'updates') {
-    cta = update ? updateButton(`Update to v${update.version}`, 'w-full') : configureButton('w-full')
+  if (!installed) {
+    cta = (
+      <Button size="sm" variant="subtle" className="w-full" disabled={busy !== null || !entry} onClick={install}>
+        {busy === 'install' ? <Spinner /> : <IconDownload />}
+        Install
+      </Button>
+    )
   } else if (mode === 'browse') {
-    if (!installed) {
-      cta = (
-        <Button size="sm" variant="subtle" className="w-full" disabled={busy !== null || !entry} onClick={install}>
-          {busy === 'install' ? <Spinner /> : <IconDownload />}
-          Install
-        </Button>
-      )
-    } else if (update) cta = updateButton(`Update to v${update.version}`, 'w-full')
-    else if (canOpen) cta = openButton('outline', 'w-full')
-    else cta = configureButton('w-full')
+    cta = update
+      ? updateButton(`Update to v${update.version}`, 'w-full')
+      : unfinished
+        ? finishButton('w-full')
+        : canOpen
+          ? openButton('outline', 'w-full')
+          : settingsButton('w-full')
   } else {
     cta = (
       <div className="flex gap-2">
-        {update ? updateButton('Update', 'min-w-0 flex-1') : canOpen ? openButton('subtle', 'min-w-0 flex-1') : null}
-        {configureButton('min-w-0 flex-1')}
+        {update
+          ? updateButton('Update', 'min-w-0 flex-1')
+          : unfinished
+            ? finishButton('min-w-0 flex-1')
+            : canOpen && openButton('subtle', 'min-w-0 flex-1')}
+        {(update || !unfinished) && settingsButton('min-w-0 flex-1')}
+        {!update && unfinished && canOpen && openButton('outline', 'min-w-0 flex-1')}
       </div>
     )
   }
 
   let badge: React.ReactNode = null
   if (update) badge = <BannerBadge tone="update">Update</BannerBadge>
+  else if (unfinished) badge = <BannerBadge tone="quiet">Setup not finished</BannerBadge>
   else if (mode === 'browse' && installed)
     badge = <BannerBadge tone="quiet">{installed.enabled ? 'Installed' : 'Disabled'}</BannerBadge>
 

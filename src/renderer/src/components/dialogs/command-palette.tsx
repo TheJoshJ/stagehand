@@ -32,6 +32,7 @@ import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
+import { hasSettings, needsSetup } from '@/components/plugins/plugin-helpers'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
@@ -123,7 +124,7 @@ export function openCommandPalette(): void {
 
 function useCommands(close: () => void): Command[] {
   const { apps, plugins, windowState, setPlugins } = useDashboard()
-  const { openSettings, openPlugins, pluginsOpen } = useShell()
+  const { openSettings, openPlugins, showPluginSettings, pluginsOpen } = useShell()
   const { panelsInTree, poppedOutPanels, openPanel, popoutPanel, presets, applyPreset, locked, setLocked, setLayoutPicker } =
     useLayout()
   const { enabled: soundOn, toggle: toggleSound } = useActivitySoundSettings()
@@ -208,25 +209,16 @@ function useCommands(close: () => void): Command[] {
       if (panelsInTree.has(panelId)) addPopout(panelId, app.name)
     }
 
-    // Dedicated setup windows (`manifest.setupUi`) of enabled plugins.
     for (const plugin of plugins.plugins) {
-      if (!plugin.enabled || !plugin.manifest.setupUi) continue
-      const name = plugin.manifest.name
+      if (!plugin.enabled || !hasSettings(plugin)) continue
       cmds.push({
-        id: `setup:${plugin.id}`,
+        id: `plugin-settings:${plugin.id}`,
         group: 'panels',
-        label: `${name} Setup`,
+        label: `${plugin.manifest.name} Settings`,
         keywords: 'plugin setup configure customize window open',
-        hint: 'Window',
+        hint: needsSetup(plugin) ? 'Finish setup' : 'Settings',
         icon: <IconAdjustmentsHorizontal className={ICON} />,
-        run: () => {
-          void api.plugins
-            .openSetup(plugin.id)
-            .then((r) => {
-              if (!r.ok) toast.error(`Could not open ${name} setup`, r.error)
-            })
-            .catch((err) => toast.error(`Could not open ${name} setup`, errText(err)))
-        }
+        run: () => showPluginSettings(plugin.id)
       })
     }
 

@@ -12,15 +12,20 @@ const VARIANT: Record<ToastVariant, { icon: typeof IconCircleCheck; accent: stri
 /**
  * Bottom-right, non-intrusive action feedback. Sits above the chat composer
  * (never over the left native app slot) so it never needs an overlay lock.
+ * `top` moves it under the header, clear of a plugin settings page that fills
+ * the lower part of the Plugins browser.
  */
-export function Toaster() {
+export function Toaster({ top = false }: { top?: boolean }) {
   const toasts = useToasts()
 
   return (
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="pointer-events-none fixed right-3 bottom-[88px] z-[70] flex w-[300px] max-w-[calc(100vw-1.5rem)] flex-col items-end gap-1.5"
+      className={cn(
+        'pointer-events-none fixed right-3 z-[70] flex w-[300px] max-w-[calc(100vw-1.5rem)] flex-col items-end gap-1.5',
+        top ? 'top-[88px]' : 'bottom-[88px]'
+      )}
     >
       {toasts.map((t) => {
         const v = VARIANT[t.variant]

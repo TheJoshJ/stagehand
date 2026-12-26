@@ -11,7 +11,7 @@ import type {
   PluginRuntimeStatus,
   PluginSource
 } from '@shared/plugin-types'
-import type { ActionResult, AppIcon } from '@shared/types'
+import type { ActionResult, AppIcon, PluginPageSection } from '@shared/types'
 
 export const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -183,6 +183,33 @@ export function buildCatalog(feeds: PluginFeed[], installed: InstalledPluginView
     })
   }
   return order.map((id) => byId.get(id)!)
+}
+
+/** Labels of the required settings that still have no value. */
+export function missingSettings(plugin: InstalledPluginView): string[] {
+  return (plugin.manifest.settings ?? [])
+    .filter((field) => {
+      if (!field.required || field.type === 'boolean') return false
+      if (field.type === 'secret') return !plugin.configuredSecretKeys.includes(field.key)
+      return !String(plugin.settingsValues[field.key] ?? field.default ?? '').trim()
+    })
+    .map((field) => field.label)
+}
+
+/** Installed and on, but not usable until its required settings are filled in. */
+export function needsSetup(plugin: InstalledPluginView): boolean {
+  return plugin.enabled && missingSettings(plugin).length > 0
+}
+
+/** True when the plugin's Settings screen has anything on it. */
+export function hasSettings(plugin: InstalledPluginView): boolean {
+  const { setupUi, settings, hotkeys } = plugin.manifest
+  return Boolean(setupUi || settings?.length || hotkeys?.length)
+}
+
+/** Tab a plugin's page opens on when the caller has no preference. */
+export function defaultSection(plugin: InstalledPluginView | undefined): PluginPageSection {
+  return plugin && hasSettings(plugin) && !plugin.pendingUpdate ? 'settings' : 'about'
 }
 
 export function matchesQuery(item: CatalogItem, q: string): boolean {

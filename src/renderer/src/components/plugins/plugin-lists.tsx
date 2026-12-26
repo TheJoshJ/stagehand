@@ -1,7 +1,6 @@
 import * as React from 'react'
 import {
   IconAlertTriangle,
-  IconChecks,
   IconChevronRight,
   IconDownload,
   IconPuzzle,
@@ -14,8 +13,9 @@ import { useDashboard } from '@/state/dashboard'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { PluginsState } from '@shared/plugin-types'
+import type { PluginPageSection } from '@shared/types'
 
-import { errMsg, feedLabel, matchesQuery, type CatalogItem, type PreviewFn, type UpdateFn } from './plugin-helpers'
+import { errMsg, feedLabel, matchesQuery, needsSetup, type CatalogItem, type PreviewFn, type UpdateFn } from './plugin-helpers'
 import { PluginCard } from './plugin-card'
 
 function CardGrid({ children }: { children: React.ReactNode }) {
@@ -68,7 +68,7 @@ export function BrowseView({
   items: CatalogItem[]
   query: string
   clearQuery: () => void
-  onOpen: (id: string) => void
+  onOpen: (id: string, section?: PluginPageSection) => void
   onPreview: PreviewFn
   onUpdate: UpdateFn
   goSources: () => void
@@ -140,27 +140,29 @@ export function InstalledView({
   onOpen,
   onPreview,
   onUpdate,
+  onRefresh,
+  refreshing,
   goBrowse
 }: {
   items: CatalogItem[]
   query: string
   clearQuery: () => void
-  onOpen: (id: string) => void
+  onOpen: (id: string, section?: PluginPageSection) => void
   onPreview: PreviewFn
   onUpdate: UpdateFn
+  onRefresh: () => void
+  refreshing: boolean
   goBrowse: () => void
 }) {
   const installed = React.useMemo(() => {
-    const list = items.filter((i) => i.installed)
-    // Pending updates float to the top; otherwise keep catalog order.
-    return list
-      .map((item, index) => ({ item, index }))
-      .sort((a, b) => Number(Boolean(b.item.installed?.pendingUpdate)) - Number(Boolean(a.item.installed?.pendingUpdate)) || a.index - b.index)
-      .map((x) => x.item)
+    // Whatever needs attention floats to the top; otherwise keep catalog order.
+    const rank = (i: CatalogItem) => (i.installed?.pendingUpdate ? 0 : i.installed && needsSetup(i.installed) ? 1 : 2)
+    return items.filter((i) => i.installed).sort((a, b) => rank(a) - rank(b))
   }, [items])
   const q = query.trim().toLowerCase()
   const visible = installed.filter((item) => matchesQuery(item, q))
-  const updateCount = installed.filter((i) => i.installed?.pendingUpdate).length
+  const pending = installed.filter((i) => i.installed?.pendingUpdate)
+  const unfinishedCount = installed.filter((i) => i.installed && needsSetup(i.installed)).length
   const runningCount = installed.filter((i) => i.installed?.enabled && i.installed.status === 'running').length
 
   if (installed.length === 0) {
@@ -179,21 +181,26 @@ export function InstalledView({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground tabular-nums">
+      {pending.length > 0 && <UpdatesBar pending={pending} onRefresh={onRefresh} refreshing={refreshing} />}
+      <div className="flex min-h-6 items-center gap-1.5 text-[11.5px] text-muted-foreground tabular-nums">
         <span>{installed.length} installed</span>
         <span aria-hidden className="text-muted-foreground/40">
           ·
         </span>
         <span>{runningCount} running</span>
-        {updateCount > 0 && (
+        {unfinishedCount > 0 && (
           <>
             <span aria-hidden className="text-muted-foreground/40">
               ·
             </span>
-            <span className="text-[#ff8a80]">
-              {updateCount} update{updateCount === 1 ? '' : 's'} available
-            </span>
+            <span className="text-amber-200/90">{unfinishedCount} to finish setting up</span>
           </>
+        )}
+        {pending.length === 0 && (
+          <Button size="xs" variant="ghost" className="ml-auto" disabled={refreshing} onClick={onRefresh}>
+            <IconRefresh className={cn(refreshing && 'animate-spin')} />
+            {refreshing ? 'Checking…' : 'Check for updates'}
+          </Button>
         )}
       </div>
       {visible.length === 0 ? (
@@ -216,30 +223,18 @@ export function InstalledView({
   )
 }
 
-export function UpdatesView({
-  items,
-  query,
-  clearQuery,
-  onOpen,
-  onPreview,
-  onUpdate,
+/** Shown above the installed list while any update is waiting. */
+function UpdatesBar({
+  pending,
   onRefresh,
   refreshing
 }: {
-  items: CatalogItem[]
-  query: string
-  clearQuery: () => void
-  onOpen: (id: string) => void
-  onPreview: PreviewFn
-  onUpdate: UpdateFn
+  pending: CatalogItem[]
   onRefresh: () => void
   refreshing: boolean
 }) {
   const { setPlugins } = useDashboard()
   const [updatingAll, setUpdatingAll] = React.useState(false)
-  const pending = React.useMemo(() => items.filter((i) => i.installed?.pendingUpdate), [items])
-  const q = query.trim().toLowerCase()
-  const visible = pending.filter((item) => matchesQuery(item, q))
   const updateCount = pending.length
   const reviewCount = pending.filter((i) => (i.installed?.pendingUpdate?.newPermissions.length ?? 0) > 0).length
 
@@ -289,84 +284,47 @@ export function UpdatesView({
     }
   }
 
-  if (updateCount === 0) {
-    return (
-      <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
-        <IconChecks className="size-5 text-muted-foreground/60" />
-        <div className="flex flex-col gap-1">
-          <span className="text-[13px] font-medium text-foreground/90">All plugins are up to date</span>
-          <span className="text-[11.5px] text-muted-foreground">
-            Stagehand checks your subscribed collections automatically.
-          </span>
-        </div>
-        <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
-          {refreshing ? <Spinner /> : <IconRefresh />}
-          {refreshing ? 'Checking…' : 'Check for updates'}
-        </Button>
-      </div>
-    )
-  }
-
   const autoCount = updateCount - reviewCount
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-[#282826] bg-[#131312] py-1.5 pr-1.5 pl-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-[12px]">
-          <span className="font-medium text-[#faf9f5] tabular-nums">
-            {updateCount} plugin update{updateCount === 1 ? '' : 's'} available
-          </span>
-          {reviewCount > 0 && (
-            <>
-              <span aria-hidden className="text-muted-foreground/40">
-                ·
-              </span>
-              <span className="flex items-center gap-1 text-[11.5px] text-amber-200/90 tabular-nums">
-                <IconAlertTriangle className="size-3.5 text-amber-400" />
-                {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review
-              </span>
-            </>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button size="sm" variant="ghost" disabled={refreshing || updatingAll} onClick={onRefresh}>
-            <IconRefresh className={cn(refreshing && 'animate-spin')} />
-            Check again
-          </Button>
-          <Button
-            size="sm"
-            disabled={updatingAll || autoCount === 0}
-            onClick={() => void updateAll()}
-            title={
-              autoCount === 0
-                ? 'Every pending update needs a permission review — update them individually'
-                : reviewCount > 0
-                  ? `Applies ${autoCount} update${autoCount === 1 ? '' : 's'}; ones requesting new permissions are left for review`
-                  : undefined
-            }
-          >
-            {updatingAll ? <Spinner className="text-current" /> : <IconDownload />}
-            Update All
-          </Button>
-        </div>
+    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-[#282826] bg-[#131312] py-1.5 pr-1.5 pl-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-[12px]">
+        <span className="font-medium text-[#faf9f5] tabular-nums">
+          {updateCount} plugin update{updateCount === 1 ? '' : 's'} available
+        </span>
+        {reviewCount > 0 && (
+          <>
+            <span aria-hidden className="text-muted-foreground/40">
+              ·
+            </span>
+            <span className="flex items-center gap-1 text-[11.5px] text-amber-200/90 tabular-nums">
+              <IconAlertTriangle className="size-3.5 text-amber-400" />
+              {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review
+            </span>
+          </>
+        )}
       </div>
-
-      {visible.length === 0 ? (
-        <NoMatches query={query.trim()} onClear={clearQuery} />
-      ) : (
-        <CardGrid>
-          {visible.map((item) => (
-            <PluginCard
-              key={item.id}
-              item={item}
-              mode="updates"
-              onOpen={onOpen}
-              onPreview={onPreview}
-              onUpdate={onUpdate}
-            />
-          ))}
-        </CardGrid>
-      )}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button size="sm" variant="ghost" disabled={refreshing || updatingAll} onClick={onRefresh}>
+          <IconRefresh className={cn(refreshing && 'animate-spin')} />
+          Check again
+        </Button>
+        <Button
+          size="sm"
+          disabled={updatingAll || autoCount === 0}
+          onClick={() => void updateAll()}
+          title={
+            autoCount === 0
+              ? 'Every pending update needs a permission review — update them individually'
+              : reviewCount > 0
+                ? `Applies ${autoCount} update${autoCount === 1 ? '' : 's'}; ones requesting new permissions are left for review`
+                : undefined
+          }
+        >
+          {updatingAll ? <Spinner className="text-current" /> : <IconDownload />}
+          Update All
+        </Button>
+      </div>
     </div>
   )
 }

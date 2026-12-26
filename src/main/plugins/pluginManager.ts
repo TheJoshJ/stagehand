@@ -76,6 +76,7 @@ export class PluginManager {
   private getMainWindow: () => BrowserWindow | null
   private onStateChanged: (state: PluginsState) => void
   private onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
+  private onOpenSettings: (pluginId: string) => void
 
   private pluginsDir: string
   private pluginDataDir: string
@@ -113,6 +114,7 @@ export class PluginManager {
     getMainWindow: () => BrowserWindow | null
     onStateChanged: (state: PluginsState) => void
     onRailItemsChanged: (items: LeftAppItem[], reloadPluginId?: string) => void
+    onOpenSettings: (pluginId: string) => void
     onPluginToast?: (payload: PluginToastPayload) => void
   }) {
     this.store = options.store
@@ -122,6 +124,7 @@ export class PluginManager {
     this.getMainWindow = options.getMainWindow
     this.onStateChanged = options.onStateChanged
     this.onRailItemsChanged = options.onRailItemsChanged
+    this.onOpenSettings = options.onOpenSettings
 
     const userData = app.getPath('userData')
     this.pluginsDir = join(userData, 'plugins')
@@ -254,7 +257,7 @@ export class PluginManager {
         unregisterPaletteCommand: (pluginId, commandId) =>
           this.uiBridge.unregisterPaletteCommand(pluginId, commandId),
         appendLog: (pluginId, level, message) => this.appendLog(pluginId, level, message),
-        openSetupWindow: (pluginId) => this.openSetupWindow(pluginId),
+        openPluginSettings: (pluginId) => this.requestSettings(pluginId),
         pickPluginMedia: (pluginId, options, parentWindow) =>
           this.pickPluginMedia(pluginId, options, parentWindow),
         listPluginMedia: (pluginId) => this.listPluginMedia(pluginId),
@@ -871,17 +874,31 @@ export class PluginManager {
     }
   }
 
+  /** `stagehandPlugin.openSetup()`: shows the plugin's settings inside Stagehand. */
+  private requestSettings(pluginId: string): ActionResult {
+    const rec = this.meta.plugins.find((p) => p.id === pluginId)
+    if (!rec) return { ok: false, error: 'Plugin not found.' }
+    if (!rec.enabled) return { ok: false, error: 'Enable this plugin before opening its settings.' }
+    const { setupUi, settings, hotkeys } = rec.manifest
+    if (!setupUi && !settings?.length && !hotkeys?.length) {
+      return { ok: false, error: 'This plugin has no settings.' }
+    }
+    this.onOpenSettings(pluginId)
+    return { ok: true }
+  }
+
+  /** Opens the plugin's `setupUi` page in its own window (the settings pop-out button). */
   openSetupWindow(pluginId: string): ActionResult {
     const rec = this.meta.plugins.find((p) => p.id === pluginId)
     if (!rec) return { ok: false, error: 'Plugin not found.' }
-    if (!rec.enabled) return { ok: false, error: 'Enable this plugin before opening Setup.' }
+    if (!rec.enabled) return { ok: false, error: 'Enable this plugin before opening its settings.' }
     if (!rec.manifest.setupUi) {
-      return { ok: false, error: 'This plugin does not provide a dedicated Setup window.' }
+      return { ok: false, error: 'This plugin does not provide a settings page.' }
     }
 
     const setupUrl = this.getPluginSetupUrl(pluginId)
     if (!setupUrl) {
-      return { ok: false, error: 'This plugin does not provide a valid Setup window.' }
+      return { ok: false, error: 'This plugin does not provide a valid settings page.' }
     }
 
     const existing = this.setupWindows.get(pluginId)
@@ -897,7 +914,7 @@ export class PluginManager {
       height: 680,
       minWidth: 700,
       minHeight: 480,
-      title: `${rec.manifest.name} — Setup`,
+      title: `${rec.manifest.name} — Settings`,
       backgroundColor: '#0c0c0b',
       icon: resolveAppIconPath(),
       autoHideMenuBar: true,

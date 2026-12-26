@@ -12,7 +12,7 @@ import {
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
-import { useOverlayLock } from '@/lib/overlay'
+import { acquireNativeSurface } from '@/lib/native-views'
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
@@ -20,12 +20,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { InstalledPluginView, PluginInstallPreview } from '@shared/plugin-types'
+import type { PluginPageSection } from '@shared/types'
 
+import { applyPluginUpdate } from './plugin-actions'
 import { buildCatalog, errMsg, type IconComponent, type PreviewFn, type UpdateFn } from './plugin-helpers'
 import { FlatTab } from './plugin-primitives'
 import { InstallReviewScreen, type ReviewData } from './plugin-install-review'
 import type { ListTab } from './plugin-card'
-import { BrowseView, InstalledView, UpdatesView } from './plugin-lists'
+import { BrowseView, InstalledView } from './plugin-lists'
 import { PluginDetail } from './plugin-detail'
 import { SourcesTab, type SourcesFocus, type SourcesTarget } from './plugin-sources'
 
@@ -135,21 +137,22 @@ function isDirtyField(el: Element | null): el is HTMLInputElement | HTMLTextArea
  * The Plugins browser. It is not a dock panel: it takes over the whole area
  * beside the rail (title bar and rail stay put) so browsing and setup get
  * full width instead of a live pane. The dock stays mounted underneath;
- * native app views are held detached by an overlay lock for as long as this
- * is mounted, and come back on their own when it unmounts.
+ * its native app views are hidden for as long as this is mounted, and come
+ * back on their own when it unmounts.
  *
- * Renders the Browse / Installed / Updates / Sources bar, the card grids, drill-in
+ * Renders the Browse / Installed / Sources bar, the card grids, drill-in
  * plugin pages and the permission review step. Unmounting (returning to the
  * workspace) discards any pending install preview.
  */
 export function PluginsView() {
-  const { focusedPluginId, closePlugins, settingsOpen, addAppOpen } = useShell()
+  const { focusedPluginId, focusedPluginSection, closePlugins, settingsOpen, addAppOpen } = useShell()
   const { plugins, setPlugins } = useDashboard()
   const [tab, setTab] = React.useState<TabKey>(() => {
     if (!focusedPluginId) return lastTab
     return plugins.plugins.some((p) => p.id === focusedPluginId) ? 'installed' : 'browse'
   })
   const [detailId, setDetailId] = React.useState<string | null>(focusedPluginId)
+  const [detailSection, setDetailSection] = React.useState<PluginPageSection | null>(focusedPluginSection)
   const [query, setQuery] = React.useState('')
   const [review, setReview] = React.useState<Review | null>(null)
   const [confirming, setConfirming] = React.useState(false)
@@ -162,8 +165,9 @@ export function PluginsView() {
   const { refresh, refreshing } = useFeedRefresh()
   const busyRefreshing = refreshing || plugins.checkingUpdates
 
-  // Native WebContentsViews always paint above the DOM: keep them detached while this covers the dock.
-  useOverlayLock(true)
+  // Native views always paint above the DOM: hide the dock's while this covers it. A plugin's own
+  // settings page, hosted inside this surface, still shows.
+  React.useLayoutEffect(() => acquireNativeSurface(), [])
 
   // Take focus off whatever the dock (now inert) was holding.
   React.useEffect(() => rootRef.current?.focus({ preventScroll: true }), [])
@@ -177,26 +181,17 @@ export function PluginsView() {
   const installedCount = plugins.plugins.length
   const updateCount = plugins.plugins.filter((p) => p.pendingUpdate).length
 
-  /**
-   * Show a plugin page, staying on Browse/Installed/Updates (Sources falls back
-   * to Installed, and so does Updates once the plugin has nothing pending).
-   */
-  // Read through a ref so `showPlugin` stays stable (the focus effect below keys on it).
-  const pluginListRef = React.useRef(plugins.plugins)
-  pluginListRef.current = plugins.plugins
-  const showPlugin = React.useCallback((id: string) => {
-    setTab((t) => {
-      if (t === 'sources') return 'installed'
-      if (t === 'updates' && !pluginListRef.current.some((p) => p.id === id && p.pendingUpdate)) return 'installed'
-      return t
-    })
+  /** Show a plugin page, staying on Browse/Installed (Sources falls back to Installed). */
+  const showPlugin = React.useCallback((id: string, section: PluginPageSection | null = null) => {
+    setTab((t) => (t === 'sources' ? 'installed' : t))
+    setDetailSection(section)
     setDetailId(id)
   }, [])
 
   // Opening on a specific plugin jumps straight to its page.
   React.useEffect(() => {
-    if (focusedPluginId) showPlugin(focusedPluginId)
-  }, [focusedPluginId, showPlugin])
+    if (focusedPluginId) showPlugin(focusedPluginId, focusedPluginSection)
+  }, [focusedPluginId, focusedPluginSection, showPlugin])
 
   // A plugin page whose plugin disappeared entirely (standalone uninstall) falls back to the list.
   React.useEffect(() => {
@@ -216,8 +211,9 @@ export function PluginsView() {
   React.useEffect(() => () => discardPreview(reviewRef.current), [])
 
   const openDetail = React.useCallback(
-    (id: string) => {
+    (id: string, section?: PluginPageSection) => {
       listScrollRef.current[tab] = bodyRef.current?.scrollTop ?? 0
+      setDetailSection(section ?? null)
       setDetailId(id)
     },
     [tab]
@@ -273,22 +269,7 @@ export function PluginsView() {
   }, [])
 
   const approveUpdate = React.useCallback(
-    async (plugin: InstalledPluginView): Promise<boolean> => {
-      const update = plugin.pendingUpdate
-      if (!update) return false
-      try {
-        const r = await window.stagehand.plugins.approveUpdate(plugin.id)
-        if (r.ok) {
-          if (r.data) setPlugins(r.data)
-          toast.success(`Updated ${plugin.manifest.name}`, `v${update.version}`)
-          return true
-        }
-        toast.error(`Could not update ${plugin.manifest.name}`, r.error)
-      } catch (err) {
-        toast.error(`Could not update ${plugin.manifest.name}`, errMsg(err))
-      }
-      return false
-    },
+    (plugin: InstalledPluginView) => applyPluginUpdate(plugin, setPlugins),
     [setPlugins]
   )
 
@@ -324,7 +305,7 @@ export function PluginsView() {
       if (review.kind === 'update') {
         if (!(await approveUpdate(review.plugin))) return
         setReview(null)
-        showPlugin(review.plugin.id)
+        showPlugin(review.plugin.id, 'about')
         return
       }
       const { manifest, alreadyInstalledVersion, previewId } = review.preview
@@ -354,7 +335,7 @@ export function PluginsView() {
 
   const reviewData: ReviewData | null = review ? (review.kind === 'install' ? review.preview : review.data) : null
   const clearQuery = () => setQuery('')
-  const listLabel = tab === 'installed' ? 'Installed' : tab === 'updates' ? 'Updates' : 'Browse'
+  const listLabel = tab === 'installed' ? 'Installed' : 'Browse'
   const updatesLabel = `${updateCount} update${updateCount === 1 ? '' : 's'} available`
   // Escape only leaves for the workspace from the top level; deeper in, it steps back first.
   const nested = Boolean(reviewData || showDetail)
@@ -428,9 +409,6 @@ export function PluginsView() {
               <FlatTab active={tab === 'installed'} onClick={() => switchTab('installed')}>
                 Installed
                 <span className="font-normal text-muted-foreground tabular-nums">{installedCount}</span>
-              </FlatTab>
-              <FlatTab active={tab === 'updates'} onClick={() => switchTab('updates')}>
-                Updates
                 {updateCount > 0 && (
                   <span
                     aria-label={updatesLabel}
@@ -450,13 +428,7 @@ export function PluginsView() {
                 <div className="relative w-full max-w-[280px] min-w-[96px]">
                   <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
                   <Input
-                    aria-label={
-                      tab === 'installed'
-                        ? 'Search installed plugins'
-                        : tab === 'updates'
-                          ? 'Search plugin updates'
-                          : 'Search plugins'
-                    }
+                    aria-label={tab === 'installed' ? 'Search installed plugins' : 'Search plugins'}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => {
@@ -465,9 +437,7 @@ export function PluginsView() {
                         setQuery('')
                       }
                     }}
-                    placeholder={
-                      tab === 'installed' ? 'Search installed…' : tab === 'updates' ? 'Search updates…' : 'Search plugins…'
-                    }
+                    placeholder={tab === 'installed' ? 'Search installed…' : 'Search plugins…'}
                     className="h-7 pr-7 pl-7 text-[12px]"
                   />
                   {query && (
@@ -512,30 +482,20 @@ export function PluginsView() {
             onConfirm={() => void confirmReview()}
           />
         ) : (
-          <div className="mx-auto w-full max-w-[1400px] px-6 py-5">
+          <div className={cn('mx-auto w-full max-w-[1400px] px-6 py-5', showDetail && 'h-full')}>
             {tab === 'sources' ? (
               <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
             ) : showDetail && detailItem ? (
-              <div className="mx-auto max-w-[1172px]">
+              <div className="mx-auto h-full max-w-[1172px]">
                 <PluginDetail
-                  key={detailItem.id}
+                  key={`${detailItem.id}:${detailSection}`}
                   item={detailItem}
+                  initialSection={detailSection}
                   feeds={plugins.feeds}
                   onPreview={onPreview}
                   onUpdate={onUpdate}
                 />
               </div>
-            ) : tab === 'updates' ? (
-              <UpdatesView
-                items={catalog}
-                query={query}
-                clearQuery={clearQuery}
-                onOpen={openDetail}
-                onPreview={onPreview}
-                onUpdate={onUpdate}
-                onRefresh={() => void refresh()}
-                refreshing={busyRefreshing}
-              />
             ) : tab === 'installed' ? (
               <InstalledView
                 items={catalog}
@@ -544,6 +504,8 @@ export function PluginsView() {
                 onOpen={openDetail}
                 onPreview={onPreview}
                 onUpdate={onUpdate}
+                onRefresh={() => void refresh()}
+                refreshing={busyRefreshing}
                 goBrowse={() => switchTab('browse')}
               />
             ) : (

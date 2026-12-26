@@ -879,6 +879,9 @@ export class AppViewManager {
   ): void {
     if (!targetWindow || targetWindow.isDestroyed()) return
     const winState = this.getWindowState(targetWindow)
+    // Last in line wins when two windows show the same plugin's settings page.
+    this.windowStates.delete(targetWindow.id)
+    this.windowStates.set(targetWindow.id, winState)
     const prevIds = new Set([...winState.visibleBounds.keys(), ...winState.occludedIds])
     const occluded = new Set(occludedAppIds ?? [])
     winState.visibleBounds.clear()

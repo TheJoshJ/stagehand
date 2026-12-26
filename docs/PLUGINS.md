@@ -17,7 +17,7 @@ my-plugin/
 ├── plugin.json   # Required manifest, permissions, and settings schema
 ├── plugin.js     # Optional background worker (always-on while enabled)
 ├── panel.html    # Optional live dashboard panel (quick mid-stream controls)
-├── setup.html    # Optional dedicated Setup window (`"setupUi": "setup.html"`)
+├── setup.html    # Optional settings page shown in the plugin's Settings (`"setupUi": "setup.html"`)
 ├── overlay/      # Optional OBS Browser Source files (requires `overlay` permission)
 ├── assets/       # Optional static assets served alongside `overlay/`
 └── banner.png    # Optional 16:9 (640×360) marketplace cover image
@@ -70,7 +70,7 @@ my-plugin/
 
 ## 2. Runtime SDK (`window.stagehandPlugin`)
 
-Available in `plugin.js` (background worker), `panel.html` (dockable panel UI), and `setup.html` (dedicated Setup window declared via `"setupUi"`):
+Available in `plugin.js` (background worker), `panel.html` (dockable panel UI), and `setup.html` (settings page declared via `"setupUi"`):
 
 - **`http.fetch(url, { method, headers, body, timeoutMs })`**
   - Enforces the granted `network:` allowlist in the main process on the initial request **and on every redirect hop** (redirects to unapproved hosts are blocked).
@@ -83,9 +83,9 @@ Available in `plugin.js` (background worker), `panel.html` (dockable panel UI), 
 - **`secrets`**: `has(key)`, `get(key)`.
 - **`storage`**: `getAll()`, `get(key)`, `set(key, value)`, `delete(key)` (persisted per plugin).
 - **`ipc`**: `handle(channel, fn)` & `emit(channel, payload)` (in `plugin.js`), and `invoke(channel, payload)` & `on(channel, cb)` (in `panel.html` / `setup.html` → bidirectional RPC/push with your own `plugin.js` worker).
-- **`openSetup()`**: Opens the plugin's dedicated Setup window (configured via `"setupUi": "setup.html"` in `plugin.json`) so complex first-time setup or configuration stays out of the compact mid-stream `panel.html`.
+- **`openSetup()`**: Opens the plugin's Settings inside Stagehand, beside its panel. Settings holds the manifest `settings`, hotkeys and your `"setupUi": "setup.html"` page, so configuration stays out of the compact mid-stream `panel.html`.
 - **`openExternal(url)`**: Opens an external `http(s):` URL in the user's default browser.
-- **`log`**: `info(...)`, `warn(...)`, `error(...)` (visible in the Plugins Marketplace and in-pane Plugin Settings).
+- **`log`**: `info(...)`, `warn(...)`, `error(...)` (visible in the Plugins Marketplace and in-pane Settings).
 
 ---
 

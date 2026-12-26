@@ -411,9 +411,14 @@ export interface CrossDragFinishResult {
   outcome: 'docked' | 'popped-out' | 'moved' | 'cancelled'
 }
 
+/** Tabs of a plugin's page in the Plugins browser. */
+export type PluginPageSection = 'settings' | 'about' | 'logs'
+
 export type MainWindowAction =
   | { type: 'open-settings'; section?: string }
-  | { type: 'open-plugins'; pluginId?: string }
+  | { type: 'open-plugins'; pluginId?: string; section?: PluginPageSection }
+  /** Sent to every window: the one showing the plugin opens its settings. */
+  | { type: 'open-plugin-settings'; pluginId: string }
   | { type: 'open-add-app' }
   | { type: 'open-edit-app'; appId: string }
 

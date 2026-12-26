@@ -882,6 +882,11 @@ export class WindowManager {
 
   dispatchMainAction(action: MainWindowAction): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return
+    if (action?.type === 'open-plugin-settings') {
+      // The plugin may live in a popout: only the renderers know which one shows it.
+      this.broadcast(IPC.WINDOW_MAIN_ACTION, action)
+      return
+    }
     if (this.mainWindow.isMinimized()) this.mainWindow.restore()
     this.mainWindow.focus()
     this.mainWindow.webContents.send(IPC.WINDOW_MAIN_ACTION, action)

@@ -100,7 +100,7 @@ export interface SandboxIpcContext {
   ) => void
   unregisterPaletteCommand: (pluginId: string, commandId: string) => void
   appendLog: (pluginId: string, level: 'info' | 'warn' | 'error', message: string) => void
-  openSetupWindow: (pluginId: string) => ActionResult
+  openPluginSettings: (pluginId: string) => ActionResult
   pickPluginMedia: (
     pluginId: string,
     options?: StagehandMediaPickOptions,
@@ -877,7 +877,7 @@ export function registerSandboxIpc(ctx: SandboxIpcContext): SandboxIpcController
 
   handle('stagehand-plugin:open-setup', (evt) => {
     const rec = ctx.requireCaller(evt.sender.id)
-    return ctx.openSetupWindow(rec.id)
+    return ctx.openPluginSettings(rec.id)
   })
 
   // Per-plugin Local Media Asset Library (user-confirmed picker, sandboxed per plugin)

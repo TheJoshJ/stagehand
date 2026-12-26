@@ -60,7 +60,7 @@ export default defineConfig({
         text: 'Core Capabilities',
         items: [
           { text: 'Permissions & Security', link: '/guide/permissions-and-security' },
-          { text: 'Live Panels & Setup Windows', link: '/guide/panels' },
+          { text: 'Live Panels & Settings', link: '/guide/panels' },
           { text: 'Local OBS Overlays', link: '/guide/overlays' },
           { text: 'WebSockets & External APIs', link: '/guide/websockets-and-http' },
           { text: 'Storage, Settings & Secrets', link: '/guide/storage-and-settings' },
