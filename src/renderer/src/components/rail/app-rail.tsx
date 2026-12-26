@@ -66,7 +66,7 @@ function RailBadge({ failed, children }: { failed?: boolean; children?: React.Re
     <span
       aria-hidden
       className={cn(
-        'absolute -top-0.5 -right-1 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums ring-2 ring-panel select-none',
+        'absolute -top-0.5 -right-1 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[4px] px-1 text-2xs leading-none font-semibold whitespace-nowrap tabular-nums shadow-[-1px_1px_0_1px_var(--color-panel)] select-none',
         failed ? 'bg-danger font-bold text-background' : 'bg-strong text-foreground'
       )}
     >
