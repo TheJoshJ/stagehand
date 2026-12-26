@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Spinner } from '@/components/ui/spinner'
 import type { PluginsState } from '@shared/plugin-types'
 import type { PluginPageSection } from '@shared/types'
@@ -21,12 +22,12 @@ import { PluginRow, rowLayout, type ListTab } from './plugin-card'
 function PluginList({ mode, count, children }: { mode: ListTab; count: number; children: React.ReactNode }) {
   return (
     <div className="rounded-md border border-border">
-      <div className={cn(rowLayout(mode), 'sticky top-0 z-10 h-8 rounded-t-md border-b border-border bg-[#1c1c1b] text-xs font-medium text-muted-foreground')}>
+      <div className={cn(rowLayout(mode), 'sticky top-0 z-10 h-8 rounded-t-md border-b border-border bg-raised text-xs font-medium text-muted-foreground')}>
         <span>Plugin ({count})</span>
         {mode === 'installed' ? (
-          <><span>Version</span><span>Status</span><span /><span /><span className="text-center">Enabled</span></>
+          <><span>Version</span><span>Status</span><span>Details</span><span className="col-span-2 text-center">Actions</span><span className="text-center">Enabled</span></>
         ) : (
-          <><span>Description</span><span>Category</span><span>Status</span></>
+          <><span>Description</span><span>Category</span><span>Status</span><span className="text-center">Action</span></>
         )}
       </div>
       <ul className="divide-y divide-border overflow-hidden rounded-b-md">{children}</ul>
@@ -34,35 +35,14 @@ function PluginList({ mode, count, children }: { mode: ListTab; count: number; c
   )
 }
 
-function EmptyState({
-  title,
-  hint,
-  action
-}: {
-  title: string
-  hint: React.ReactNode
-  action?: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
-      <IconPuzzle className="size-5 text-muted-foreground" />
-      <div className="flex flex-col gap-1">
-        <span className="text-[13px] font-medium text-foreground/90">{title}</span>
-        <span className="text-[12px] text-muted-foreground">{hint}</span>
-      </div>
-      {action}
-    </div>
-  )
-}
-
 function NoMatches({ query, onClear }: { query: string; onClear: () => void }) {
   return (
-    <div className="flex flex-col items-center gap-2 py-14 text-center">
-      <span className="text-xs text-muted-foreground">No plugins match “{query}”.</span>
-      <Button variant="ghost" size="xs" onClick={onClear}>
-        Clear search
-      </Button>
-    </div>
+    <EmptyState
+      icon={<IconPuzzle />}
+      title="No matching plugins"
+      description={`No plugins match “${query}”.`}
+      actions={<Button variant="outline" size="sm" onClick={onClear}>Clear search</Button>}
+    />
   )
 }
 
@@ -95,18 +75,18 @@ export function BrowseView({
   return (
     <div className="flex flex-col gap-3">
       {failedFeeds.length > 0 && (
-        <div role="status" className="flex items-center gap-2 rounded-md border border-amber-400/25 bg-amber-400/[0.07] px-3 py-1 text-[13px] text-amber-200">
-          <IconAlertTriangle className="size-3.5 shrink-0 text-amber-400" />
+        <div role="status" className="flex items-center gap-2 rounded-md border border-warn/25 bg-warn/[0.07] px-3 py-1 text-sm text-warn">
+          <IconAlertTriangle className="size-3.5 shrink-0 text-warn" />
           <span className="flex-1">
             {failedFeeds.length === 1
               ? `Couldn't sync ${feedLabel(failedFeeds[0])}`
               : `${failedFeeds.length} collections couldn't sync`}
           </span>
-          <Button size="sm" variant="ghost" className="text-amber-200" onClick={onRefresh} disabled={refreshing}>
+          <Button size="sm" variant="ghost" className="text-warn" onClick={onRefresh} disabled={refreshing}>
             <IconRefresh className={cn(refreshing && 'animate-spin')} />
             {refreshing ? 'Syncing…' : 'Retry sync'}
           </Button>
-          <Button size="sm" variant="ghost" className="text-amber-200" onClick={goSources}>
+          <Button size="sm" variant="ghost" className="text-warn" onClick={goSources}>
             Manage sources <IconChevronRight />
           </Button>
         </div>
@@ -115,12 +95,13 @@ export function BrowseView({
       {items.length === 0 ? (
         <EmptyState
           title="Nothing to browse yet"
-          hint={
+          icon={<IconPuzzle />}
+          description={
             plugins.feeds.length === 0
               ? 'Add a collection, or install a plugin from GitHub or a folder.'
               : 'Refresh your collections, or install a plugin from GitHub or a folder.'
           }
-          action={
+          actions={
             <Button size="sm" variant="outline" onClick={goSources}>
               Manage Sources
             </Button>
@@ -188,8 +169,9 @@ export function InstalledView({
     return (
       <EmptyState
         title="Nothing installed yet"
-        hint="Install from Browse, a GitHub repo, or a local folder."
-        action={
+        icon={<IconPuzzle />}
+        description="Install from Browse, a GitHub repo, or a local folder."
+        actions={
           <Button size="sm" variant="outline" onClick={goBrowse}>
             Browse Plugins
           </Button>
@@ -199,25 +181,29 @@ export function InstalledView({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-3">
       {pending.length > 0 && <UpdatesBar pending={pending} onRefresh={onRefresh} refreshing={refreshing} />}
-      <div className="flex min-h-6 items-center gap-1.5 text-[12px] text-muted-foreground tabular-nums">
+      <div className="flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
         <span>{installed.length} installed</span>
         <span aria-hidden className="text-muted-foreground">
           ·
         </span>
         <span>{runningCount} running</span>
-        {errorCount > 0 && <span className="text-[#ff9b93]">· {errorCount} in error</span>}
+        {errorCount > 0 && (
+          <span className="inline-flex items-center gap-1 text-danger">
+            <IconAlertTriangle className="size-3.5" /> {errorCount} in error
+          </span>
+        )}
         {unfinishedCount > 0 && (
           <>
             <span aria-hidden className="text-muted-foreground">
               ·
             </span>
-            <span className="text-amber-200/90">{unfinishedCount} awaiting setup</span>
+            <span className="text-warn">{unfinishedCount} awaiting setup</span>
           </>
         )}
         {pending.length === 0 && (
-          <Button size="xs" variant="ghost" className="ml-auto" disabled={refreshing} onClick={onRefresh}>
+          <Button size="sm" variant="ghost" className="ml-auto" disabled={refreshing} onClick={onRefresh}>
             <IconRefresh className={cn(refreshing && 'animate-spin')} />
             {refreshing ? 'Checking…' : 'Check for updates'}
           </Button>
@@ -231,7 +217,6 @@ export function InstalledView({
             <PluginRow
               key={item.id}
               item={item}
-              primary={pending.length === 1}
               mode="installed"
               onOpen={onOpen}
               onPreview={onPreview}
@@ -308,9 +293,9 @@ function UpdatesBar({
   const autoCount = updateCount - reviewCount
 
   return (
-    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-[#282826] bg-[#131312] py-1.5 pr-1.5 pl-3">
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-[12px]">
-        <span className="font-medium text-[#faf9f5] tabular-nums">
+    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-panel py-1.5 pr-1.5 pl-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+        <span className="font-medium text-foreground tabular-nums">
           {updateCount} plugin update{updateCount === 1 ? '' : 's'} available
         </span>
         {reviewCount > 0 && (
@@ -318,8 +303,8 @@ function UpdatesBar({
             <span aria-hidden className="text-muted-foreground">
               ·
             </span>
-            <span className="flex items-center gap-1 text-[12px] text-amber-200/90 tabular-nums">
-              <IconAlertTriangle className="size-3.5 text-amber-400" />
+            <span className="flex items-center gap-1 text-xs text-warn tabular-nums">
+              <IconAlertTriangle className="size-3.5 text-warn" />
               {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review before installation
             </span>
           </>

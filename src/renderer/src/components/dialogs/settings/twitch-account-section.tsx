@@ -1,5 +1,6 @@
 import * as React from 'react'
 import {
+  IconAlertTriangle,
   IconBrandTwitch,
   IconCheck,
   IconChevronRight,
@@ -8,6 +9,7 @@ import {
   IconRefresh
 } from '@tabler/icons-react'
 
+import { formatRelativeLong } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { TWITCH_REDIRECT_URI } from '@shared/constants'
@@ -17,10 +19,11 @@ import { channelChatPanelId } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
+import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { errMsg, Section, SubLabel } from './general-section'
+import { errMsg, SubLabel } from './general-section'
 
 const CREATE_APP_URL = 'https://dev.twitch.tv/console/apps/create'
 const LOGIN_CANCELLED = 'Login cancelled.'
@@ -93,7 +96,7 @@ function OpenCreatorChatRow({ broadcaster }: { broadcaster: string }) {
           Open tab
         </Button>
       </form>
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {broadcaster ? `Your main Chat stays on #${broadcaster}. ` : 'Your main Chat stays on your channel. '}
         Other channels open in new tabs.
       </p>
@@ -280,14 +283,13 @@ export function BroadcasterLogin() {
     const b = auth.broadcaster
     const via =
       auth.authMethod === 'custom'
-        ? 'Connected via custom app'
+        ? 'Connected via your Twitch application'
         : auth.authMethod === 'stagehand'
           ? 'Connected via Stagehand'
           : 'Auto-refreshing'
     return (
       <div className="flex flex-col gap-1.5">
-        <SubLabel>Broadcaster</SubLabel>
-        <div className="flex items-center gap-3 rounded-md border border-border bg-[#131312] p-3">
+        <div className="flex items-center gap-3 rounded-md border border-border bg-panel p-3">
           {b.profileImageUrl ? (
             <img
               src={b.profileImageUrl}
@@ -296,14 +298,14 @@ export function BroadcasterLogin() {
               draggable={false}
             />
           ) : (
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#222220] text-[#a78bfa]">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-hover text-[#a78bfa]">
               <IconBrandTwitch className="size-4" />
             </span>
           )}
           <div className="min-w-0 flex-1 select-none">
-            <div className="truncate text-[13px] font-semibold">{b.displayName}</div>
+            <div className="truncate text-sm font-semibold">{b.displayName}</div>
             <div
-              className="truncate text-[12px] text-muted-foreground"
+              className="truncate text-xs text-muted-foreground"
               title={auth.hasRefreshToken ? 'Token refreshes automatically' : undefined}
             >
               {via}
@@ -324,6 +326,24 @@ export function BroadcasterLogin() {
             Disconnect
           </Button>
         </div>
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+          <dt className="text-muted-foreground">Chat connection</dt>
+          <dd className="text-right">{{
+            'live-authenticated': 'Connected as broadcaster',
+            'live-readonly': 'Connected in read-only mode',
+            connecting: 'Connecting…',
+            disconnected: 'Disconnected',
+            demo: 'Demo mode'
+          }[auth.chatConnection]}</dd>
+          {auth.lastRefreshedAt && (
+            <>
+              <dt className="text-muted-foreground">Last token refresh</dt>
+              <dd className="text-right tabular-nums" title={new Date(auth.lastRefreshedAt).toLocaleString()}>
+                {formatRelativeLong(auth.lastRefreshedAt, Date.now())}
+              </dd>
+            </>
+          )}
+        </dl>
       </div>
     )
   }
@@ -331,7 +351,7 @@ export function BroadcasterLogin() {
   const header = (
     <div className="flex min-w-0 flex-col select-none">
       <SubLabel>Broadcaster login</SubLabel>
-      <span className="text-[12px] text-muted-foreground">Send chat, edit stream info, moderate</span>
+      <span className="text-xs text-muted-foreground">Send chat, edit stream info, moderate</span>
     </div>
   )
 
@@ -341,18 +361,18 @@ export function BroadcasterLogin() {
       <div className="flex flex-col gap-2" aria-live="polite">
         <div className="flex min-w-0 flex-col select-none">
           <SubLabel>Broadcaster login</SubLabel>
-          <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Spinner className="size-3 text-[#a78bfa]" />
             Waiting for sign-in in the Twitch window
           </span>
         </div>
 
-        <div className="flex h-9 items-center gap-2.5 rounded-md border border-border bg-[#121212] pr-1.5 pl-2.5">
-          <span className="shrink-0 text-[12px] font-semibold tracking-[0.08em] text-muted-foreground uppercase select-none">
+        <div className="flex h-9 items-center gap-2.5 rounded-md border border-border bg-field pr-1.5 pl-2.5">
+          <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase select-none">
             Code
           </span>
           <code
-            className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold tracking-[0.18em] text-[#faf9f5] select-all"
+            className="min-w-0 flex-1 truncate font-mono text-base font-semibold tracking-[0.18em] text-foreground select-all"
             aria-label={`Activation code ${userCode}`}
           >
             {formatUserCode(userCode)}
@@ -364,7 +384,7 @@ export function BroadcasterLogin() {
             title="Copy code"
             onClick={() => void copyCode(userCode)}
           >
-            {codeCopied ? <IconCheck className="text-emerald-400" /> : <IconCopy />}
+            {codeCopied ? <IconCheck className="text-live" /> : <IconCopy />}
           </Button>
         </div>
 
@@ -401,22 +421,24 @@ export function BroadcasterLogin() {
 
   return (
     <div className="flex flex-col gap-2">
-      {header}
+      {!customOpen && header}
 
       {showError && (
-        <p className="wrap-anywhere text-[12px] text-[#ff9b93]" title={auth.error}>
-          {auth.error}
+        <p className="wrap-anywhere text-xs text-danger" title={auth.error}>
+          <IconAlertTriangle className="mr-1 inline size-4" />{auth.error}
         </p>
       )}
 
-      <Button
-        className="w-full"
-        disabled={anyConnecting || busy !== null}
-        onClick={() => void connectStagehand()}
-      >
-        {stagehandStarting ? <Spinner className="text-current" /> : <IconBrandTwitch />}
-        {stagehandStarting ? 'Starting Twitch login…' : 'Connect with Twitch'}
-      </Button>
+      {!customOpen && (
+        <Button
+          className="w-full"
+          disabled={anyConnecting || busy !== null}
+          onClick={() => void connectStagehand()}
+        >
+          {stagehandStarting ? <Spinner className="text-current" /> : <IconBrandTwitch />}
+          {stagehandStarting ? 'Starting Twitch login…' : 'Connect with Twitch'}
+        </Button>
+      )}
 
       <div className="flex flex-col">
         <button
@@ -424,24 +446,24 @@ export function BroadcasterLogin() {
           aria-expanded={customOpen}
           aria-controls="twitch-custom-app"
           onClick={() => setCustomOpen((v) => !v)}
-          className="flex min-h-6 w-fit items-center gap-1 rounded-sm py-0.5 text-[12px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="flex min-h-6 w-fit items-center gap-1 rounded-sm py-0.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           <IconChevronRight className={cn('size-3 transition-transform duration-150', customOpen && 'rotate-90')} />
-          Use your own Twitch app
+          Use your own Twitch developer application
         </button>
 
         {customOpen && (
-          <div id="twitch-custom-app" className="mt-2 flex flex-col gap-2 border-l border-[#2a2a2a] pl-3">
+          <div id="twitch-custom-app" className="mt-2 flex flex-col gap-2 border-l border-border pl-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] text-muted-foreground select-none">
-                Register an app with this redirect URL
+              <span className="text-xs text-muted-foreground select-none">
+                Register a Twitch application with this redirect URL
               </span>
               <Button
                 variant="outline"
-                size="xs"
+                size="sm"
                 onClick={() => void window.stagehand.window.openExternal(CREATE_APP_URL)}
               >
-                Create App
+                Register application
                 <IconExternalLink />
               </Button>
             </div>
@@ -450,14 +472,14 @@ export function BroadcasterLogin() {
               type="button"
               onClick={() => void copyRedirect(redirectUri)}
               title="Copy redirect URL"
-              className="group flex h-8 items-center gap-2 rounded-md border border-border bg-[#121212] px-2.5 text-left outline-none transition-colors hover:border-[#363634] focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="group flex h-8 items-center gap-2 rounded-md border border-border bg-field px-2.5 text-left outline-none transition-colors hover:border-strong focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <span className="shrink-0 text-[12px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+              <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
                 Redirect
               </span>
-              <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground/85">{redirectUri}</code>
+              <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/85">{redirectUri}</code>
               {redirectCopied ? (
-                <IconCheck className="size-3.5 shrink-0 text-emerald-400" />
+                <IconCheck className="size-3.5 shrink-0 text-live" />
               ) : (
                 <IconCopy className="size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
               )}
@@ -477,7 +499,7 @@ export function BroadcasterLogin() {
                   onChange={(e) => setClientId(e.target.value)}
                   placeholder="Client ID"
                   autoComplete="off"
-                  className="font-mono text-[12px]"
+                  className="font-mono text-xs"
                 />
                 <Input
                   aria-label="Client Secret"
@@ -486,19 +508,18 @@ export function BroadcasterLogin() {
                   onChange={(e) => setClientSecret(e.target.value)}
                   placeholder={auth.hasClientSecret ? 'Secret saved ••••' : 'Client Secret'}
                   autoComplete="off"
-                  className="font-mono text-[12px]"
+                  className="font-mono text-xs"
                 />
               </div>
 
               <div className="flex items-center gap-1.5">
                 <Button
                   type="submit"
-                  variant="outline"
                   disabled={!canConnectCustom || anyConnecting}
                   className="flex-1"
                 >
                   {customConnecting ? <Spinner className="text-current" /> : <IconBrandTwitch />}
-                  {customConnecting ? 'Waiting for Twitch…' : 'Connect Custom App'}
+                  {customConnecting ? 'Waiting for Twitch…' : 'Connect to Twitch'}
                 </Button>
                 {customConnecting && (
                   <Button type="button" variant="ghost" onClick={() => void cancelConnect()}>
@@ -516,9 +537,9 @@ export function BroadcasterLogin() {
 
 export function TwitchAccountSection() {
   return (
-    <Section title="Twitch">
+    <Section title="Twitch account" className="p-0">
       <BroadcasterLogin />
-      <div className="my-1 h-px bg-border" />
+      <div className="my-4 h-px bg-border" />
       <WatchChannelRow />
     </Section>
   )

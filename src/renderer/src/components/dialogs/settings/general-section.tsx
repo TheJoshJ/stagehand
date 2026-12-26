@@ -2,28 +2,14 @@ import * as React from 'react'
 
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
-import { PreferenceToggle } from '@/components/ui/preference-toggle'
+import { Section } from '@/components/ui/panel'
+import { Switch } from '@/components/ui/switch'
 
 export const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
-export function Section({
-  title,
-  children
-}: {
-  title: string
-  children: React.ReactNode
-}) {
-  return (
-    <section className="flex flex-col gap-4 p-6">
-      <h3 className="text-[20px] leading-6 font-semibold select-none">{title}</h3>
-      {children}
-    </section>
-  )
-}
-
 export function SubLabel({ children, htmlFor }: { children: React.ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="text-[13px] font-semibold text-foreground select-none">
+    <label htmlFor={htmlFor} className="text-sm font-semibold text-foreground select-none">
       {children}
     </label>
   )
@@ -47,9 +33,9 @@ export function SwitchRow({
 }) {
   return (
     <label htmlFor={id} className="flex min-h-12 cursor-pointer items-center gap-2 select-none">
-      <span className="text-[13px] text-foreground">{label}</span>
+      <span className="text-sm text-foreground">{label}</span>
       {hint && <span className="min-w-0 truncate text-xs text-muted-foreground">{hint}</span>}
-      <PreferenceToggle
+      <Switch
         id={id}
         aria-label={label}
         className="ml-auto"
@@ -117,7 +103,7 @@ function StartupSwitch() {
 
 export function GeneralSection() {
   return (
-    <Section title="General">
+    <Section title="General" className="p-0">
       <div className="flex flex-col divide-y divide-border/70">
         <StartupSwitch />
         <DemoSwitch />

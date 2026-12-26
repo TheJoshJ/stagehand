@@ -11,8 +11,8 @@ function formatLogTime(ts: number) {
 
 const LOG_LEVEL_CLASS: Record<PluginLogEntry['level'], string> = {
   info: 'text-foreground/75',
-  warn: 'text-amber-300',
-  error: 'text-[#ff8a80]'
+  warn: 'text-warn',
+  error: 'text-danger'
 }
 
 function PluginLogLines({ plugin, className }: { plugin: InstalledPluginView; className?: string }) {
@@ -29,7 +29,7 @@ function PluginLogLines({ plugin, className }: { plugin: InstalledPluginView; cl
     <div
       ref={scrollRef}
       className={cn(
-        'overflow-y-auto rounded-md border border-border bg-[#0a0a0a] px-3 py-2 font-mono text-[12px] leading-relaxed select-text',
+        'overflow-y-auto rounded-md border border-border bg-background px-3 py-2 font-mono text-xs leading-relaxed select-text',
         className
       )}
     >
@@ -55,11 +55,11 @@ export function PluginLogsView({ plugin }: { plugin: InstalledPluginView }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {plugin.logs.length} {plugin.logs.length === 1 ? 'entry' : 'entries'}
         </span>
         {plugin.logs.length > 0 && (
-          <Button variant="ghost" size="xs" onClick={() => void window.stagehand.plugins.clearLogs(plugin.id)}>
+          <Button variant="ghost" size="sm" onClick={() => void window.stagehand.plugins.clearLogs(plugin.id)}>
             Clear
           </Button>
         )}

@@ -1,19 +1,20 @@
 import * as React from 'react'
-import { IconPencil, IconRefresh, IconX } from '@tabler/icons-react'
+import { IconPencil, IconPlus, IconRefresh, IconX } from '@tabler/icons-react'
 
 import { AppIconView } from '@/lib/app-icons'
 import { hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
+import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { errMsg, Section } from './general-section'
+import { errMsg } from './general-section'
 
 export function RailAppsSection() {
   const { apps, setApps } = useDashboard()
-  const { syncManifest, manifestSyncing, openEditApp } = useShell()
+  const { syncManifest, manifestSyncing, openAddApp, openEditApp } = useShell()
   const [url, setUrl] = React.useState(apps.manifestUrl)
   const [saving, setSaving] = React.useState(false)
 
@@ -48,21 +49,24 @@ export function RailAppsSection() {
   }
 
   return (
-    <Section title="Apps">
-      <label htmlFor="apps-manifest" className="text-[13px] font-medium">App manifest URL</label>
+    <Section title="Sidebar apps" className="p-0">
+      <p className="text-sm text-muted-foreground">
+        Sync a list of websites to the sidebar using a manifest URL.
+      </p>
+      <label htmlFor="apps-manifest" className="mt-3 mb-1.5 block text-sm font-semibold">Manifest URL</label>
       <form
-        className="-mt-2 flex gap-2"
+        className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           void sync()
         }}
       >
         <Input
-          id="apps-manifest" aria-label="Manifest URL"
+          id="apps-manifest"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Manifest URL (apps.manifest.json)"
-          className="font-mono text-[11px]"
+          placeholder="https://example.com/apps.manifest.json"
+          className="font-mono text-xs"
         />
         <Button
           type="submit"
@@ -77,14 +81,19 @@ export function RailAppsSection() {
         </Button>
       </form>
 
+      <div className="mt-5 flex items-center justify-between border-b border-border pb-2">
+        <h3 className="text-sm font-semibold">Custom websites</h3>
+        <Button variant="outline" size="sm" onClick={openAddApp}>
+          <IconPlus /> Add website
+        </Button>
+      </div>
       {custom.length > 0 && (
         <ul className="flex flex-col divide-y divide-border/70">
-          <li className="py-2 text-[13px] font-medium">Custom websites</li>
           {custom.map((app) => (
             <li key={app.id} className="flex h-10 items-center gap-2 select-none">
               <AppIconView icon={app.icon} className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate text-xs font-medium">{app.name}</span>
-              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{hostFromUrl(app.url)}</span>
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{hostFromUrl(app.url)}</span>
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -99,7 +108,7 @@ export function RailAppsSection() {
                 size="icon-xs"
                 aria-label={`Remove ${app.name}`}
                 title="Remove"
-                className="hover:text-[#ff7a70]"
+                className="hover:text-danger"
                 onClick={() => void remove(app.id, app.name)}
               >
                 <IconX />

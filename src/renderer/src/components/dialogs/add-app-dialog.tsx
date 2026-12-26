@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconCheck, IconPlus, IconRefresh, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCheck, IconPlus, IconRefresh, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { AppIconView, HERO_ICON_LIST, searchHeroIcons } from '@/lib/app-icons'
@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { PreferenceToggle } from '@/components/ui/preference-toggle'
+import { Switch } from '@/components/ui/switch'
 import type { AppIcon, LeftAppItem } from '@shared/types'
 
 type IconMode = 'favicon' | 'heroicon' | 'image'
@@ -112,7 +112,7 @@ function IconPreview({ children, className }: { children: React.ReactNode; class
   return (
     <span
       className={cn(
-        'flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-muted-foreground',
+        'flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-field text-muted-foreground',
         className
       )}
     >
@@ -138,7 +138,7 @@ function FaviconPicker({
       <IconPreview>
         {loading ? <Spinner /> : <AppIconView icon={{ type: 'favicon', url: faviconUrl ?? undefined }} className="size-4" />}
       </IconPreview>
-      <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground select-none">
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground select-none">
         {!valid ? 'Enter a URL first' : loading ? 'Fetching…' : faviconUrl ? new URL(normalizeUrl(url.trim())).hostname : 'No favicon found'}
       </span>
       <Button type="button" variant="ghost" size="icon-xs" aria-label="Refresh favicon" title="Refresh" disabled={!valid || loading} onClick={onRefresh}>
@@ -185,7 +185,7 @@ function HeroIconPicker({ value, onChange }: { value: string; onChange: (name: s
               className={cn(
                 'flex size-9 items-center justify-center rounded-[4px] border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
                 active
-                  ? 'border-primary/60 bg-primary/15 text-[#ff8a80]'
+                  ? 'border-foreground bg-hover text-foreground'
                   : 'border-transparent text-muted-foreground hover:bg-[#1c1c1a] hover:text-foreground'
               )}
             >
@@ -194,7 +194,7 @@ function HeroIconPicker({ value, onChange }: { value: string; onChange: (name: s
           )
         })}
         {results.length === 0 && (
-          <p className="col-span-8 py-4 text-center text-[11px] text-muted-foreground">No matches</p>
+          <p className="col-span-8 py-4 text-center text-xs text-muted-foreground">No matches</p>
         )}
       </div>
     </div>
@@ -238,7 +238,7 @@ function ImageUploadPicker({ value, onChange }: { value: string | null; onChange
       }}
       className={cn(
         'flex h-11 w-full items-center gap-2.5 rounded-md border border-dashed px-2.5 text-left transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60',
-        dragging ? 'border-primary/60 bg-primary/10' : 'border-[#363634] hover:border-[#4a4945]'
+        dragging ? 'border-foreground bg-hover' : 'border-[#363634] hover:border-[#4a4945]'
       )}
     >
       <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
@@ -253,7 +253,7 @@ function ImageUploadPicker({ value, onChange }: { value: string | null; onChange
       <span className="min-w-0 flex-1 truncate text-xs font-medium">
         {value ? 'Replace image' : 'Choose or drop an image'}
       </span>
-      <span className="shrink-0 text-[11px] text-muted-foreground">PNG · JPEG · WebP · SVG · GIF</span>
+      <span className="shrink-0 text-xs text-muted-foreground">PNG · JPEG · WebP · SVG · GIF</span>
       <input
         ref={inputRef}
         type="file"
@@ -446,9 +446,8 @@ export function AddAppDialog() {
                 id="app-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="My App"
+                placeholder="Website name"
                 maxLength={40}
-                autoFocus
                 aria-invalid={touched && !name.trim()}
               />
             </div>
@@ -459,10 +458,10 @@ export function AddAppDialog() {
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://example.com"
-                className="font-mono text-[11px]"
+                className="font-mono text-xs"
                 aria-invalid={touched && !urlValid}
               />
-              {touched && !urlValid && <p className="mt-1 text-[11px] text-[#ff7a70]">Enter a valid URL.</p>}
+              {touched && !urlValid && <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs text-danger"><IconAlertTriangle className="size-4" />Enter a valid URL.</p>}
             </div>
             <div>
               <SubLabel htmlFor="app-desc">Description <span className="font-normal text-muted-foreground">(optional)</span></SubLabel>
@@ -495,7 +494,7 @@ export function AddAppDialog() {
                       className={cn(
                         '-mb-px h-7 border-b-2 px-0.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:text-foreground',
                         active
-                          ? 'border-primary text-[#faf9f5]'
+                          ? 'border-foreground text-foreground'
                           : 'border-transparent text-muted-foreground hover:text-foreground'
                       )}
                     >
@@ -515,7 +514,7 @@ export function AddAppDialog() {
               {iconMode === 'heroicon' && <HeroIconPicker value={heroName} onChange={setHeroName} />}
               {iconMode === 'image' && <ImageUploadPicker value={imageDataUrl} onChange={setImageDataUrl} />}
               {touched && iconMode === 'image' && !imageDataUrl && (
-                <p className="mt-1 text-[11px] text-[#ff7a70]">Choose an image.</p>
+                <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs text-danger"><IconAlertTriangle className="size-4" />Choose an image.</p>
               )}
             </div>
             <label
@@ -523,18 +522,18 @@ export function AddAppDialog() {
               className="-mb-1.5 flex h-9 cursor-pointer items-center gap-2 border-t border-border pt-1.5 select-none"
             >
               <span className="text-xs font-medium">Keep alive</span>
-              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 Stays loaded in the background
               </span>
-              <PreferenceToggle id="app-keepalive" aria-label="Keep alive" checked={keepAlive} onCheckedChange={setKeepAlive} />
+              <Switch id="app-keepalive" aria-label="Keep alive" checked={keepAlive} onCheckedChange={setKeepAlive} />
             </label>
           </DialogBody>
           <DialogFooter>
             {isEdit && (
               <Button
                 type="button"
-                variant={removeArmed ? 'destructive' : 'ghost'}
-                className={cn('mr-auto', !removeArmed && 'hover:text-[#ff7a70]')}
+                variant={removeArmed ? 'warning' : 'outline'}
+                className="mr-auto"
                 onClick={() => void remove()}
                 disabled={removing || submitting}
               >

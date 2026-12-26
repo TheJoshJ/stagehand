@@ -41,10 +41,10 @@ function Notice({ tone, children }: { tone: 'error' | 'setup'; children: React.R
     <div
       role="status"
       className={cn(
-        'flex items-start gap-2 rounded-md border px-3 py-2 text-[12px]',
+        'flex items-start gap-2 rounded-md border px-3 py-2 text-xs',
         tone === 'error'
-          ? 'border-primary/30 bg-primary/[0.07] text-[#ff9b93]'
-          : 'border-amber-400/25 bg-amber-400/[0.06] text-amber-100/90'
+          ? 'border-danger/30 bg-danger/[0.07] text-danger'
+          : 'border-warn/25 bg-warn/[0.06] text-warn'
       )}
     >
       <Icon className="mt-0.5 size-3.5 shrink-0" />
@@ -95,7 +95,7 @@ export function PluginSettingsView({ plugin, layer }: { plugin: InstalledPluginV
           <PluginHotkeysSection plugin={plugin} className={cn(plugin.manifest.settings?.length && 'mt-2')} />
         </>
       ) : (
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Nothing to set up here. {plugin.manifest.ui ? 'Everything is in its panel.' : 'It works on its own.'}
         </p>
       )}
@@ -109,7 +109,7 @@ export function PluginSettingsView({ plugin, layer }: { plugin: InstalledPluginV
       className={cn(
         // In a short pane there is no room for both, so an open form takes over.
         'flex min-h-0 flex-1 flex-col [container-type:size]',
-        !inPane && 'overflow-hidden border border-[#282826]'
+        !inPane && 'overflow-hidden border border-border'
       )}
     >
       {label ? (
@@ -118,23 +118,23 @@ export function PluginSettingsView({ plugin, layer }: { plugin: InstalledPluginV
             type="button"
             aria-expanded={formOpen}
             onClick={() => setFormOpen((o) => !o)}
-            className="flex h-9 shrink-0 items-center gap-2 border-b border-[#282826] bg-[#111110] px-4 text-left text-[12px] font-medium text-foreground/90 outline-none select-none hover:bg-[#171716] focus-visible:bg-[#171716]"
+            className="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-panel px-4 text-left text-xs font-medium text-foreground/90 outline-none select-none hover:bg-hover focus-visible:bg-hover"
           >
             <IconChevronDown
               className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', !formOpen && '-rotate-90')}
             />
             {label}
-            {unfinished && <span className="font-normal text-amber-200/90">Needs {missing.join(', ')}</span>}
+            {unfinished && <span className="font-normal text-warn">Needs {missing.join(', ')}</span>}
           </button>
           {formOpen && (
-            <div className="max-h-[50%] shrink-0 overflow-y-auto border-b border-[#282826] px-4 py-3 [@container(max-height:460px)]:max-h-none [@container(max-height:460px)]:flex-1 [@container(max-height:460px)]:shrink">
+            <div className="max-h-[50%] shrink-0 overflow-y-auto border-b border-border px-4 py-3 [@container(max-height:460px)]:max-h-none [@container(max-height:460px)]:flex-1 [@container(max-height:460px)]:shrink">
               {form}
             </div>
           )}
         </>
       ) : (
         plugin.status === 'error' && plugin.error && (
-          <div className="shrink-0 border-b border-[#282826] px-4 py-3">
+          <div className="shrink-0 border-b border-border px-4 py-3">
             <Notice tone="error">{plugin.error}</Notice>
           </div>
         )
