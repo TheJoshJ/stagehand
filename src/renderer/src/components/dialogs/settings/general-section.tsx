@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
-import { Switch } from '@/components/ui/switch'
+import { PreferenceToggle } from '@/components/ui/preference-toggle'
 
 export const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -14,8 +14,8 @@ export function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className="flex flex-col gap-2.5 px-5 py-4">
-      <h3 className="text-[12px] font-medium text-foreground/90 select-none">{title}</h3>
+    <section className="flex flex-col gap-4 p-6">
+      <h3 className="text-[20px] leading-6 font-semibold select-none">{title}</h3>
       {children}
     </section>
   )
@@ -23,7 +23,7 @@ export function Section({
 
 export function SubLabel({ children, htmlFor }: { children: React.ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="text-[11px] font-medium text-foreground/85 select-none">
+    <label htmlFor={htmlFor} className="text-[13px] font-semibold text-foreground select-none">
       {children}
     </label>
   )
@@ -46,12 +46,12 @@ export function SwitchRow({
   onCheckedChange: (next: boolean) => void
 }) {
   return (
-    <label htmlFor={id} className="flex h-9 cursor-pointer items-center gap-2 select-none">
-      <span className="text-[12px] text-foreground/90">{label}</span>
-      {hint && <span className="min-w-0 truncate text-[10.5px] text-muted-foreground/80">{hint}</span>}
-      <Switch
+    <label htmlFor={id} className="flex min-h-12 cursor-pointer items-center gap-2 select-none">
+      <span className="text-[13px] text-foreground">{label}</span>
+      {hint && <span className="min-w-0 truncate text-xs text-muted-foreground">{hint}</span>}
+      <PreferenceToggle
         id={id}
-        size="sm"
+        aria-label={label}
         className="ml-auto"
         checked={checked}
         disabled={disabled}
@@ -80,7 +80,7 @@ function DemoSwitch() {
   return (
     <SwitchRow
       id="settings-demo-mode"
-      label="Demo Mode"
+      label="Demo mode"
       hint="Simulated chat and events"
       checked={isDemo}
       disabled={busy}
@@ -117,12 +117,11 @@ function StartupSwitch() {
 
 export function GeneralSection() {
   return (
-    <section className="flex flex-col px-5 pt-4 pb-2.5">
-      <h3 className="pb-1 text-[12px] font-medium text-foreground/90 select-none">General</h3>
+    <Section title="General">
       <div className="flex flex-col divide-y divide-border/70">
         <StartupSwitch />
         <DemoSwitch />
       </div>
-    </section>
+    </Section>
   )
 }

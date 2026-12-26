@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAdjustmentsHorizontal, IconAlertTriangle, IconArrowRight, IconDownload, IconExternalLink } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconAlertTriangle, IconDownload, IconExternalLink } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { appPanelId } from '@/lib/layout-tree'
@@ -8,111 +8,35 @@ import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Switch } from '@/components/ui/switch'
-import type { AppIcon, PluginPageSection } from '@shared/types'
+import { PreferenceToggle } from '@/components/ui/preference-toggle'
+import type { PluginPageSection } from '@shared/types'
 
 import {
-  GRID_TEXTURE,
-  bannerArt,
   errMsg,
   hasSettings,
   itemTags,
   needsSetup,
   runtimeLabel,
-  safeImageUrl,
+  missingSettings,
   type CatalogItem,
   type PreviewFn,
   type UpdateFn
 } from './plugin-helpers'
-import { PluginIcon, StatusDot, TagRow } from './plugin-primitives'
-
-/** Generated obsidian artwork for plugins without a custom banner. */
-export function BannerArt({ id, icon, emblem }: { id: string; icon?: AppIcon; emblem: boolean }) {
-  const { hue, x, y } = bannerArt(id)
-  return (
-    <div aria-hidden className="absolute inset-0 bg-[#0d0d0c]">
-      <div
-        className="absolute inset-0"
-        style={{
-          background: `radial-gradient(95% 130% at ${x}% ${y}%, hsl(${hue} 72% 46% / 0.26), transparent 62%), radial-gradient(70% 90% at ${100 - x}% 100%, hsl(${(hue + 36) % 360} 60% 42% / 0.09), transparent 70%)`
-        }}
-      />
-      <div className="absolute inset-0" style={GRID_TEXTURE} />
-      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-[#0d0d0c]/70 to-transparent" />
-      {emblem && (
-        <span
-          className="absolute top-1/2 left-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border border-[#2e2e2c] bg-[#121211]/95 text-[#faf9f5]/90"
-          style={{
-            boxShadow: `0 10px 28px -10px rgba(0,0,0,0.9), 0 0 0 1px hsl(${hue} 70% 50% / 0.08), inset 0 1px 0 rgba(250,249,245,0.06)`
-          }}
-        >
-          <PluginIcon icon={icon} className="size-6" />
-        </span>
-      )}
-    </div>
-  )
-}
-
-export function PluginBanner({
-  item,
-  emblem = true,
-  className,
-  children
-}: {
-  item: CatalogItem
-  emblem?: boolean
-  className?: string
-  children?: React.ReactNode
-}) {
-  const url = safeImageUrl(item.bannerUrl)
-  const [failed, setFailed] = React.useState<string | null>(null)
-  const showImage = url !== null && failed !== url
-  return (
-    <div className={cn('relative overflow-hidden bg-[#0d0d0c]', className)}>
-      {showImage ? (
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(url)}
-          className="absolute inset-0 size-full object-cover"
-        />
-      ) : (
-        <BannerArt id={item.id} icon={item.icon} emblem={emblem} />
-      )}
-      {children}
-    </div>
-  )
-}
-
-export function BannerBadge({ tone, children }: { tone: 'update' | 'quiet'; children: React.ReactNode }) {
-  return (
-    <span
-      className={cn(
-        'absolute top-2 right-2 flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] leading-[1.35] font-medium',
-        tone === 'update'
-          ? 'bg-primary text-primary-foreground'
-          : 'border border-white/10 bg-black/65 text-[#faf9f5]/85'
-      )}
-    >
-      {children}
-    </span>
-  )
-}
+import { PluginIcon, StatusDot } from './plugin-primitives'
 
 export type ListTab = 'browse' | 'installed'
 
-export function PluginCard({
+export function PluginRow({
   item,
   mode,
+  primary = false,
   onOpen,
   onPreview,
   onUpdate
 }: {
   item: CatalogItem
   mode: ListTab
+  primary?: boolean
   onOpen: (id: string, section?: PluginPageSection) => void
   onPreview: PreviewFn
   onUpdate: UpdateFn
@@ -125,9 +49,6 @@ export function PluginCard({
   const canOpen = Boolean(installed?.manifest.ui && installed.enabled)
   const unfinished = Boolean(installed && needsSetup(installed))
   const tags = itemTags(item)
-  const isUpdates = mode === 'installed' && Boolean(installed && update)
-  // Release notes only when they describe the pending version.
-  const updateNotes = update && item.changelog && item.changelogVersion === update.version ? item.changelog : undefined
   const newPermCount = update?.newPermissions.length ?? 0
 
   const act = async (e: React.MouseEvent, key: NonNullable<typeof busy>, fn: () => Promise<void>) => {
@@ -174,179 +95,107 @@ export function PluginCard({
     }
   }
 
-  const updateButton = (label: string, className?: string) => (
-    <Button size="sm" className={className} disabled={busy !== null} onClick={doUpdate}>
-      {busy === 'update' ? <Spinner className="text-current" /> : <IconDownload />}
-      <span className="truncate">{label}</span>
+  const managing = mode === 'installed'
+  const error = installed?.enabled && installed.status === 'error'
+  const configurable = installed && hasSettings(installed)
+  const action = !installed ? (
+    <Button size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
+      {busy === 'install' ? <Spinner /> : <IconDownload />} Install
+    </Button>
+  ) : update ? (
+    <Button size="sm" variant={primary && newPermCount ? 'default' : 'outline'} disabled={!!busy} onClick={doUpdate}>
+      {busy === 'update' ? <Spinner /> : <IconDownload />}
+      {newPermCount ? 'Review update' : 'Update'}
+    </Button>
+  ) : unfinished ? (
+    <Button size="sm" variant="outline" className="text-amber-200" onClick={configure}>
+      <IconAdjustmentsHorizontal /> Finish setup
+    </Button>
+  ) : error ? (
+    <Button size="sm" variant="outline" onClick={() => onOpen(item.id, 'logs')}>View logs</Button>
+  ) : canOpen ? (
+    <Button size="sm" variant="outline" onClick={open}><IconExternalLink /> Open panel</Button>
+  ) : (
+    <Button size="sm" variant="outline" onClick={managing ? () => onOpen(item.id, 'about') : configure}>
+      {!managing && configurable ? 'Settings' : 'Details'}
     </Button>
   )
-  const openButton = (variant: 'outline' | 'subtle', className?: string) => (
-    <Button size="sm" variant={variant} className={className} onClick={open}>
-      <IconExternalLink />
-      Open
-    </Button>
-  )
-  const configurable = Boolean(installed && hasSettings(installed))
-  const settingsButton = (className?: string) => (
-    <Button size="sm" variant="outline" className={className} onClick={configure}>
-      {configurable && <IconAdjustmentsHorizontal />}
-      {configurable ? 'Settings' : 'Details'}
-    </Button>
-  )
-  const finishButton = (className?: string) => (
-    <Button size="sm" className={className} onClick={configure}>
-      <IconAdjustmentsHorizontal />
-      Finish setup
-    </Button>
-  )
-
-  // The next useful step comes first: install, update, finish setup, then open.
-  let cta: React.ReactNode
-  if (!installed) {
-    cta = (
-      <Button size="sm" variant="subtle" className="w-full" disabled={busy !== null || !entry} onClick={install}>
-        {busy === 'install' ? <Spinner /> : <IconDownload />}
-        Install
-      </Button>
-    )
-  } else if (mode === 'browse') {
-    cta = update
-      ? updateButton(`Update to v${update.version}`, 'w-full')
-      : unfinished
-        ? finishButton('w-full')
-        : canOpen
-          ? openButton('outline', 'w-full')
-          : settingsButton('w-full')
-  } else {
-    cta = (
-      <div className="flex gap-2">
-        {update
-          ? updateButton('Update', 'min-w-0 flex-1')
-          : unfinished
-            ? finishButton('min-w-0 flex-1')
-            : canOpen && openButton('subtle', 'min-w-0 flex-1')}
-        {(update || !unfinished) && settingsButton('min-w-0 flex-1')}
-        {!update && unfinished && canOpen && openButton('outline', 'min-w-0 flex-1')}
-      </div>
-    )
-  }
-
-  let badge: React.ReactNode = null
-  if (update) badge = <BannerBadge tone="update">Update</BannerBadge>
-  else if (unfinished) badge = <BannerBadge tone="quiet">Setup not finished</BannerBadge>
-  else if (mode === 'browse' && installed)
-    badge = <BannerBadge tone="quiet">{installed.enabled ? 'Installed' : 'Disabled'}</BannerBadge>
 
   return (
-    <div
-      className={cn(
-        'group relative flex min-w-0 flex-col overflow-hidden rounded-md border border-[#282826] bg-[#131312] transition-[border-color,background-color] duration-150',
-        'hover:border-[#3a3a38] hover:bg-[#181817]'
-      )}
-    >
-      <PluginBanner item={item} className="aspect-[16/9] border-b border-[#232321]">
-        {badge}
-      </PluginBanner>
-
-      <div className="flex flex-1 flex-col gap-2 p-3.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate font-display text-[14.5px] font-semibold text-[#faf9f5]">{item.name}</h3>
-          {mode === 'installed' && installed && (
-            <span className="relative z-[2] flex shrink-0" onClick={(e) => e.stopPropagation()}>
-              <Switch
-                size="sm"
-                checked={installed.enabled}
-                disabled={busy === 'enable'}
-                aria-label={installed.enabled ? `Disable ${item.name}` : `Enable ${item.name}`}
-                title={installed.enabled ? 'Disable' : 'Enable'}
-                onCheckedChange={(v) => void setEnabled(v)}
-              />
-            </span>
-          )}
-        </div>
-
-        <div className="-mt-1 flex min-w-0 items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] text-muted-foreground">
-            {mode === 'installed' && installed && (
-              <>
-                <StatusDot plugin={installed} />
-                <span className={cn('shrink-0', installed.enabled && installed.status === 'error' && 'text-[#ff9b93]')}>
-                  {runtimeLabel(installed)}
-                </span>
-                {item.author && (
-                  <span aria-hidden className="text-muted-foreground/40">
-                    ·
-                  </span>
-                )}
-              </>
-            )}
-            {item.author ? (
-              <span className="truncate">{item.author}</span>
-            ) : (
-              mode === 'browse' && <span className="truncate text-muted-foreground/60">Unknown author</span>
-            )}
+    <li className={cn(rowLayout(mode), 'group relative min-h-[59px] scroll-mt-8 bg-[#111110] py-2 hover:bg-[#1c1c1b] focus-within:bg-[#1c1c1b]')}>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-md border border-[#343432] bg-[#20201e]">
+          <PluginIcon icon={item.icon} className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[15px] leading-5 font-semibold">
+            <button
+              type="button"
+              onClick={() => onOpen(item.id)}
+              aria-label={`${item.name} details`}
+              className="min-h-6 cursor-pointer text-left wrap-anywhere outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+            >{item.name}</button>
+          </h3>
+          <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            {item.author && <span className="wrap-anywhere">{item.author}</span>}
+            {!managing && <span className="tabular-nums">v{item.version}</span>}
           </div>
-          {isUpdates && installed && update ? (
-            <span
-              className="flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground/80"
-              aria-label={`Version ${installed.manifest.version} to ${update.version}`}
-            >
-              v{installed.manifest.version}
-              <IconArrowRight aria-hidden className="size-3 text-muted-foreground/50" />
-              <span className="text-[#faf9f5]">v{update.version}</span>
-            </span>
-          ) : (
-            <span className="shrink-0 font-mono text-[11px] text-muted-foreground/80">v{item.version}</span>
-          )}
         </div>
-
-        {isUpdates ? (
-          <p
-            className={cn(
-              'line-clamp-3 min-h-[4.35em] text-[12px] leading-[1.45] whitespace-pre-line',
-              updateNotes ? 'text-muted-foreground' : 'text-muted-foreground/50 italic'
-            )}
-          >
-            {updateNotes || 'No release notes provided.'}
-          </p>
-        ) : (
-          <p
-            className={cn(
-              'line-clamp-3 min-h-[4.35em] text-[12px] leading-[1.45]',
-              item.description ? 'text-muted-foreground' : 'text-muted-foreground/50 italic'
-            )}
-          >
+      </div>
+      {managing && installed ? (
+        <>
+          <span className="text-[13px] tabular-nums">v{item.version}</span>
+          <div className="flex flex-col gap-1 text-[13px] wrap-anywhere">
+            <span className={cn('flex items-center gap-2', error ? 'text-[#ff9b93]' : unfinished ? 'text-amber-200' : 'text-foreground')}>
+              {unfinished ? <IconAlertTriangle className="size-4" /> : <StatusDot plugin={installed} />}
+              {unfinished && !error ? 'Setup required' : runtimeLabel(installed)}
+            </span>
+            {error && installed.error && <span className="text-[#ffb6ae]">{installed.error}</span>}
+            {unfinished && <span className="text-amber-200">Missing {missingSettings(installed).join(', ')}</span>}
+            {update && <span className="text-amber-200">
+              v{update.version} available · {newPermCount ? `${newPermCount} new permission${newPermCount === 1 ? '' : 's'}` : 'No new permissions'}
+            </span>}
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-[13px] leading-[18px] text-pretty wrap-anywhere text-foreground/85">
             {item.description || 'No description provided.'}
           </p>
-        )}
-
-        {isUpdates ? (
-          <div className="flex min-h-[21px] items-center gap-1.5 text-[11px]">
-            {newPermCount > 0 ? (
-              <>
-                <IconAlertTriangle className="size-3.5 shrink-0 text-amber-400" />
-                <span className="text-amber-200/90">
-                  Requests {newPermCount} new permission{newPermCount === 1 ? '' : 's'} · review required
-                </span>
-              </>
-            ) : (
-              <span className="text-muted-foreground/70">No new permissions</span>
-            )}
-          </div>
-        ) : (
-          <TagRow tags={tags} className="min-h-[21px]" />
-        )}
-
-        <div className="relative z-[2] mt-auto pt-1">{cta}</div>
-      </div>
-
-      {/* Whole-card hit target (sits above content, below the interactive controls). */}
-      <button
-        type="button"
-        onClick={() => onOpen(item.id)}
-        aria-label={`${item.name} details`}
-        className="absolute inset-0 z-[1] cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
-      />
-    </div>
+          <span className="text-xs wrap-anywhere text-muted-foreground" title={tags.join(', ')}>{tags[0] || '—'}</span>
+          <span className={cn('flex items-center gap-2 text-xs', error ? 'text-[#ff9b93]' : unfinished || update ? 'text-amber-200' : 'text-muted-foreground')}>
+            {installed && <>
+              {unfinished || update ? <IconAlertTriangle className="size-3.5" /> : <StatusDot plugin={installed} />}
+              {error ? 'Error' : unfinished ? 'Needs setup' : update ? `v${update.version} available` : runtimeLabel(installed)}
+            </>}
+          </span>
+        </>
+      )}
+      <div className="relative grid">{action}</div>
+      {managing && installed && (
+        <>
+          <Button
+            className="relative" size="sm" variant="ghost"
+            onClick={() => onOpen(item.id, 'settings')}
+            aria-label={`${item.name} settings`}
+          >
+            <IconAdjustmentsHorizontal /> Settings
+          </Button>
+          <PreferenceToggle
+            className="relative justify-self-center"
+            checked={installed.enabled}
+            disabled={!!busy}
+            aria-label={installed.enabled ? `Disable ${item.name}` : `Enable ${item.name}`}
+            onCheckedChange={(v) => void setEnabled(v)}
+          />
+        </>
+      )}
+    </li>
   )
+}
+
+export function rowLayout(mode: ListTab) {
+  return cn('grid items-center gap-x-4 px-4', mode === 'installed'
+    ? 'grid-cols-[minmax(220px,1fr)_80px_minmax(200px,2fr)_124px_96px_56px]'
+    : 'grid-cols-[minmax(232px,1fr)_minmax(0,3fr)_112px_112px_124px]')
 }

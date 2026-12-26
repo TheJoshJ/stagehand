@@ -16,11 +16,12 @@ import {
 
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { PluginInstallPreview, PluginPermission } from '@shared/plugin-types'
 
-import { sourceSummary, type IconComponent } from './plugin-helpers'
+import { permissionReviewRows, sourceSummary, type IconComponent } from './plugin-helpers'
 import { SectionTitle } from './plugin-primitives'
 
 const STATIC_PERMISSIONS: Record<string, { label: string; Icon: IconComponent; note?: string }> = {
@@ -83,21 +84,21 @@ export function PermissionLine({
     <li
       className={cn(
         'flex items-center gap-2.5',
-        compact ? 'py-1 text-[11.5px]' : 'px-3 py-2 text-xs',
-        isNew && !compact && 'bg-primary/[0.07]'
+        compact ? 'py-1 text-[12px]' : 'px-3 py-2 text-xs',
+        isNew && !compact && 'bg-amber-400/[0.07]'
       )}
     >
-      <Icon className={cn('size-3.5 shrink-0', isNew ? 'text-primary' : 'text-muted-foreground')} />
+      <Icon className={cn('size-3.5 shrink-0', isNew ? 'text-amber-200' : 'text-muted-foreground')} />
       <span
-        className={cn('min-w-0 flex-1', compact ? 'text-foreground/80' : 'text-foreground/90')}
+        className={cn('min-w-0 flex-1 wrap-anywhere', compact ? 'text-foreground/80' : 'text-foreground/90')}
         title={compact ? note : undefined}
       >
         {label}
         {note && !compact && (
-          <span className="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground">{note}</span>
+          <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{note}</span>
         )}
       </span>
-      {isNew && <span className="shrink-0 text-[10.5px] font-medium text-primary">New</span>}
+      {isNew && <span className="shrink-0 text-[11px] font-medium text-amber-200">New</span>}
     </li>
   )
 }
@@ -125,27 +126,27 @@ export type ReviewData = Pick<PluginInstallPreview, 'manifest' | 'source' | 'alr
 
 function PermissionReview({ preview }: { preview: ReviewData }) {
   const { manifest } = preview
-  const newSet = new Set(preview.alreadyInstalledVersion ? preview.newPermissions : [])
+  const permissions = permissionReviewRows(manifest.permissions, preview.alreadyInstalledVersion ? preview.newPermissions : [])
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-primary">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-[#121212] text-foreground">
           <AppIconView icon={manifest.icon} className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className="truncate font-display text-[15px] font-medium tracking-wide">{manifest.name}</span>
+            <span className="truncate text-[15px] font-medium tracking-wide">{manifest.name}</span>
             <span className="shrink-0 font-mono text-[11px] text-muted-foreground">v{manifest.version}</span>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
             {manifest.author && <span>by {manifest.author}</span>}
             {manifest.author && <span aria-hidden>·</span>}
-            <span className="truncate">{sourceSummary(preview.source)}</span>
+            <span className="wrap-anywhere">{sourceSummary(preview.source)}</span>
           </div>
           {preview.sha256 && (
-            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground/70" title={preview.sha256}>
-              sha256 {preview.sha256.slice(0, 16)}…
+            <div className="mt-0.5 font-mono text-[11px] wrap-anywhere text-muted-foreground select-text" title={preview.sha256}>
+              SHA-256 {preview.sha256}
             </div>
           )}
         </div>
@@ -165,15 +166,15 @@ function PermissionReview({ preview }: { preview: ReviewData }) {
 
       <div className="flex flex-col gap-2">
         <SectionTitle>Requested permissions</SectionTitle>
-        {manifest.permissions.length === 0 ? (
+        {permissions.length === 0 ? (
           <p className="flex items-center gap-2 rounded-md border border-border bg-[#141414] px-3 py-2 text-xs text-muted-foreground">
             <IconShieldCheck className="size-3.5 text-emerald-400" />
             No external permissions requested (fully isolated)
           </p>
         ) : (
           <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-[#141414]">
-            {manifest.permissions.map((p) => (
-              <PermissionLine key={p} permission={p} isNew={newSet.has(p)} />
+            {permissions.map(({ permission, isNew }) => (
+              <PermissionLine key={permission} permission={permission} isNew={isNew} />
             ))}
           </ul>
         )}
@@ -196,17 +197,22 @@ export function InstallReviewScreen({
   onConfirm: () => void
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-6 py-8">
-      <PermissionReview preview={preview} />
-      <div className="flex justify-end gap-2 border-t border-[#282826] pt-4">
-        <Button variant="ghost" size="sm" disabled={confirming} onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" disabled={confirming} onClick={onConfirm}>
-          {confirming && <Spinner className="text-current" />}
-          {preview.alreadyInstalledVersion ? 'Approve & Update' : 'Approve & Install'}
-        </Button>
-      </div>
-    </div>
+    <Dialog open onOpenChange={open => { if (!open && !confirming) onCancel() }}>
+      <DialogContent showCloseButton={!confirming} finalFocus={false}>
+        <DialogHeader>
+          <DialogTitle>{preview.alreadyInstalledVersion ? 'Review update' : 'Review permissions'}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <PermissionReview preview={preview} />
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="ghost" disabled={confirming} onClick={onCancel}>Cancel</Button>
+          <Button disabled={confirming} onClick={onConfirm}>
+            {confirming && <Spinner className="text-current" />}
+            {preview.alreadyInstalledVersion ? 'Approve & update' : 'Approve & install'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

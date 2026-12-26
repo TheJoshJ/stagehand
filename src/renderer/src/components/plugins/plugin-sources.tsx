@@ -7,7 +7,7 @@ import { useDashboard } from '@/state/dashboard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { Switch } from '@/components/ui/switch'
+import { PreferenceToggle } from '@/components/ui/preference-toggle'
 import type { PluginFeed } from '@shared/plugin-types'
 
 import { errMsg, feedLabel, feedRepo, type IconComponent, type PreviewFn } from './plugin-helpers'
@@ -35,7 +35,7 @@ function SourceRow({
           <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <h3 className="text-[13px] font-medium text-[#faf9f5]">{title}</h3>
-            <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{hint}</p>
+            <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{hint}</p>
           </div>
         </div>
         <div className="flex shrink-0 pl-7 @2xl:w-[360px] @2xl:justify-end @2xl:pl-0">{control}</div>
@@ -71,24 +71,24 @@ function FeedRow({ feed }: { feed: PluginFeed }) {
     <li className="flex min-h-10 items-center gap-3 py-1.5">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[12.5px] text-foreground/90">{feedLabel(feed)}</span>
+          <span className="truncate text-[13px] text-foreground/90">{feedLabel(feed)}</span>
           {feed.builtIn ? (
             <BuiltInTag />
           ) : (
-            <span className="truncate font-mono text-[10.5px] text-muted-foreground/70" title={feed.url}>
+            <span className="truncate font-mono text-[11px] text-muted-foreground" title={feed.url}>
               {feedRepo(feed.url) ?? hostFromUrl(feed.url)}
             </span>
           )}
         </div>
         {feed.error && (
-          <div className="truncate text-[10.5px] text-[#ff9b93]/85" title={feed.error}>
+          <div className="wrap-anywhere text-xs text-amber-200" title={feed.error}>
             {feed.error}
           </div>
         )}
       </div>
       <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
         {count} plugin{count === 1 ? '' : 's'}
-        <span aria-hidden className="px-1.5 text-muted-foreground/40">
+        <span aria-hidden className="px-1.5 text-muted-foreground">
           ·
         </span>
         {synced}
@@ -207,7 +207,7 @@ export function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: 
         title="Collections"
         hint={
           <>
-            A <code className="font-mono text-[10.5px] text-foreground/75">plugins.json</code> catalog. Its plugins
+            A <code className="font-mono text-[11px] text-foreground/75">plugins.json</code> catalog. Its plugins
             appear in Browse and get update checks.
           </>
         }
@@ -225,7 +225,7 @@ export function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: 
               value={feedInput}
               onChange={(e) => setFeedInput(e.target.value)}
               placeholder="owner/repo or https://…/plugins.json"
-              className="font-mono text-[11px]"
+              className="font-mono text-[12px] placeholder:text-muted-foreground"
             />
             <Button type="submit" variant="outline" disabled={!feedInput.trim() || adding}>
               {adding ? <Spinner /> : <IconPlus />}
@@ -262,7 +262,7 @@ export function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: 
               value={repo}
               onChange={(e) => setRepo(e.target.value)}
               placeholder="owner/repo"
-              className="font-mono text-[11px]"
+              className="font-mono text-[12px] placeholder:text-muted-foreground"
             />
             <Button type="submit" variant="outline" disabled={!repo.trim() || inspecting}>
               {inspecting ? <Spinner /> : <IconDownload />}
@@ -289,7 +289,7 @@ export function SourcesTab({ onPreview, focus }: { onPreview: PreviewFn; focus: 
         title="Auto-update"
         hint="Installs compatible updates on its own. New permissions always wait for your approval."
         control={
-          <Switch
+          <PreferenceToggle
             checked={plugins.autoUpdateEnabled}
             disabled={autoBusy}
             aria-label="Automatically install compatible updates"

@@ -20,31 +20,12 @@ export function Tag({ children, className }: { children: React.ReactNode; classN
   return (
     <span
       className={cn(
-        'truncate rounded-[4px] border border-[#2a2a28] bg-[#1a1a18] px-2 py-0.5 text-[10.5px] leading-[1.35] text-muted-foreground',
+        'truncate rounded-[4px] border border-[#2a2a28] bg-[#1a1a18] px-2 py-0.5 text-[11px] leading-[1.35] text-muted-foreground',
         className
       )}
     >
       {children}
     </span>
-  )
-}
-
-export function TagRow({ tags, max = 2, className }: { tags: string[]; max?: number; className?: string }) {
-  const shown = tags.slice(0, max)
-  const more = tags.length - shown.length
-  return (
-    <div className={cn('flex min-w-0 items-center gap-1', className)}>
-      {shown.map((t) => (
-        <Tag key={t} className="max-w-[48%]">
-          {t}
-        </Tag>
-      ))}
-      {more > 0 && (
-        <span className="shrink-0 px-0.5 text-[10.5px] text-muted-foreground/70" title={tags.slice(max).join(', ')}>
-          +{more} more
-        </span>
-      )}
-    </div>
   )
 }
 
@@ -59,7 +40,7 @@ export function StatusDot({ plugin }: { plugin: InstalledPluginView }) {
 
 export function BuiltInTag() {
   return (
-    <span className="shrink-0 rounded-[4px] border border-[#2f2f2d] px-1 py-px text-[9.5px] leading-[1.3] font-medium tracking-wide text-muted-foreground uppercase">
+    <span className="shrink-0 rounded-[4px] border border-[#2f2f2d] px-1 py-px text-[11px] leading-[1.3] font-medium tracking-wide text-muted-foreground uppercase">
       Built-in
     </span>
   )
@@ -72,9 +53,10 @@ export function FlatTab({ active, onClick, children }: { active: boolean; onClic
       type="button"
       role="tab"
       aria-selected={active}
+      tabIndex={active ? 0 : -1}
       onClick={onClick}
       className={cn(
-        'relative -mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-0.5 text-[12.5px] font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:text-foreground',
+        'relative -mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-0.5 text-[13px] font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:text-foreground',
         active ? 'border-primary text-[#faf9f5]' : 'border-transparent text-muted-foreground hover:text-foreground'
       )}
     >

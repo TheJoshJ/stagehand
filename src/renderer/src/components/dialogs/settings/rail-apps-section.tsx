@@ -48,16 +48,17 @@ export function RailAppsSection() {
   }
 
   return (
-    <Section title="Plugins">
+    <Section title="Apps">
+      <label htmlFor="apps-manifest" className="text-[13px] font-medium">App manifest URL</label>
       <form
-        className="flex gap-1.5"
+        className="-mt-2 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           void sync()
         }}
       >
         <Input
-          aria-label="Manifest URL"
+          id="apps-manifest" aria-label="Manifest URL"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="Manifest URL (apps.manifest.json)"
@@ -66,22 +67,24 @@ export function RailAppsSection() {
         <Button
           type="submit"
           variant={dirty ? 'default' : 'outline'}
-          size="icon"
+          size="default"
           disabled={busy || (!dirty && !apps.manifestUrl)}
           aria-label={dirty ? 'Save and sync manifest' : 'Sync manifest'}
           title={dirty ? 'Save & sync' : 'Sync now'}
         >
           {busy ? <Spinner className="text-current" /> : <IconRefresh />}
+          {dirty ? 'Save & sync' : 'Sync'}
         </Button>
       </form>
 
       {custom.length > 0 && (
-        <ul className="-mb-1 flex flex-col divide-y divide-border/70">
+        <ul className="flex flex-col divide-y divide-border/70">
+          <li className="py-2 text-[13px] font-medium">Custom websites</li>
           {custom.map((app) => (
-            <li key={app.id} className="flex h-8 items-center gap-2 select-none">
+            <li key={app.id} className="flex h-10 items-center gap-2 select-none">
               <AppIconView icon={app.icon} className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate text-xs font-medium">{app.name}</span>
-              <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted-foreground">{hostFromUrl(app.url)}</span>
+              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{hostFromUrl(app.url)}</span>
               <Button
                 variant="ghost"
                 size="icon-xs"

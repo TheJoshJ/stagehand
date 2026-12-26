@@ -46,7 +46,7 @@ function ChannelInput({
 }) {
   return (
     <div className="relative flex-1">
-      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground/70">
+      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">
         #
       </span>
       <Input
@@ -93,9 +93,9 @@ function OpenCreatorChatRow({ broadcaster }: { broadcaster: string }) {
           Open tab
         </Button>
       </form>
-      <p className="text-[11px] text-muted-foreground/75">
+      <p className="text-[12px] text-muted-foreground">
         {broadcaster ? `Your main Chat stays on #${broadcaster}. ` : 'Your main Chat stays on your channel. '}
-        Open another creator in a new tab.
+        Other channels open in new tabs.
       </p>
     </div>
   )
@@ -177,7 +177,7 @@ function useCopy() {
   return [copied, copy] as const
 }
 
-function BroadcasterLogin() {
+export function BroadcasterLogin() {
   const { auth, setAuth } = useDashboard()
   const [clientId, setClientId] = React.useState(auth.clientId)
   const [clientSecret, setClientSecret] = React.useState('')
@@ -287,23 +287,23 @@ function BroadcasterLogin() {
     return (
       <div className="flex flex-col gap-1.5">
         <SubLabel>Broadcaster</SubLabel>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3 rounded-md border border-border bg-[#131312] p-3">
           {b.profileImageUrl ? (
             <img
               src={b.profileImageUrl}
               alt=""
-              className="size-7 shrink-0 rounded-full object-cover"
+              className="size-9 shrink-0 rounded-full object-cover"
               draggable={false}
             />
           ) : (
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#222220] text-[#a78bfa]">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#222220] text-[#a78bfa]">
               <IconBrandTwitch className="size-4" />
             </span>
           )}
           <div className="min-w-0 flex-1 select-none">
-            <div className="truncate text-xs font-semibold">{b.displayName}</div>
+            <div className="truncate text-[13px] font-semibold">{b.displayName}</div>
             <div
-              className="truncate text-[10.5px] text-muted-foreground"
+              className="truncate text-[12px] text-muted-foreground"
               title={auth.hasRefreshToken ? 'Token refreshes automatically' : undefined}
             >
               {via}
@@ -319,7 +319,7 @@ function BroadcasterLogin() {
           >
             {busy === 'refresh' ? <Spinner /> : <IconRefresh />}
           </Button>
-          <Button variant="destructive" size="sm" disabled={busy !== null} onClick={() => void disconnect()}>
+          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void disconnect()}>
             {busy === 'disconnect' && <Spinner />}
             Disconnect
           </Button>
@@ -331,7 +331,7 @@ function BroadcasterLogin() {
   const header = (
     <div className="flex min-w-0 flex-col select-none">
       <SubLabel>Broadcaster login</SubLabel>
-      <span className="text-[10.5px] text-muted-foreground">Send chat, edit stream info, moderate</span>
+      <span className="text-[12px] text-muted-foreground">Send chat, edit stream info, moderate</span>
     </div>
   )
 
@@ -341,14 +341,14 @@ function BroadcasterLogin() {
       <div className="flex flex-col gap-2" aria-live="polite">
         <div className="flex min-w-0 flex-col select-none">
           <SubLabel>Broadcaster login</SubLabel>
-          <span className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
             <Spinner className="size-3 text-[#a78bfa]" />
             Waiting for sign-in in the Twitch window
           </span>
         </div>
 
         <div className="flex h-9 items-center gap-2.5 rounded-md border border-border bg-[#121212] pr-1.5 pl-2.5">
-          <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase select-none">
+          <span className="shrink-0 text-[12px] font-semibold tracking-[0.08em] text-muted-foreground uppercase select-none">
             Code
           </span>
           <code
@@ -404,7 +404,7 @@ function BroadcasterLogin() {
       {header}
 
       {showError && (
-        <p className="truncate text-[11px] text-[#ff9b93]" title={auth.error}>
+        <p className="wrap-anywhere text-[12px] text-[#ff9b93]" title={auth.error}>
           {auth.error}
         </p>
       )}
@@ -424,7 +424,7 @@ function BroadcasterLogin() {
           aria-expanded={customOpen}
           aria-controls="twitch-custom-app"
           onClick={() => setCustomOpen((v) => !v)}
-          className="flex w-fit items-center gap-1 rounded-sm py-0.5 text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="flex min-h-6 w-fit items-center gap-1 rounded-sm py-0.5 text-[12px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           <IconChevronRight className={cn('size-3 transition-transform duration-150', customOpen && 'rotate-90')} />
           Use your own Twitch app
@@ -433,7 +433,7 @@ function BroadcasterLogin() {
         {customOpen && (
           <div id="twitch-custom-app" className="mt-2 flex flex-col gap-2 border-l border-[#2a2a2a] pl-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10.5px] text-muted-foreground select-none">
+              <span className="text-[12px] text-muted-foreground select-none">
                 Register an app with this redirect URL
               </span>
               <Button
@@ -452,10 +452,10 @@ function BroadcasterLogin() {
               title="Copy redirect URL"
               className="group flex h-8 items-center gap-2 rounded-md border border-border bg-[#121212] px-2.5 text-left outline-none transition-colors hover:border-[#363634] focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+              <span className="shrink-0 text-[12px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
                 Redirect
               </span>
-              <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/85">{redirectUri}</code>
+              <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground/85">{redirectUri}</code>
               {redirectCopied ? (
                 <IconCheck className="size-3.5 shrink-0 text-emerald-400" />
               ) : (
@@ -477,7 +477,7 @@ function BroadcasterLogin() {
                   onChange={(e) => setClientId(e.target.value)}
                   placeholder="Client ID"
                   autoComplete="off"
-                  className="font-mono text-[11px]"
+                  className="font-mono text-[12px]"
                 />
                 <Input
                   aria-label="Client Secret"
@@ -486,7 +486,7 @@ function BroadcasterLogin() {
                   onChange={(e) => setClientSecret(e.target.value)}
                   placeholder={auth.hasClientSecret ? 'Secret saved ••••' : 'Client Secret'}
                   autoComplete="off"
-                  className="font-mono text-[11px]"
+                  className="font-mono text-[12px]"
                 />
               </div>
 
@@ -517,9 +517,9 @@ function BroadcasterLogin() {
 export function TwitchAccountSection() {
   return (
     <Section title="Twitch">
-      <WatchChannelRow />
-      <div className="my-0.5 h-px bg-border/70" />
       <BroadcasterLogin />
+      <div className="my-1 h-px bg-border" />
+      <WatchChannelRow />
     </Section>
   )
 }

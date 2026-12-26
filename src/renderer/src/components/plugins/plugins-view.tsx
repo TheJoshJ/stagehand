@@ -17,6 +17,7 @@ import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { navigateChoices } from '@/components/ui/tab-navigation'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { InstalledPluginView, PluginInstallPreview } from '@shared/plugin-types'
@@ -92,7 +93,7 @@ function AddMenu({
       <PopoverTrigger
         aria-label="Add plugin"
         title="Add a plugin or collection"
-        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#2f2f2d] bg-[#1a1a18] px-2 text-[11.5px] font-medium text-[#faf9f5] transition-colors outline-none hover:border-[#3a3a38] hover:bg-[#222220] focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:border-[#3a3a38] data-popup-open:bg-[#222220]"
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#2f2f2d] bg-[#1a1a18] px-2 text-[12px] font-medium text-[#faf9f5] transition-colors outline-none hover:border-[#3a3a38] hover:bg-[#222220] focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:border-[#3a3a38] data-popup-open:bg-[#222220]"
       >
         <IconPlus className="size-3.5" />
         <span className="hidden @lg:inline">Add</span>
@@ -107,7 +108,7 @@ function AddMenu({
             <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-col">
               <span className="text-[12px] text-[#faf9f5]">{label}</span>
-              <span className="text-[10.5px] text-muted-foreground">{hint}</span>
+              <span className="text-[11px] text-muted-foreground">{hint}</span>
             </span>
           </button>
         ))}
@@ -140,7 +141,7 @@ function isDirtyField(el: Element | null): el is HTMLInputElement | HTMLTextArea
  * its native app views are hidden for as long as this is mounted, and come
  * back on their own when it unmounts.
  *
- * Renders the Browse / Installed / Sources bar, the card grids, drill-in
+ * Renders the Browse / Installed / Sources bar, the plugin lists, drill-in
  * plugin pages and the permission review step. Unmounting (returning to the
  * workspace) discards any pending install preview.
  */
@@ -157,6 +158,7 @@ export function PluginsView() {
   const [review, setReview] = React.useState<Review | null>(null)
   const [confirming, setConfirming] = React.useState(false)
   const [sourcesFocus, setSourcesFocus] = React.useState<SourcesFocus | null>(null)
+  const reviewTrigger = React.useRef<HTMLElement | null>(null)
   const reviewRef = React.useRef(review)
   reviewRef.current = review
   const rootRef = React.useRef<HTMLElement>(null)
@@ -205,6 +207,11 @@ export function PluginsView() {
   const cancelReview = React.useCallback(() => {
     discardPreview(reviewRef.current)
     setReview(null)
+    const trigger = reviewTrigger.current
+    requestAnimationFrame(() => {
+      const target = trigger?.isConnected ? trigger : rootRef.current
+      target?.focus({ preventScroll: true })
+    })
   }, [])
 
   // Discard any pending preview when the view unmounts.
@@ -228,11 +235,12 @@ export function PluginsView() {
   }
 
   // Reset scroll when switching views; restore a list's position when coming back to it.
-  const showDetail = !review && tab !== 'sources' && Boolean(detailItem)
-  const viewKey = review ? `review:${review.kind}` : showDetail ? `detail:${detailId}` : `list:${tab}`
+  const showDetail = tab !== 'sources' && Boolean(detailItem)
+  const viewKey = showDetail ? `detail:${detailId}` : `list:${tab}`
   React.useLayoutEffect(() => {
     const el = bodyRef.current
     if (!el) return
+    if (viewKey.startsWith('detail:')) rootRef.current?.focus({ preventScroll: true })
     el.scrollTop = viewKey.startsWith('list:') ? (listScrollRef.current[tab] ?? 0) : 0
   }, [viewKey, tab])
 
@@ -255,6 +263,7 @@ export function PluginsView() {
   }, [settingsOpen, addAppOpen, showDetail, confirming, cancelReview, backToList, closePlugins])
 
   const onPreview = React.useCallback<PreviewFn>(async (fn) => {
+    reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     try {
       const r = await fn()
       if (r.ok && r.data) {
@@ -282,6 +291,7 @@ export function PluginsView() {
         await approveUpdate(plugin)
         return
       }
+      reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       discardPreview(reviewRef.current)
       setReview({
         kind: 'update',
@@ -338,9 +348,8 @@ export function PluginsView() {
   const listLabel = tab === 'installed' ? 'Installed' : 'Browse'
   const updatesLabel = `${updateCount} update${updateCount === 1 ? '' : 's'} available`
   // Escape only leaves for the workspace from the top level; deeper in, it steps back first.
-  const nested = Boolean(reviewData || showDetail)
-  const back = reviewData ? cancelReview : showDetail ? backToList : closePlugins
-  const parent = reviewData && detailItem ? detailItem.name : nested ? (tab === 'sources' ? 'Sources' : listLabel) : 'Workspace'
+  const back = showDetail ? backToList : closePlugins
+  const parent = showDetail ? listLabel : 'Workspace'
 
   return (
     <section
@@ -358,51 +367,36 @@ export function PluginsView() {
           className="group/exit flex shrink-0 items-center gap-2 border-r border-[#282826] px-3 text-[12px] font-medium text-muted-foreground transition-colors outline-none hover:bg-[#161615] hover:text-foreground focus-visible:bg-[#161615] focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-45"
         >
           <IconArrowLeft className="size-3.5 transition-transform duration-150 group-hover/exit:-translate-x-0.5" />
-          {nested ? 'Back' : 'Workspace'}
-          <kbd className="rounded-[4px] border border-[#2f2f2d] px-1 font-mono text-[10px] leading-[15px] font-normal text-muted-foreground/75">
+          {showDetail ? 'Back' : 'Workspace'}
+          <kbd className="rounded-[4px] border border-[#2f2f2d] px-1 font-mono text-[11px] leading-[15px] font-normal text-muted-foreground">
             Esc
           </kbd>
         </button>
-        <h1 className="flex shrink-0 items-center pr-5 pl-4 font-display text-[13px] font-medium tracking-wide text-[#faf9f5]">
+        <h1 className="flex shrink-0 items-center pr-5 pl-4 text-[13px] font-medium tracking-wide text-[#faf9f5]">
           Plugins
         </h1>
 
-        {nested ? (
-          <nav aria-label="Plugin path" className="flex min-w-0 items-center gap-2 text-[12.5px]">
-            <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
+        {showDetail ? (
+          <nav aria-label="Plugin path" className="flex min-w-0 items-center gap-2 text-[13px]">
+            <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             <button
               type="button"
               disabled={confirming}
-              className="shrink-0 text-muted-foreground hover:text-foreground hover:underline"
-              onClick={() => {
-                if (reviewData) cancelReview()
-                backToList()
-              }}
+              className="min-h-6 shrink-0 text-muted-foreground hover:text-foreground hover:underline"
+              onClick={backToList}
             >
-              {tab === 'sources' ? 'Sources' : listLabel}
+              {listLabel}
             </button>
             {detailItem && (
               <>
-                <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
-                {reviewData ? (
-                  <button disabled={confirming} className="truncate text-muted-foreground hover:underline" onClick={cancelReview}>{detailItem.name}</button>
-                ) : (
-                  <span aria-current="page" className="truncate font-medium">{detailItem.name}</span>
-                )}
-              </>
-            )}
-            {reviewData && (
-              <>
-                <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground/50" />
-                <span aria-current="page" className="truncate font-medium text-foreground/90">
-                  {reviewData.alreadyInstalledVersion ? 'Review Update' : 'Review Permissions'}
-                </span>
+                <IconChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                <span aria-current="page" className="truncate font-medium">{detailItem.name}</span>
               </>
             )}
           </nav>
         ) : (
           <>
-            <div role="tablist" aria-label="Plugins" className="flex shrink-0 items-stretch gap-5">
+            <div role="tablist" onKeyDown={navigateChoices} aria-label="Plugins" className="flex shrink-0 items-stretch gap-5">
               <FlatTab active={tab === 'browse'} onClick={() => switchTab('browse')}>
                 Browse
               </FlatTab>
@@ -413,9 +407,9 @@ export function PluginsView() {
                   <span
                     aria-label={updatesLabel}
                     title={updatesLabel}
-                    className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums"
+                    className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-amber-400/15 px-1 text-[11px] leading-none font-semibold text-amber-200 tabular-nums"
                   >
-                    {updateCount}
+                    {updateCount} update{updateCount === 1 ? '' : 's'}
                   </span>
                 )}
               </FlatTab>
@@ -426,7 +420,7 @@ export function PluginsView() {
             <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5 pl-4">
               {tab !== 'sources' && !showDetail && (
                 <div className="relative w-full max-w-[280px] min-w-[96px]">
-                  <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     aria-label={tab === 'installed' ? 'Search installed plugins' : 'Search plugins'}
                     value={query}
@@ -438,14 +432,14 @@ export function PluginsView() {
                       }
                     }}
                     placeholder={tab === 'installed' ? 'Search installed…' : 'Search plugins…'}
-                    className="h-7 pr-7 pl-7 text-[12px]"
+                    className="h-7 pr-7 pl-7 text-[12px] placeholder:text-muted-foreground"
                   />
                   {query && (
                     <button
                       type="button"
                       aria-label="Clear search"
                       onClick={clearQuery}
-                      className="absolute top-1/2 right-1.5 flex size-4 -translate-y-1/2 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       <IconX className="size-3" />
                     </button>
@@ -474,53 +468,54 @@ export function PluginsView() {
       </header>
 
       <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto">
-        {reviewData ? (
+        {reviewData && (
           <InstallReviewScreen
             preview={reviewData}
             confirming={confirming}
             onCancel={cancelReview}
             onConfirm={() => void confirmReview()}
           />
-        ) : (
-          <div className={cn('mx-auto w-full max-w-[1400px] px-6 py-5', showDetail && 'h-full')}>
-            {tab === 'sources' ? (
-              <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
-            ) : showDetail && detailItem ? (
-              <div className="mx-auto h-full max-w-[1172px]">
-                <PluginDetail
-                  key={`${detailItem.id}:${detailSection}`}
-                  item={detailItem}
-                  initialSection={detailSection}
-                  feeds={plugins.feeds}
-                  onPreview={onPreview}
-                  onUpdate={onUpdate}
-                />
-              </div>
-            ) : tab === 'installed' ? (
-              <InstalledView
-                items={catalog}
-                query={query}
-                clearQuery={clearQuery}
-                onOpen={openDetail}
-                onPreview={onPreview}
-                onUpdate={onUpdate}
-                onRefresh={() => void refresh()}
-                refreshing={busyRefreshing}
-                goBrowse={() => switchTab('browse')}
-              />
-            ) : (
-              <BrowseView
-                items={catalog}
-                query={query}
-                clearQuery={clearQuery}
-                onOpen={openDetail}
-                onPreview={onPreview}
-                onUpdate={onUpdate}
-                goSources={() => switchTab('sources')}
-              />
-            )}
-          </div>
         )}
+        <div className={cn('mx-auto w-full max-w-[1520px] px-5 py-3', showDetail && 'h-full')}>
+          {tab === 'sources' ? (
+            <SourcesTab onPreview={onPreview} focus={sourcesFocus} />
+          ) : showDetail && detailItem ? (
+            <div className="mx-auto h-full max-w-[1320px]">
+              <PluginDetail
+                key={`${detailItem.id}:${detailSection}`}
+                item={detailItem}
+                initialSection={detailSection}
+                feeds={plugins.feeds}
+                onPreview={onPreview}
+                onUpdate={onUpdate}
+              />
+            </div>
+          ) : tab === 'installed' ? (
+            <InstalledView
+              items={catalog}
+              query={query}
+              clearQuery={clearQuery}
+              onOpen={openDetail}
+              onPreview={onPreview}
+              onUpdate={onUpdate}
+              onRefresh={() => void refresh()}
+              refreshing={busyRefreshing}
+              goBrowse={() => switchTab('browse')}
+            />
+          ) : (
+            <BrowseView
+              items={catalog}
+              query={query}
+              clearQuery={clearQuery}
+              onOpen={openDetail}
+              onPreview={onPreview}
+              onUpdate={onUpdate}
+              goSources={() => switchTab('sources')}
+              onRefresh={() => void refresh()}
+              refreshing={busyRefreshing}
+            />
+          )}
+        </div>
       </div>
     </section>
   )

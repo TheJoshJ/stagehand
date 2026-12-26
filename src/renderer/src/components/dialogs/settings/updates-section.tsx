@@ -45,7 +45,7 @@ export function ManualUpdateNotice() {
             <span className="text-[12px] font-medium text-amber-100/95">
               Stagehand v{update.availableVersion} is available
             </span>
-            <span className="text-[11.5px] leading-[1.45] break-words text-amber-100/75">
+            <span className="text-[12px] leading-[1.45] break-words text-amber-100/75">
               {update.error ||
                 "Automatic update isn't available on this build — download the latest installer from GitHub."}
             </span>

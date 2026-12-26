@@ -16,11 +16,21 @@ import type { PluginsState } from '@shared/plugin-types'
 import type { PluginPageSection } from '@shared/types'
 
 import { errMsg, feedLabel, matchesQuery, needsSetup, type CatalogItem, type PreviewFn, type UpdateFn } from './plugin-helpers'
-import { PluginCard } from './plugin-card'
+import { PluginRow, rowLayout, type ListTab } from './plugin-card'
 
-function CardGrid({ children }: { children: React.ReactNode }) {
+function PluginList({ mode, count, children }: { mode: ListTab; count: number; children: React.ReactNode }) {
   return (
-    <div className="grid [grid-template-columns:repeat(auto-fill,minmax(min(235px,100%),1fr))] gap-3.5">{children}</div>
+    <div className="rounded-md border border-border">
+      <div className={cn(rowLayout(mode), 'sticky top-0 z-10 h-8 rounded-t-md border-b border-border bg-[#1c1c1b] text-xs font-medium text-muted-foreground')}>
+        <span>Plugin ({count})</span>
+        {mode === 'installed' ? (
+          <><span>Version</span><span>Status</span><span /><span /><span className="text-center">Enabled</span></>
+        ) : (
+          <><span>Description</span><span>Category</span><span>Status</span></>
+        )}
+      </div>
+      <ul className="divide-y divide-border overflow-hidden rounded-b-md">{children}</ul>
+    </div>
   )
 }
 
@@ -35,10 +45,10 @@ function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
-      <IconPuzzle className="size-5 text-muted-foreground/60" />
+      <IconPuzzle className="size-5 text-muted-foreground" />
       <div className="flex flex-col gap-1">
         <span className="text-[13px] font-medium text-foreground/90">{title}</span>
-        <span className="text-[11.5px] text-muted-foreground">{hint}</span>
+        <span className="text-[12px] text-muted-foreground">{hint}</span>
       </div>
       {action}
     </div>
@@ -63,7 +73,9 @@ export function BrowseView({
   onOpen,
   onPreview,
   onUpdate,
-  goSources
+  goSources,
+  onRefresh,
+  refreshing
 }: {
   items: CatalogItem[]
   query: string
@@ -72,6 +84,8 @@ export function BrowseView({
   onPreview: PreviewFn
   onUpdate: UpdateFn
   goSources: () => void
+  onRefresh: () => void
+  refreshing: boolean
 }) {
   const { plugins } = useDashboard()
   const failedFeeds = plugins.feeds.filter((f) => f.error)
@@ -79,24 +93,23 @@ export function BrowseView({
   const visible = items.filter((item) => matchesQuery(item, q))
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-3">
       {failedFeeds.length > 0 && (
-        <button
-          type="button"
-          onClick={goSources}
-          className="flex items-center gap-2 rounded-md border border-[#2a2a28] bg-[#131312] px-3 py-2 text-left text-[11.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
+        <div role="status" className="flex items-center gap-2 rounded-md border border-amber-400/25 bg-amber-400/[0.07] px-3 py-1 text-[13px] text-amber-200">
           <IconAlertTriangle className="size-3.5 shrink-0 text-amber-400" />
           <span className="flex-1">
             {failedFeeds.length === 1
               ? `Couldn't sync ${feedLabel(failedFeeds[0])}`
               : `${failedFeeds.length} collections couldn't sync`}
           </span>
-          <span className="flex items-center gap-0.5">
-            Sources
-            <IconChevronRight className="size-3.5" />
-          </span>
-        </button>
+          <Button size="sm" variant="ghost" className="text-amber-200" onClick={onRefresh} disabled={refreshing}>
+            <IconRefresh className={cn(refreshing && 'animate-spin')} />
+            {refreshing ? 'Syncing…' : 'Retry sync'}
+          </Button>
+          <Button size="sm" variant="ghost" className="text-amber-200" onClick={goSources}>
+            Manage sources <IconChevronRight />
+          </Button>
+        </div>
       )}
 
       {items.length === 0 ? (
@@ -116,9 +129,9 @@ export function BrowseView({
       ) : visible.length === 0 ? (
         <NoMatches query={query.trim()} onClear={clearQuery} />
       ) : (
-        <CardGrid>
+        <PluginList mode="browse" count={visible.length}>
           {visible.map((item) => (
-            <PluginCard
+            <PluginRow
               key={item.id}
               item={item}
               mode="browse"
@@ -127,7 +140,7 @@ export function BrowseView({
               onUpdate={onUpdate}
             />
           ))}
-        </CardGrid>
+        </PluginList>
       )}
     </div>
   )
@@ -156,12 +169,18 @@ export function InstalledView({
 }) {
   const installed = React.useMemo(() => {
     // Whatever needs attention floats to the top; otherwise keep catalog order.
-    const rank = (i: CatalogItem) => (i.installed?.pendingUpdate ? 0 : i.installed && needsSetup(i.installed) ? 1 : 2)
+    const rank = ({ installed }: CatalogItem) => {
+      if (installed?.enabled && installed.status === 'error') return 0
+      if (installed?.pendingUpdate) return 1
+      if (installed && needsSetup(installed)) return 2
+      return 3
+    }
     return items.filter((i) => i.installed).sort((a, b) => rank(a) - rank(b))
   }, [items])
   const q = query.trim().toLowerCase()
   const visible = installed.filter((item) => matchesQuery(item, q))
   const pending = installed.filter((i) => i.installed?.pendingUpdate)
+  const errorCount = installed.filter((i) => i.installed?.enabled && i.installed.status === 'error').length
   const unfinishedCount = installed.filter((i) => i.installed && needsSetup(i.installed)).length
   const runningCount = installed.filter((i) => i.installed?.enabled && i.installed.status === 'running').length
 
@@ -180,20 +199,21 @@ export function InstalledView({
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-3">
       {pending.length > 0 && <UpdatesBar pending={pending} onRefresh={onRefresh} refreshing={refreshing} />}
-      <div className="flex min-h-6 items-center gap-1.5 text-[11.5px] text-muted-foreground tabular-nums">
+      <div className="flex min-h-6 items-center gap-1.5 text-[12px] text-muted-foreground tabular-nums">
         <span>{installed.length} installed</span>
-        <span aria-hidden className="text-muted-foreground/40">
+        <span aria-hidden className="text-muted-foreground">
           ·
         </span>
         <span>{runningCount} running</span>
+        {errorCount > 0 && <span className="text-[#ff9b93]">· {errorCount} in error</span>}
         {unfinishedCount > 0 && (
           <>
-            <span aria-hidden className="text-muted-foreground/40">
+            <span aria-hidden className="text-muted-foreground">
               ·
             </span>
-            <span className="text-amber-200/90">{unfinishedCount} to finish setting up</span>
+            <span className="text-amber-200/90">{unfinishedCount} awaiting setup</span>
           </>
         )}
         {pending.length === 0 && (
@@ -206,18 +226,19 @@ export function InstalledView({
       {visible.length === 0 ? (
         <NoMatches query={query.trim()} onClear={clearQuery} />
       ) : (
-        <CardGrid>
+        <PluginList mode="installed" count={visible.length}>
           {visible.map((item) => (
-            <PluginCard
+            <PluginRow
               key={item.id}
               item={item}
+              primary={pending.length === 1}
               mode="installed"
               onOpen={onOpen}
               onPreview={onPreview}
               onUpdate={onUpdate}
             />
           ))}
-        </CardGrid>
+        </PluginList>
       )}
     </div>
   )
@@ -276,7 +297,7 @@ function UpdatesBar({
     if (updated > 0 || needsReview > 0) {
       const title = `Updated ${plural(updated, 'plugin')}`
       const detail = needsReview > 0 ? `${needsReview} require${needsReview === 1 ? 's' : ''} permission review` : undefined
-      if (updated === 0) toast.info(`${plural(needsReview, 'plugin')} require${needsReview === 1 ? 's' : ''} permission review`, 'Open each one and press Update to review its new permissions.')
+      if (updated === 0) toast.info(`${plural(needsReview, 'plugin')} require${needsReview === 1 ? 's' : ''} permission review`, 'Choose Review update for each plugin to see the new permissions.')
       else toast.success(detail ? `${title} · ${detail}` : title, detail ? 'Review the remaining updates individually.' : undefined)
     }
     if (failed.length > 0) {
@@ -294,12 +315,12 @@ function UpdatesBar({
         </span>
         {reviewCount > 0 && (
           <>
-            <span aria-hidden className="text-muted-foreground/40">
+            <span aria-hidden className="text-muted-foreground">
               ·
             </span>
-            <span className="flex items-center gap-1 text-[11.5px] text-amber-200/90 tabular-nums">
+            <span className="flex items-center gap-1 text-[12px] text-amber-200/90 tabular-nums">
               <IconAlertTriangle className="size-3.5 text-amber-400" />
-              {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review
+              {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review before installation
             </span>
           </>
         )}
@@ -309,21 +330,19 @@ function UpdatesBar({
           <IconRefresh className={cn(refreshing && 'animate-spin')} />
           Check again
         </Button>
-        <Button
+        {autoCount > 0 && <Button
           size="sm"
-          disabled={updatingAll || autoCount === 0}
+          disabled={updatingAll || refreshing}
           onClick={() => void updateAll()}
           title={
-            autoCount === 0
-              ? 'Every pending update needs a permission review — update them individually'
-              : reviewCount > 0
+            reviewCount > 0
                 ? `Applies ${autoCount} update${autoCount === 1 ? '' : 's'}; ones requesting new permissions are left for review`
                 : undefined
           }
         >
           {updatingAll ? <Spinner className="text-current" /> : <IconDownload />}
-          Update All
-        </Button>
+          {reviewCount > 0 ? `Update ${autoCount} without new permissions` : 'Update all'}
+        </Button>}
       </div>
     </div>
   )

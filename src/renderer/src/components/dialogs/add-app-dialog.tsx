@@ -8,7 +8,8 @@ import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { appPanelId } from '@/lib/layout-tree'
-import { FieldLabel } from '@/components/ui/panel'
+import { navigateChoices } from '@/components/ui/tab-navigation'
+import { SubLabel } from './settings/general-section'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -21,7 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { Switch } from '@/components/ui/switch'
+import { PreferenceToggle } from '@/components/ui/preference-toggle'
 import type { AppIcon, LeftAppItem } from '@shared/types'
 
 type IconMode = 'favicon' | 'heroicon' | 'image'
@@ -165,10 +166,11 @@ function HeroIconPicker({ value, onChange }: { value: string; onChange: (name: s
       </div>
       <div
         role="radiogroup"
+        onKeyDown={navigateChoices}
         aria-label="Icon"
-        className="grid max-h-[168px] grid-cols-8 gap-1 overflow-y-auto rounded-md border border-border bg-[#0f0f0f] p-1.5"
+        className="grid max-h-[130px] auto-rows-9 grid-cols-12 gap-1 overflow-y-auto rounded-md border border-border bg-[#0f0f0f] p-1.5"
       >
-        {results.map(({ name, searchLabel, Component }) => {
+        {results.map(({ name, searchLabel, Component }, i) => {
           const active = value === name
           return (
             <button
@@ -176,11 +178,12 @@ function HeroIconPicker({ value, onChange }: { value: string; onChange: (name: s
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={active || (i === 0 && !results.some(item => item.name === value)) ? 0 : -1}
               aria-label={searchLabel}
               title={searchLabel}
               onClick={() => onChange(name)}
               className={cn(
-                'flex aspect-square items-center justify-center rounded-[4px] border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                'flex size-9 items-center justify-center rounded-[4px] border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
                 active
                   ? 'border-primary/60 bg-primary/15 text-[#ff8a80]'
                   : 'border-transparent text-muted-foreground hover:bg-[#1c1c1a] hover:text-foreground'
@@ -250,7 +253,7 @@ function ImageUploadPicker({ value, onChange }: { value: string | null; onChange
       <span className="min-w-0 flex-1 truncate text-xs font-medium">
         {value ? 'Replace image' : 'Choose or drop an image'}
       </span>
-      <span className="shrink-0 text-[10.5px] text-muted-foreground/80">PNG · JPEG · WebP · SVG · GIF</span>
+      <span className="shrink-0 text-[11px] text-muted-foreground">PNG · JPEG · WebP · SVG · GIF</span>
       <input
         ref={inputRef}
         type="file"
@@ -424,9 +427,9 @@ export function AddAppDialog() {
 
   return (
     <Dialog open={addAppOpen} onOpenChange={setAddAppOpen}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit Website' : 'Add Website'}</DialogTitle>
+          <DialogTitle>{isEdit ? 'Edit website' : 'Add website'}</DialogTitle>
         </DialogHeader>
         <form
           id="add-app-form"
@@ -436,9 +439,9 @@ export function AddAppDialog() {
           }}
           className="contents"
         >
-          <DialogBody className="flex flex-col gap-3.5">
+          <DialogBody className="flex flex-col gap-3 [&>div]:grid [&>div]:gap-1">
             <div>
-              <FieldLabel htmlFor="app-name">Name</FieldLabel>
+              <SubLabel htmlFor="app-name">Name</SubLabel>
               <Input
                 id="app-name"
                 value={name}
@@ -450,7 +453,7 @@ export function AddAppDialog() {
               />
             </div>
             <div>
-              <FieldLabel htmlFor="app-url">URL</FieldLabel>
+              <SubLabel htmlFor="app-url">URL</SubLabel>
               <Input
                 id="app-url"
                 value={url}
@@ -462,9 +465,7 @@ export function AddAppDialog() {
               {touched && !urlValid && <p className="mt-1 text-[11px] text-[#ff7a70]">Enter a valid URL.</p>}
             </div>
             <div>
-              <FieldLabel htmlFor="app-desc" hint="Optional">
-                Description
-              </FieldLabel>
+              <SubLabel htmlFor="app-desc">Description <span className="font-normal text-muted-foreground">(optional)</span></SubLabel>
               <Input
                 id="app-desc"
                 value={description}
@@ -474,9 +475,10 @@ export function AddAppDialog() {
               />
             </div>
             <div>
-              <FieldLabel>Icon</FieldLabel>
+              <SubLabel>Icon</SubLabel>
               <div
                 role="tablist"
+                onKeyDown={navigateChoices}
                 aria-label="Icon source"
                 className="mb-2.5 flex items-stretch gap-4 border-b border-border select-none"
               >
@@ -488,9 +490,10 @@ export function AddAppDialog() {
                       type="button"
                       role="tab"
                       aria-selected={active}
+                      tabIndex={active ? 0 : -1}
                       onClick={() => setIconMode(mode.value)}
                       className={cn(
-                        '-mb-px h-7 border-b-2 px-0.5 text-xs font-medium transition-colors outline-none focus-visible:text-foreground',
+                        '-mb-px h-7 border-b-2 px-0.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:text-foreground',
                         active
                           ? 'border-primary text-[#faf9f5]'
                           : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -520,10 +523,10 @@ export function AddAppDialog() {
               className="-mb-1.5 flex h-9 cursor-pointer items-center gap-2 border-t border-border pt-1.5 select-none"
             >
               <span className="text-xs font-medium">Keep alive</span>
-              <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted-foreground/80">
+              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
                 Stays loaded in the background
               </span>
-              <Switch id="app-keepalive" size="sm" checked={keepAlive} onCheckedChange={setKeepAlive} />
+              <PreferenceToggle id="app-keepalive" aria-label="Keep alive" checked={keepAlive} onCheckedChange={setKeepAlive} />
             </label>
           </DialogBody>
           <DialogFooter>

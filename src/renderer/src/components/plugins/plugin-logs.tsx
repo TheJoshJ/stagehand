@@ -29,16 +29,17 @@ function PluginLogLines({ plugin, className }: { plugin: InstalledPluginView; cl
     <div
       ref={scrollRef}
       className={cn(
-        'overflow-y-auto rounded-md border border-border bg-[#0a0a0a] px-2 py-1.5 font-mono text-[10.5px] leading-relaxed select-text',
+        'overflow-y-auto rounded-md border border-border bg-[#0a0a0a] px-3 py-2 font-mono text-[12px] leading-relaxed select-text',
         className
       )}
     >
       {logs.length === 0 ? (
-        <div className="text-muted-foreground/60">No log output yet.</div>
+        <div className="text-muted-foreground">No log output yet.</div>
       ) : (
         logs.map((entry, i) => (
-          <div key={`${entry.timestamp}-${i}`} className="flex gap-2">
-            <span className="shrink-0 text-muted-foreground/50">{formatLogTime(entry.timestamp)}</span>
+          <div key={`${entry.timestamp}-${i}`} className="flex gap-3 py-0.5">
+            <span className="shrink-0 text-muted-foreground">{formatLogTime(entry.timestamp)}</span>
+            <span className={cn('w-10 shrink-0 uppercase', LOG_LEVEL_CLASS[entry.level])}>{entry.level}</span>
             <span className={cn('min-w-0 break-words whitespace-pre-wrap', LOG_LEVEL_CLASS[entry.level])}>
               {entry.message}
             </span>

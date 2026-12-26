@@ -41,7 +41,7 @@ function Notice({ tone, children }: { tone: 'error' | 'setup'; children: React.R
     <div
       role="status"
       className={cn(
-        'flex items-start gap-2 rounded-md border px-3 py-2 text-[11.5px]',
+        'flex items-start gap-2 rounded-md border px-3 py-2 text-[12px]',
         tone === 'error'
           ? 'border-primary/30 bg-primary/[0.07] text-[#ff9b93]'
           : 'border-amber-400/25 bg-amber-400/[0.06] text-amber-100/90'
@@ -75,12 +75,12 @@ export function PluginSettingsView({ plugin, layer }: { plugin: InstalledPluginV
   const missing = missingSettings(plugin)
   const unfinished = needsSetup(plugin)
 
-  // Start on whatever is still missing, and get out of the way once it is saved.
-  const [formOpen, setFormOpen] = React.useState(unfinished)
-  React.useEffect(() => setFormOpen(unfinished), [unfinished])
+  // The full page already shows the required form first. Its explicit shortcut opens the native view.
+  const [formOpen, setFormOpen] = React.useState(inPane && unfinished)
+  React.useEffect(() => setFormOpen(inPane && unfinished), [inPane, unfinished])
 
   const form = (
-    <div className="flex max-w-2xl flex-col gap-3">
+    <div className={cn('flex flex-col gap-3', hasPage && 'max-w-2xl')}>
       {plugin.status === 'error' && plugin.error && <Notice tone="error">{plugin.error}</Notice>}
       {/* With a page below, the section header already says what is missing. */}
       {unfinished && !hasPage && (
@@ -95,7 +95,7 @@ export function PluginSettingsView({ plugin, layer }: { plugin: InstalledPluginV
           <PluginHotkeysSection plugin={plugin} className={cn(plugin.manifest.settings?.length && 'mt-2')} />
         </>
       ) : (
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-[12px] text-muted-foreground">
           Nothing to set up here. {plugin.manifest.ui ? 'Everything is in its panel.' : 'It works on its own.'}
         </p>
       )}

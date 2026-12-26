@@ -1,4 +1,3 @@
-import type * as React from 'react'
 import type { IconBolt } from '@tabler/icons-react'
 
 import { hostFromUrl } from '@/lib/format'
@@ -20,7 +19,7 @@ export type IconComponent = typeof IconBolt
 export const PLUGIN_STATUS_STYLE: Record<PluginRuntimeStatus, { dot: string; label: string }> = {
   running: { dot: 'bg-emerald-400', label: 'Running' },
   starting: { dot: 'bg-amber-400', label: 'Starting' },
-  error: { dot: 'bg-primary', label: 'Error' },
+  error: { dot: 'bg-[#ff8a80]', label: 'Error' },
   stopped: { dot: 'bg-muted-foreground/40', label: 'Stopped' }
 }
 
@@ -209,7 +208,13 @@ export function hasSettings(plugin: InstalledPluginView): boolean {
 
 /** Tab a plugin's page opens on when the caller has no preference. */
 export function defaultSection(plugin: InstalledPluginView | undefined): PluginPageSection {
-  return plugin && hasSettings(plugin) && !plugin.pendingUpdate ? 'settings' : 'about'
+  return plugin && needsSetup(plugin) ? 'settings' : 'about'
+}
+
+// Updates may report new grants separately from the manifest. Show each grant once, additions first.
+export function permissionReviewRows(manifest: PluginPermission[], additions: PluginPermission[]) {
+  const added = new Set(additions)
+  return [...new Set([...added, ...manifest])].map(permission => ({ permission, isNew: added.has(permission) }))
 }
 
 export function matchesQuery(item: CatalogItem, q: string): boolean {
@@ -254,34 +259,4 @@ export function safeImageUrl(url: string | undefined): string | null {
   } catch {
     return null
   }
-}
-
-/** FNV-1a — stable per plugin id so every plugin keeps the same artwork. */
-function hashId(id: string): number {
-  let h = 2166136261
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
-
-const BANNER_HUES = [356, 14, 34, 152, 178, 204, 228, 262, 292, 326]
-
-export function bannerArt(id: string) {
-  const h = hashId(id)
-  return {
-    hue: BANNER_HUES[h % BANNER_HUES.length],
-    x: 14 + ((h >>> 5) % 72),
-    y: 6 + ((h >>> 12) % 52)
-  }
-}
-
-export const GRID_TEXTURE: React.CSSProperties = {
-  backgroundImage:
-    'linear-gradient(to right, rgba(250,249,245,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(250,249,245,0.05) 1px, transparent 1px)',
-  backgroundSize: '22px 22px',
-  backgroundPosition: 'center center',
-  maskImage: 'radial-gradient(ellipse 85% 80% at 50% 50%, #000 25%, transparent 100%)',
-  WebkitMaskImage: 'radial-gradient(ellipse 85% 80% at 50% 50%, #000 25%, transparent 100%)'
 }

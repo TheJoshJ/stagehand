@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import { Switch } from '@/components/ui/switch'
+import { PreferenceToggle } from '@/components/ui/preference-toggle'
 import type {
   InstalledPluginView,
   PluginHotkeyBinding,
@@ -52,7 +52,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
   if (fields.length === 0) {
     // The hotkeys section stands in for settings when that's all a plugin declares.
     if (plugin.hotkeyBindings?.length) return null
-    return <p className="text-[11.5px] text-muted-foreground">This plugin has no settings.</p>
+    return <p className="text-[12px] text-muted-foreground">This plugin has no settings.</p>
   }
 
   const apply = (r: ActionResult<PluginsState>) => {
@@ -138,16 +138,16 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
         void save()
       }}
     >
-      {fields.map((field) => {
+      {[...fields].sort((a, b) => Number(!!b.required) - Number(!!a.required)).map((field) => {
         const id = `plugin-${plugin.id}-${field.key}`
         const label = (
-          <label htmlFor={id} className="text-[11px] font-medium text-foreground/85">
+          <label htmlFor={id} className="text-[13px] font-medium text-foreground">
             {field.label}
-            {field.required && <span className="ml-0.5 text-primary">*</span>}
+            {field.required && <span className="ml-2 text-xs text-amber-200">Required</span>}
           </label>
         )
         const hint = field.description && (
-          <p className="text-[10.5px] leading-snug text-muted-foreground">{field.description}</p>
+          <p className="text-xs leading-snug text-muted-foreground">{field.description}</p>
         )
 
         if (field.type === 'boolean') {
@@ -157,9 +157,9 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
                 {label}
                 {hint}
               </div>
-              <Switch
+              <PreferenceToggle
                 id={id}
-                size="sm"
+                aria-label={field.label}
                 checked={Boolean(draft[field.key])}
                 onCheckedChange={(v) => set(field.key, v)}
               />
@@ -200,7 +200,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
                 value={secrets[field.key] ?? ''}
                 onChange={(e) => setSecrets((s) => ({ ...s, [field.key]: e.target.value }))}
                 placeholder={saved ? 'Saved (leave blank to keep)' : (field.placeholder ?? '')}
-                className="font-mono text-[11px]"
+                className="font-mono text-xs placeholder:text-muted-foreground"
               />
               {saved && (
                 <Button
@@ -225,6 +225,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
               value={String(draft[field.key] ?? '')}
               onChange={(e) => set(field.key, e.target.value)}
               placeholder={field.placeholder}
+              className="placeholder:text-muted-foreground"
             />
           )
         }
@@ -240,7 +241,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
       <div className="flex justify-end">
         <Button type="submit" size="sm" disabled={saving}>
           {saving && <Spinner className="text-current" />}
-          Save Settings
+          Save settings
         </Button>
       </div>
     </form>
@@ -331,7 +332,7 @@ function keyEventToAccelerator(e: KeyboardEvent): RecordResult {
 }
 
 /** Short display form: `CommandOrControl+Shift+D` → `Ctrl+Shift+D` (`⌘+Shift+D` on macOS). */
-function formatAccelerator(accelerator: string): string {
+export function formatAccelerator(accelerator: string): string {
   return accelerator
     .split('+')
     .map((part) => {
@@ -418,13 +419,13 @@ function HotkeyRow({ plugin, binding }: { plugin: InstalledPluginView; binding: 
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-[12px] font-medium text-foreground/90">{binding.label}</span>
         {binding.description && (
-          <span className="text-[10.5px] leading-snug text-muted-foreground">{binding.description}</span>
+          <span className="text-xs leading-snug text-muted-foreground">{binding.description}</span>
         )}
         {binding.conflict && (
-          <span className="text-[10.5px] leading-snug text-[#e0b25c]">{binding.conflict}</span>
+          <span className="text-xs leading-snug text-[#e0b25c]">{binding.conflict}</span>
         )}
         {inactive && (
-          <span className="text-[10.5px] leading-snug text-muted-foreground/70">
+          <span className="text-xs leading-snug text-muted-foreground">
             {plugin.enabled ? 'Not active' : 'Inactive while plugin is disabled'}
           </span>
         )}
@@ -437,7 +438,7 @@ function HotkeyRow({ plugin, binding }: { plugin: InstalledPluginView; binding: 
             title={`Reset to ${formatAccelerator(binding.defaultAccelerator!)}`}
             disabled={busy}
             onClick={() => void commit(binding.defaultAccelerator!)}
-            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground/70 transition-colors outline-none hover:bg-[#262624] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-[#262624] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
           >
             <IconRestore className="size-3.5" />
           </button>
@@ -456,12 +457,12 @@ function HotkeyRow({ plugin, binding }: { plugin: InstalledPluginView; binding: 
           onClick={() => setRecording((r) => !r)}
           onBlur={() => setRecording(false)}
           className={cn(
-            'flex h-7 min-w-[84px] items-center justify-center rounded-[4px] border px-2 font-mono text-[11.5px] whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50',
+            'flex h-7 min-w-[84px] items-center justify-center rounded-[4px] border px-2 font-mono text-[12px] whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50',
             recording
               ? 'border-ring/70 bg-[#161615] text-foreground'
               : bound
                 ? 'border-[#2e2e2c] bg-[#0e0e0d] text-foreground hover:border-[#3a3937]'
-                : 'border-[#2e2e2c] bg-[#0e0e0d] text-muted-foreground/70 hover:border-[#3a3937] hover:text-foreground',
+                : 'border-[#2e2e2c] bg-[#0e0e0d] text-muted-foreground hover:border-[#3a3937] hover:text-foreground',
             binding.conflict && !recording && 'border-[#e0b25c]/40'
           )}
         >
@@ -478,7 +479,7 @@ function HotkeyRow({ plugin, binding }: { plugin: InstalledPluginView; binding: 
             title="Clear shortcut"
             disabled={busy}
             onClick={() => void commit(null)}
-            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground/70 transition-colors outline-none hover:bg-[#262624] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-[#262624] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
           >
             <IconX className="size-3.5" />
           </button>
@@ -498,8 +499,8 @@ export function PluginHotkeysSection({ plugin, className }: { plugin: InstalledP
   return (
     <section aria-label="Hotkeys" className={cn('flex flex-col gap-2 select-none', className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[11px] font-medium text-foreground/85">Hotkeys</h3>
-        <span className="text-[10.5px] text-muted-foreground/70">Work while other apps are focused</span>
+        <h3 className="text-[13px] font-medium text-foreground">Hotkeys</h3>
+        <span className="text-[11px] text-muted-foreground">Work while other apps are focused</span>
       </div>
       <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-[#0b0b0b]">
         {bindings.map((b) => (

@@ -33,6 +33,7 @@ import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { hasSettings, needsSetup } from '@/components/plugins/plugin-helpers'
+import { formatAccelerator } from '@/components/plugins/plugin-settings-form'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
@@ -53,6 +54,7 @@ interface Command {
   keywords?: string
   /** Right-aligned hint (kind / state). */
   hint?: string
+  shortcut?: string
   icon: React.ReactNode
   run: () => void
   /** Always ranks first (query-derived commands such as `#channel`). */
@@ -75,7 +77,7 @@ const BUILTIN_COMMANDS: ReadonlyArray<{ id: BuiltinPanelId; label: string; keywo
   }
 ]
 
-const ICON = 'size-3.5'
+const ICON = 'size-4'
 
 function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -141,7 +143,7 @@ function useCommands(close: () => void): Command[] {
         group: 'actions',
         label: `Pop out ${label}`,
         keywords: 'window detach tear off float separate monitor undock',
-        hint: 'Window',
+        hint: 'Open separate window',
         icon: <IconPictureInPictureTop className={ICON} />,
         run: () => popoutPanel(panelId)
       })
@@ -154,7 +156,7 @@ function useCommands(close: () => void): Command[] {
         label: b.label,
         keywords: b.keywords,
         // Running a popped-out panel focuses its window.
-        hint: poppedOut ? 'Popped out' : panelsInTree.has(b.id) ? 'Focus' : 'Panel',
+        hint: poppedOut ? 'Switch to window' : panelsInTree.has(b.id) ? 'Switch to panel' : 'Open panel',
         icon: <PanelIcon panelId={b.id} className={ICON} />,
         run: () => openPanel(b.id)
       })
@@ -172,7 +174,7 @@ function useCommands(close: () => void): Command[] {
         group: 'panels',
         label: `#${channel}`,
         keywords: `${channel} creator chat channel twitch`,
-        hint: poppedOut ? 'Popped out' : 'Focus',
+        hint: poppedOut ? 'Switch to window' : 'Switch to panel',
         icon: <PanelIcon panelId={panelId} className={ICON} />,
         run: () => openPanel(panelId)
       })
@@ -184,7 +186,7 @@ function useCommands(close: () => void): Command[] {
       group: 'panels',
       label: 'Plugins',
       keywords: 'marketplace extensions install browse manage sources',
-      hint: pluginsOpen ? 'Open' : 'Full view',
+      hint: pluginsOpen ? 'Already open' : 'Manage plugins',
       icon: <IconPuzzle className={ICON} />,
       run: () => openPlugins()
     })
@@ -196,12 +198,12 @@ function useCommands(close: () => void): Command[] {
         label: app.name,
         keywords: `${app.description ?? ''} ${app.source === 'plugin' ? 'plugin' : 'app'}`,
         hint: isPoppedOut(panelId)
-          ? 'Popped out'
+          ? 'Switch to window'
           : panelsInTree.has(panelId)
-            ? 'Focus'
+            ? 'Switch to panel'
             : app.source === 'plugin'
-              ? 'Plugin'
-              : 'App',
+              ? 'Open plugin panel'
+              : 'Open website',
         icon: <AppIconView icon={app.icon} className={ICON} />,
         run: () => openPanel(panelId)
       })
@@ -216,7 +218,7 @@ function useCommands(close: () => void): Command[] {
         group: 'panels',
         label: `${plugin.manifest.name} Settings`,
         keywords: 'plugin setup configure customize window open',
-        hint: needsSetup(plugin) ? 'Finish setup' : 'Settings',
+        hint: needsSetup(plugin) ? 'Finish setup' : 'Configure plugin',
         icon: <IconAdjustmentsHorizontal className={ICON} />,
         run: () => showPluginSettings(plugin.id)
       })
@@ -228,7 +230,7 @@ function useCommands(close: () => void): Command[] {
         group: 'layouts',
         label: p.name,
         keywords: 'layout preset workspace apply',
-        hint: 'Layout',
+        hint: 'Apply layout',
         icon: <IconLayoutBoard className={ICON} />,
         run: () => {
           applyPreset(p.id)
@@ -325,12 +327,16 @@ function useCommands(close: () => void): Command[] {
       const icon = plugin.manifest.icon
       for (const cmd of plugin.paletteCommands) {
         const pluginName = cmd.pluginName || plugin.manifest.name
+        // Commands and hotkeys have independent IDs. Only show a unique, active label match.
+        const bindings = plugin.hotkeyBindings?.filter(b => b.active && b.label === cmd.label)
+        const shortcut = bindings?.length === 1 ? bindings[0].accelerator : null
         cmds.push({
           id: `plugin-cmd:${plugin.id}:${cmd.id}`,
           group: 'plugin-commands',
           label: cmd.label,
           keywords: `${cmd.keywords ?? ''} ${cmd.description ?? ''} plugin command`,
           hint: pluginName,
+          shortcut: shortcut ? formatAccelerator(shortcut) : undefined,
           icon: icon ? <AppIconView icon={icon} className={ICON} /> : <IconPuzzle className={ICON} />,
           run: () => {
             void api.plugins
@@ -378,7 +384,7 @@ function useCommands(close: () => void): Command[] {
 function FooterHint({ keys, children, className }: { keys: string; children: React.ReactNode; className?: string }) {
   return (
     <span className={cn('flex items-center gap-1.5', className)}>
-      <kbd className="font-sans text-muted-foreground/90">{keys}</kbd>
+      <kbd className="rounded border border-[#41413e] bg-[#222220] px-1.5 py-0.5 font-sans text-foreground">{keys}</kbd>
       {children}
     </span>
   )
@@ -453,8 +459,9 @@ function PaletteBody({
   React.useLayoutEffect(() => {
     if (!activeId) return
     const el = listRef.current?.querySelector<HTMLElement>(`[data-command-id="${CSS.escape(activeId)}"]`)
-    el?.scrollIntoView({ block: 'nearest' })
-  }, [activeId])
+    if (activeIndex === 0 && listRef.current) listRef.current.scrollTop = 0
+    else el?.scrollIntoView({ block: 'nearest' })
+  }, [activeId, activeIndex])
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return
@@ -478,8 +485,8 @@ function PaletteBody({
   let row = -1
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-[#2a2a2a] px-3.5">
-        <IconSearch className="size-4 shrink-0 text-muted-foreground/70" />
+      <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-[#2a2a2a] px-3.5">
+        <IconSearch className="size-4 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
           value={query}
@@ -493,22 +500,23 @@ function PaletteBody({
           aria-activedescendant={activeId ? `${listId}-${activeId}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          className="h-full min-w-0 flex-1 bg-transparent text-[13.5px] select-text text-[#faf9f5] outline-none placeholder:text-muted-foreground/55"
+          className="h-full min-w-0 flex-1 bg-transparent text-[13px] select-text text-[#faf9f5] outline-none placeholder:text-muted-foreground"
         />
+        <kbd className="rounded border border-[#41413e] px-1.5 py-0.5 font-sans text-xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
       </div>
       <div
         ref={listRef}
         id={listId}
         role="listbox"
         aria-label="Commands"
-        className="max-h-[min(420px,60vh)] min-h-0 overflow-y-auto p-1.5 [scrollbar-width:thin]"
+        className="max-h-[min(414px,60vh)] min-h-0 overflow-y-auto p-1.5 [scrollbar-width:thin] [scrollbar-color:#706f6b_transparent]"
       >
         {sections.length === 0 ? (
           <p className="px-3 py-8 text-center text-[12px] text-muted-foreground">No matches for “{query.trim()}”</p>
         ) : (
           sections.map((section) => (
             <div key={section.id} role="group" aria-label={section.label} className="pb-1 last:pb-0">
-              <div className="px-2 pt-2 pb-1 text-[10.5px] font-medium tracking-[0.08em] text-muted-foreground/70 uppercase">
+              <div className="flex h-6 items-center px-2 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
                 {section.label}
               </div>
               {section.items.map((cmd) => {
@@ -526,24 +534,25 @@ function PaletteBody({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => cmd.run()}
                     className={cn(
-                      'flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-[12.5px]',
-                      selected ? 'bg-[#222220] text-[#faf9f5]' : 'text-foreground/80'
+                      'flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-[13px]',
+                      selected ? 'bg-[#323230] text-foreground shadow-[inset_3px_0_0_#e45858]' : 'text-foreground/90'
                     )}
                   >
                     <span
                       className={cn(
                         'flex size-4 shrink-0 items-center justify-center',
-                        selected ? 'text-[#faf9f5]' : 'text-muted-foreground/80'
+                        selected ? 'text-[#faf9f5]' : 'text-muted-foreground'
                       )}
                     >
                       {cmd.icon}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{cmd.label}</span>
+                    {cmd.shortcut && <kbd className="rounded border border-[#50504d] px-1.5 text-xs">{cmd.shortcut}</kbd>}
                     {cmd.hint && (
                       <span
                         className={cn(
-                          'shrink-0 text-[10.5px]',
-                          selected ? 'text-muted-foreground' : 'text-muted-foreground/55'
+                          'max-w-[45%] truncate text-xs',
+                          selected ? 'text-foreground' : 'text-muted-foreground'
                         )}
                       >
                         {cmd.hint}
@@ -556,10 +565,13 @@ function PaletteBody({
           ))
         )}
       </div>
-      <div className="flex h-7 shrink-0 items-center gap-3.5 border-t border-[#2a2a2a] bg-[#0f0f0e] px-3.5 text-[10.5px] text-muted-foreground/55">
+      <div className="flex h-10 shrink-0 items-center gap-4 border-t border-[#2a2a2a] bg-[#0f0f0e] px-3.5 text-[11px] text-muted-foreground">
+        <span className="mr-auto text-xs tabular-nums" aria-live="polite">
+          {activeIndex + 1} of {flat.length} commands
+        </span>
         <FooterHint keys="↑↓">Navigate</FooterHint>
         <FooterHint keys="↵">Run</FooterHint>
-        <FooterHint keys="Esc" className="ml-auto">
+        <FooterHint keys="Esc">
           Close
         </FooterHint>
       </div>
@@ -596,7 +608,7 @@ export function CommandPalette() {
       <DialogContent
         showCloseButton={false}
         initialFocus={inputRef}
-        className="top-[14vh] translate-y-0 gap-0 overflow-hidden border-[#2a2a2a] bg-[#131312] p-0 select-none sm:max-w-[560px]"
+        className="top-[14vh] translate-y-0 gap-0 overflow-hidden border-[#2a2a2a] bg-[#131312] p-0 select-none sm:max-w-[600px]"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <PaletteBody onClose={close} inputRef={inputRef} />

@@ -1,7 +1,8 @@
+import { BroadcasterLogin } from './settings/twitch-account-section'
 import { ObsConnection } from './settings/obs-connection'
 import { useDashboard } from '@/state/dashboard'
 import * as React from 'react'
-import { IconCheck, IconPlus } from '@tabler/icons-react'
+import { IconBrandTwitch, IconBroadcast, IconCheck, IconPlus } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BUILTIN_PANEL_LABELS, createStarterLayout, type BuiltinPanelId, type LayoutNode, type StarterLayout } from '@/lib/layout-tree'
@@ -11,16 +12,16 @@ import { useLayout } from '@/state/layout'
 const choices = [
   { id: 'stream', name: 'Stream desk', hint: 'Manage your stream and follow chat.' },
   { id: 'watch', name: 'Watch along', hint: 'Keep chat beside the Twitch player.' },
-  { id: 'compact', name: 'Portrait', hint: 'Keep the player and chat visible as you switch tools.' },
-  { id: 'studio', name: 'OBS Studio', hint: 'Mix audio and switch scenes alongside chat and activity.' },
+  { id: 'compact', name: 'Portrait', hint: 'Stack the player, tools and chat vertically.' },
+  { id: 'studio', name: 'OBS Studio', hint: 'Mix audio and switch scenes beside chat.' },
   { id: 'empty', name: 'Start from scratch', hint: 'Click or drag panels from the sidebar.' }
 ] as const
 
 function Diagram({ node }: { node: LayoutNode }) {
   if (node.type === 'pane') {
     return (
-      <span className={cn('flex size-full items-center justify-center rounded-[3px] text-[10px]',
-        node.activeTab === 'chat' ? 'bg-[#522828] text-[#ffcac7]' : node.activeTab ? 'bg-[#292928] text-foreground/80' : 'border border-dashed border-[#434341] text-muted-foreground'
+      <span className={cn('flex size-full items-center justify-center rounded-[3px] text-center text-[12px] font-medium',
+        node.activeTab === 'chat' ? 'bg-[#522828] text-[#ffcac7]' : node.activeTab ? 'bg-[#2c2c2b] text-foreground/90' : 'border border-dashed border-[#434341] text-muted-foreground'
       )}>
         {node.tabs.length ? (
           node.tabs.map(tab => BUILTIN_PANEL_LABELS[tab as BuiltinPanelId]).join(' · ')
@@ -56,52 +57,75 @@ function PickerContent({ mode, cancel, apply }: {
   cancel: () => void
   apply: (layout: StarterLayout) => void
 }) {
-  const { obs } = useDashboard()
-  const [setup, setSetup] = React.useState(false)
+  const { obs, auth } = useDashboard()
+  const [setup, setSetup] = React.useState<'twitch' | 'obs' | null>(null)
+  const firstChoice = React.useRef<HTMLButtonElement>(null)
+  const accountTitle = setup === 'twitch' ? 'Twitch account' : 'OBS Studio'
   const welcome = mode === 'welcome'
   const clearing = mode === 'empty'
   const [selected, select] = React.useState<StarterLayout>(clearing ? 'empty' : 'stream')
   const previews = React.useMemo(() => choices.map(choice => ({ ...choice, tree: createStarterLayout(choice.id) })), [])
   return (
-    <Dialog open onOpenChange={open => { if (!open && !welcome) cancel() }}>
-      <DialogContent showCloseButton={!welcome} className={clearing ? 'sm:max-w-sm' : 'sm:max-w-[624px]'}>
+    <Dialog open onOpenChange={open => {
+      if (open) return
+      if (setup) setSetup(null)
+      else if (!welcome) cancel()
+    }}>
+      <DialogContent showCloseButton={!welcome} initialFocus={clearing ? undefined : firstChoice}
+        className={clearing ? undefined : 'sm:max-w-[760px]'}>
         <DialogHeader>
-          <DialogTitle>{welcome ? 'Welcome to Stagehand' : clearing ? 'Empty this workspace?' : 'Choose a starter layout'}</DialogTitle>
+          <DialogTitle>{setup ? accountTitle : welcome ? 'Welcome to Stagehand' : clearing ? 'Empty this workspace?' : 'Choose a starter layout'}</DialogTitle>
           <DialogDescription>
-            {welcome ? 'Choose a starting layout. You can move panels or switch layouts at any time.'
+            {setup ? 'You can also connect later in Settings.' : welcome ? 'Choose a starting layout. You can move panels or switch layouts at any time.'
               : 'This replaces your current layout, unlocks the workspace and closes popouts. Saved layouts and plugins stay available.'}
           </DialogDescription>
         </DialogHeader>
-        {!clearing && (
+        {setup ? (
+          <DialogBody>{setup === 'twitch' ? <BroadcasterLogin /> : <ObsConnection onboarding />}</DialogBody>
+        ) : !clearing && (
           <DialogBody className="grid gap-3 sm:grid-cols-2">
-            {welcome && <details className="sm:col-span-2 text-xs" onToggle={e => setSetup(e.currentTarget.open)}>
-              <summary className="cursor-pointer py-1">{obs?.status === 'connected' ? 'OBS Studio connected' : 'Connect OBS Studio (optional)'}</summary>
-              {setup && <ObsConnection onboarding />}
-            </details>}
             {previews.filter(p => p.id !== 'studio' || obs?.configured || selected === 'studio').map(({ id, name, hint, tree }) => (
               <button
                 type="button"
                 key={id}
+                ref={id === 'stream' ? firstChoice : undefined}
                 aria-pressed={selected === id}
                 onClick={() => select(id)}
                 className={cn('flex flex-col gap-1 rounded-md border bg-background p-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                  selected === id ? 'border-primary' : 'border-border hover:border-muted-foreground')}
+                  selected === id ? 'border-primary bg-primary/[0.05]' : 'border-border hover:border-muted-foreground')}
               >
-                <span aria-hidden className="mb-2 block h-24 w-full"><Diagram node={tree} /></span>
+                <span aria-hidden className="mb-1 block h-24 w-full"><Diagram node={tree} /></span>
                 <span className="flex w-full items-center justify-between text-[13px] font-semibold">
                   {name}
-                  {selected === id && <IconCheck className="size-4 text-primary" />}
+                  {selected === id && <IconCheck className="size-4 text-[#ff8a80]" />}
                 </span>
                 <span className="text-xs text-muted-foreground">{hint}</span>
               </button>
             ))}
           </DialogBody>
         )}
-        <DialogFooter>
-          {!welcome && <Button size="sm" variant="ghost" onClick={cancel}>Cancel</Button>}
-          <Button size="sm" onClick={() => apply(selected)}>
-            {welcome ? 'Start workspace' : selected === 'empty' ? 'Empty layout' : 'Apply layout'}
-          </Button>
+        <DialogFooter className="flex-wrap">
+          {setup ? (
+            <Button variant="outline" onClick={() => setSetup(null)}>Back to layouts</Button>
+          ) : (
+            <>
+              {welcome && (
+                <div className="mr-auto flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">Optional</span>
+                  <Button variant="outline" onClick={() => setSetup('twitch')}>
+                    <IconBrandTwitch />{auth.status === 'connected' ? 'Twitch connected' : 'Sign in to Twitch'}
+                  </Button>
+                  <Button variant="outline" onClick={() => setSetup('obs')}>
+                    <IconBroadcast />{obs?.status === 'connected' ? 'OBS connected' : 'Connect OBS Studio'}
+                  </Button>
+                </div>
+              )}
+              {!welcome && <Button variant="ghost" onClick={cancel}>Cancel</Button>}
+              <Button onClick={() => apply(selected)}>
+                {welcome ? 'Start workspace' : selected === 'empty' ? 'Empty layout' : 'Apply layout'}
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
