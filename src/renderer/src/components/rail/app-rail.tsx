@@ -433,7 +433,7 @@ interface RailEntry {
 
 /** Room the More button needs, including its gap, and with a divider when it starts a group. More only shows once the rail is compact. */
 const MORE_PX = 40
-const MORE_DIVIDED_PX = 53
+const MORE_DIVIDED_PX = 51
 
 /**
  * How many entries fit above the More button, measured from the real buttons.
@@ -486,7 +486,7 @@ function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
   const names = entries.map((e) => e.label).join(', ')
   return (
     <div className="absolute inset-x-0 flex flex-col items-center" style={{ top: top + 2 }}>
-      {entries[0]?.divider && <RailDivider className="mt-1 mb-2" />}
+      {entries[0]?.divider && <RailDivider className="mt-1 mb-2 in-data-compact:mb-1.5" />}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           aria-label={`More panels and apps (${entries.length})`}
@@ -702,7 +702,7 @@ export function AppRail() {
         {entries.map((e, i) => (
           // Entries past the fold keep their place, unseen, so the fit can be measured again.
           <div key={e.key} data-rail-entry className={cn('flex w-full shrink-0 flex-col items-center', i >= count && 'invisible')}>
-            {e.divider && <RailDivider className="mt-1 mb-2" />}
+            {e.divider && <RailDivider className="mt-1 mb-2 in-data-compact:mb-1.5" />}
             <RailButton
               label={e.label}
               shortcut={e.shortcut}
