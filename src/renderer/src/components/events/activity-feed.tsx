@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconActivity, IconChevronDown, IconPlayerPlay, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconActivity, IconChevronDown, IconPlayerPlayFilled, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { formatNumber, formatRelativeShort } from '@/lib/format'
@@ -169,7 +169,7 @@ const EventRow = React.memo(function EventRow({
             }
           }}
         >
-          <IconPlayerPlay />
+          <IconPlayerPlayFilled className="size-3!" />
         </Button>
       </div>
     </div>

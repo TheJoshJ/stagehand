@@ -24,7 +24,7 @@
   --destructive-foreground: #ffffff;
   --border: #2a2a28;
   /* Outline of anything you type or pick in: 3:1 against every surface it sits on. */
-  --input: #64635d;
+  --input: #6a6962;
   --ring: #d3d0c4;
   /* Surfaces, darkest to lightest: pane body, input well, headers and bars, raised control, popup, hover. */
   --field: #0f0f0e;

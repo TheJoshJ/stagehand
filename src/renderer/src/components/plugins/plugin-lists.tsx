@@ -212,7 +212,7 @@ export function InstalledView({
           <>
             <span aria-hidden>·</span>
             <span className="inline-flex items-center gap-1 text-danger">
-              <IconAlertCircle className="size-3.5" /> {counts.error} in error
+              <IconAlertCircle className="size-3.5" /> {counts.error} {counts.error === 1 ? 'error' : 'errors'}
             </span>
           </>
         )}
@@ -220,7 +220,7 @@ export function InstalledView({
           <>
             <span aria-hidden>·</span>
             <span className="inline-flex items-center gap-1 text-warn">
-              <IconAlertTriangle className="size-3.5" /> {counts.setup} awaiting setup
+              <IconAlertTriangle className="size-3.5" /> {counts.setup} {counts.setup === 1 ? 'needs' : 'need'} setup
             </span>
           </>
         )}

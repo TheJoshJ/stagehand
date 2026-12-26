@@ -160,7 +160,7 @@ function ActivityBadge() {
   const { events } = useDashboard()
   const pending = React.useMemo(() => events.filter((e) => !e.acknowledged).length, [events])
   if (!pending) return null
-  return <span className="min-w-4 rounded-[4px] bg-strong px-1 text-center text-2xs leading-4 font-semibold text-foreground tabular-nums">{pending}</span>
+  return <span className="min-w-4 rounded-[4px] bg-strong px-1 text-center text-2xs leading-4 font-semibold text-foreground tabular-nums">{pending} new</span>
 }
 
 function DockTab({

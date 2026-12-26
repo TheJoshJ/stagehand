@@ -582,6 +582,8 @@ export function AppRail() {
                 shortcut={e.shortcut}
                 note={e.note}
                 active={e.active}
+                // Open behind another tab: a fainter tile than one on screen, and unlike one that is closed.
+                className={cn(e.open && !e.active && 'bg-raised text-foreground')}
                 aria-pressed={e.onPointerDown ? Boolean(e.active) : undefined}
                 onClick={e.onClick}
                 onPointerDown={e.onPointerDown}
