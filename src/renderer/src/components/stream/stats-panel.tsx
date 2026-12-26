@@ -453,7 +453,7 @@ export function StatsPanel() {
             {figures.length > 0 && (
               <StatGroup title="Audience">
                 {signedOut ? (
-                  <EmptyState inline className={GROUP_EMPTY} title="Viewers and followers show once Twitch is connected." />
+                  <EmptyState inline className={GROUP_EMPTY} title={<><ConnectTwitchLink /> to see viewers and followers.</>} />
                 ) : (
                   rows(figures)
                 )}

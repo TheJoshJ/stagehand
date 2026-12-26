@@ -72,6 +72,7 @@ const shortcuts = [
   { label: 'Move through chat messages or events', keys: ['↑', '↓'] },
   { label: 'Reach the name, Delete and Reply on a chat message', keys: ['→'] },
   { label: 'Moderate or reply to the focused chat message', keys: ['Enter'] },
+  { label: 'Resize panels when a divider is focused', keys: ['←', '→', '↑', '↓'] },
   { label: 'Go back in Plugins or close a dialog', keys: ['Esc'] }
 ]
 

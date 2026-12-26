@@ -11,6 +11,7 @@ import { useDashboard } from '@/state/dashboard'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { Column, ColumnHeader } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ScrollPane } from '@/components/ui/scroll-pane'
 import { ActivityFilters } from '@/components/events/activity-filters'
@@ -97,7 +98,9 @@ const EventRow = React.memo(function EventRow({
           <span className="min-w-0 @[720px]:contents">
             <span className="block min-w-0 text-sm wrap-anywhere">
               <span aria-hidden className="float-right h-5 w-[58px] @[720px]:hidden" />
-              <span className={cn('mr-2 font-semibold', acked ? 'text-muted-foreground' : 'text-foreground')}>
+              {!acked && <span className="sr-only">New: </span>}
+              {/* Bold until read, like unread mail, so the state never rests on colour alone. */}
+              <span className={cn('mr-2', acked ? 'text-muted-foreground' : 'font-semibold text-foreground')}>
                 {name}
               </span>
               {/* Narrow panes always put it under the name; wider ones keep it whole on the first line, or whole below it. */}
@@ -379,7 +382,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           }
         />
       ) : !hasFeed ? (
-        <EmptyState title="Follows, subs, tips and raids show once Twitch is connected." />
+        <EmptyState title={<><ConnectTwitchLink /> to see follows, subs, tips and raids.</>} />
       ) : (
         <EmptyState
           icon={<IconActivity />}

@@ -108,7 +108,7 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
             disabled={pending !== undefined}
             onClick={() => void run(action)}
           >
-            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled /> : <IconBroadcast />}
+            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled className={cn(!armed && 'text-danger')} /> : <IconBroadcast />}
             {armed ? (t.streaming ? 'Confirm end' : 'Confirm go live') : t.streaming ? 'End stream' : 'Go live'}
           </Button>
         </div>

@@ -90,19 +90,36 @@ function Splitter({
     resize(split.id, index, next)
   }
 
+  // Arrow keys move it like a drag does; Shift takes bigger steps, Home evens out like a double-click.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const back = isRow ? 'ArrowLeft' : 'ArrowUp'
+    const forward = isRow ? 'ArrowRight' : 'ArrowDown'
+    if (e.key === 'Home') onDoubleClick()
+    else if (e.key === back || e.key === forward)
+      resize(split.id, index, shiftDivider([...sizesRef.current], index, (e.key === back ? -1 : 1) * (e.shiftKey ? 5 : 1)))
+    else return
+    e.preventDefault()
+  }
+
+  const share = Math.round((split.sizes[index] / (split.sizes[index] + split.sizes[index + 1])) * 100)
+
   return (
-    <div
-      role="separator"
-      aria-orientation={isRow ? 'vertical' : 'horizontal'}
-      className={cn('relative z-20 shrink-0 bg-border', isRow ? 'w-px' : 'h-px')}
-    >
+    <div className={cn('relative z-20 shrink-0 bg-border', isRow ? 'w-px' : 'h-px')}>
       {!locked && (
         <div
+          role="separator"
+          tabIndex={0}
+          aria-label={isRow ? 'Resize panels left and right of this divider' : 'Resize panels above and below this divider'}
+          aria-orientation={isRow ? 'vertical' : 'horizontal'}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={share}
+          onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
-          title="Drag to resize · double-click to even out"
+          title="Drag or use arrow keys to resize · double-click to even out"
           className={cn(
-            'group absolute',
+            'group absolute outline-none',
             isRow ? 'inset-y-0 -left-[3px] w-[7px] cursor-col-resize' : 'inset-x-0 -top-[3px] h-[7px] cursor-row-resize'
           )}
         >
@@ -110,7 +127,7 @@ function Splitter({
             className={cn(
               'absolute transition-colors duration-150',
               isRow ? 'inset-y-0 left-[2px] w-[3px]' : 'inset-x-0 top-[2px] h-[3px]',
-              dragging ? 'bg-foreground/50' : 'bg-transparent group-hover:bg-foreground/30'
+              dragging ? 'bg-foreground/50' : 'bg-transparent group-hover:bg-foreground/30 group-focus-visible:bg-ring'
             )}
           />
         </div>
