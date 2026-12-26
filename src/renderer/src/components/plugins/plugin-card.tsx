@@ -8,7 +8,6 @@ import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Switch } from '@/components/ui/switch'
 import type { PluginPageSection } from '@shared/types'
 
 import {
@@ -22,7 +21,7 @@ import {
   type PreviewFn,
   type UpdateFn
 } from './plugin-helpers'
-import { PluginIcon, PluginStatus } from './plugin-primitives'
+import { PluginEnabledSwitch, PluginIcon, PluginStatus } from './plugin-primitives'
 
 export type ListTab = 'browse' | 'installed'
 
@@ -103,7 +102,7 @@ export function PluginRow({
       {busy === 'install' ? <Spinner /> : <IconDownload />} Install
     </Button>
   ) : update ? (
-    <Button data-list-control="action" size="sm" variant="outline" disabled={!!busy} onClick={doUpdate}>
+    <Button data-list-control="action" size="sm" variant="outline" className="px-2" disabled={!!busy} onClick={doUpdate}>
       {busy === 'update' ? <Spinner /> : newPermCount ? <IconShield /> : <IconDownload />}
       {newPermCount ? 'Review update' : 'Update'}
     </Button>
@@ -154,7 +153,8 @@ export function PluginRow({
             {!error && !unfinished && !update && (upToDate ? 'Up to date' : sourceSummary(installed.source))}
             {error && installed.error && <span className="text-danger">{installed.error}</span>}
             {unfinished && <span className="text-warn">Missing {missingSettings(installed).join(', ')}</span>}
-            {update && <span className="text-warn">
+            {update && <span className="inline-flex items-center gap-1.5 text-foreground">
+              <IconDownload aria-hidden className="size-4 shrink-0" />
               v{update.version} available · {newPermCount ? `${newPermCount} new permission${newPermCount === 1 ? '' : 's'}` : 'No new permissions'}
             </span>}
           </div>
@@ -168,7 +168,7 @@ export function PluginRow({
           <div className="text-xs">{status}</div>
         </>
       )}
-      <div className="relative grid">{action}</div>
+      <div className="relative grid grid-cols-1">{action}</div>
       {managing && installed && (
         <>
           <Button
@@ -178,13 +178,7 @@ export function PluginRow({
           >
             <IconSettings /> Settings
           </Button>
-          <Switch
-            className="relative justify-self-center"
-            checked={installed.enabled}
-            disabled={!!busy}
-            aria-label={installed.enabled ? `Disable ${item.name}` : `Enable ${item.name}`}
-            onCheckedChange={(v) => void setEnabled(v)}
-          />
+          <PluginEnabledSwitch plugin={installed} disabled={!!busy} onChange={setEnabled} />
         </>
       )}
     </li>
@@ -195,7 +189,7 @@ export function rowLayout(mode: ListTab) {
   return cn(
     'grid items-center gap-x-3 px-3 @min-[1300px]:gap-x-4 @min-[1300px]:px-4',
     mode === 'installed'
-      ? 'grid-cols-[minmax(212px,1fr)_78px_112px_minmax(174px,1.1fr)_128px_96px_56px] @min-[1300px]:grid-cols-[minmax(224px,1fr)_100px_140px_132px_minmax(220px,1.05fr)_128px_100px_64px]'
-      : 'grid-cols-[minmax(208px,1fr)_minmax(0,3fr)_116px_128px] @min-[1300px]:grid-cols-[232px_minmax(0,1fr)_104px_116px_128px]'
+      ? 'grid-cols-[minmax(192px,1fr)_68px_108px_minmax(158px,1.2fr)_128px_96px_94px] @min-[1300px]:grid-cols-[minmax(224px,1fr)_88px_118px_120px_minmax(236px,1.05fr)_128px_100px_100px]'
+      : 'grid-cols-[minmax(208px,1.7fr)_minmax(0,576px)_minmax(116px,1fr)_128px] @min-[1300px]:grid-cols-[minmax(232px,1.7fr)_minmax(0,576px)_minmax(104px,1fr)_minmax(116px,1fr)_128px]'
   )
 }

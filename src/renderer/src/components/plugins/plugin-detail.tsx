@@ -24,11 +24,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { navigateChoices } from '@/components/ui/tab-navigation'
 import { Spinner } from '@/components/ui/spinner'
-import { Switch } from '@/components/ui/switch'
 import type { PluginFeed, PluginsState } from '@shared/plugin-types'
 import type { ActionResult, PluginPageSection } from '@shared/types'
 
 import {
+  changelogBlocks,
   defaultSection,
   errMsg,
   needsSetup,
@@ -41,7 +41,7 @@ import {
   type UpdateFn
 } from './plugin-helpers'
 import { Section } from '@/components/ui/panel'
-import { FlatTab, PluginIcon, PluginStatus, Tag } from './plugin-primitives'
+import { FlatTab, PluginEnabledSwitch, PluginIcon, PluginStatus, Tag } from './plugin-primitives'
 import { PermissionLine, PermissionList } from './plugin-install-review'
 import { PluginHotkeysSection, PluginSettingsForm } from './plugin-settings-form'
 import { PluginSettingsView } from './plugin-settings-view'
@@ -167,7 +167,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
   const [failed, setFailed] = React.useState<Set<string>>(() => new Set())
   const [selected, setSelected] = React.useState<string | null>(null)
   const [first, setFirst] = React.useState(0)
-  const { shots } = pluginPreviews(item, failed)
+  const { shots, bundled } = pluginPreviews(item, failed)
   const urls = shots.map(shot => shot.url)
   const index = selected ? urls.indexOf(selected) : -1
   if (!shots.length) {
@@ -214,7 +214,10 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
             type="button"
             aria-label={`Enlarge ${item.name} — ${label}`}
             onClick={() => setSelected(url)}
-            className="@container/shot group/shot flex min-w-0 cursor-zoom-in flex-col overflow-hidden rounded-md border border-border bg-panel text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              '@container/shot group/shot flex min-w-0 cursor-zoom-in flex-col overflow-hidden rounded-md border border-border text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring',
+              bundled ? 'bg-[#0a0a0a]' : 'bg-panel'
+            )}
           >
             <span className="flex min-h-8 w-full items-center justify-between gap-2 border-b border-border bg-raised px-3 py-1 text-sm font-medium">
               {label}
@@ -223,13 +226,14 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
                 <span className="hidden @min-[268px]/shot:inline">Enlarge</span>
               </span>
             </span>
+            {/* Keep all 380px-wide bundled panels at the same scale, even after trimming empty rows. */}
             <img
               src={url}
               alt={`${item.name} — ${label}`}
               draggable={false}
               referrerPolicy="no-referrer"
               onError={() => setFailed(previous => new Set(previous).add(url))}
-              className="my-auto h-auto max-h-[400px] w-full object-contain"
+              className={cn('h-auto w-full object-contain', bundled ? 'max-w-[304px] self-center' : 'my-auto max-h-[400px]')}
             />
           </button>
         ))}
@@ -242,17 +246,30 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
 
 function ChangelogCard({ item }: { item: CatalogItem }) {
   if (!item.changelog) return null
+  const blocks = changelogBlocks(item.changelog)
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-panel p-3">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold">What's New</h3>
-        {item.changelogVersion && item.changelog.split('\n', 1)[0] !== `v${item.changelogVersion}` && (
+        {item.changelogVersion && blocks[0]?.kind !== 'version' && (
           <span className="font-mono text-xs text-muted-foreground">v{item.changelogVersion}</span>
         )}
       </div>
-      <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/85 select-text">
-        {item.changelog}
-      </p>
+      <div className="space-y-1 text-sm leading-5 wrap-anywhere text-foreground/85 select-text">
+        {blocks.map((block, i) => {
+          if (block.kind === 'version') {
+            return <h4 key={i} className="pt-1.5 font-semibold text-foreground tabular-nums first:pt-0">{block.text}</h4>
+          }
+          if (block.kind === 'list') {
+            return (
+              <ul key={i} className="list-disc space-y-0.5 pl-5 marker:text-muted-foreground">
+                {block.items.map((text, j) => <li key={j}>{text}</li>)}
+              </ul>
+            )
+          }
+          return <p key={i} className="whitespace-pre-wrap">{block.text}</p>
+        })}
+      </div>
     </section>
   )
 }
@@ -338,6 +355,12 @@ export function PluginDetail({
   }
   const fills = Boolean(!setup && tab === 'settings' && plugin?.enabled && plugin.manifest.setupUi)
 
+  const tabs = React.useRef<HTMLDivElement>(null)
+  // Setup shortcuts disappear when the form and native plugin page trade places.
+  React.useLayoutEffect(() => {
+    tabs.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true })
+  }, [tab, showPluginPage])
+
   const run = async (
     key: NonNullable<typeof busy>,
     fn: () => Promise<ActionResult<PluginsState>>,
@@ -390,8 +413,8 @@ export function PluginDetail({
             <PluginIcon icon={item.icon} className="size-7" />
           </span>
 
-          <div className="flex min-w-0 flex-[1_1_180px] flex-col gap-1.5 @2xl:flex-[1_1_340px] @min-[1300px]:flex-row @min-[1300px]:items-center @min-[1300px]:gap-6">
-            <div className="flex min-w-0 flex-col gap-1 @min-[1300px]:max-w-md">
+          <div className="flex min-w-0 flex-[1_1_180px] flex-col gap-1 @2xl:flex-[1_1_340px]">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                 <h2 className="min-w-0 truncate text-lg font-semibold tracking-wide text-foreground">{name}</h2>
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">v{item.version}</span>
@@ -414,8 +437,8 @@ export function PluginDetail({
                 )}
               </div>
             </div>
-            {item.description && !fills && (
-              <p className="max-w-4xl text-sm leading-5 wrap-anywhere text-foreground/85 @max-2xl:-ml-16 @min-[1300px]:flex-1">{item.description}</p>
+            {item.description && (
+              <p className="max-w-[38rem] text-sm leading-5 text-balance wrap-anywhere text-foreground/85">{item.description}</p>
             )}
           </div>
 
@@ -445,22 +468,18 @@ export function PluginDetail({
                   {update.newPermissions.length ? 'Review update' : 'Update to'} v{update.version}
                 </Button>
               )}
-              <label className="flex h-7 items-center gap-2 rounded-md border border-border px-2.5 text-xs text-foreground/85">
-                <Switch
-                  checked={plugin.enabled}
-                  disabled={busy === 'enable'}
-                  aria-label={plugin.enabled ? `Disable ${name}` : `Enable ${name}`}
-                  onCheckedChange={(v) =>
-                    void run(
-                      'enable',
-                      () => window.stagehand.plugins.setEnabled(plugin.id, v),
-                      '',
-                      `Could not ${v ? 'enable' : 'disable'} ${name}`
-                    )
-                  }
-                />
-                {plugin.enabled ? 'Enabled' : 'Disabled'}
-              </label>
+              <PluginEnabledSwitch
+                plugin={plugin}
+                disabled={busy === 'enable'}
+                onChange={(v) =>
+                  void run(
+                    'enable',
+                    () => window.stagehand.plugins.setEnabled(plugin.id, v),
+                    '',
+                    `Could not ${v ? 'enable' : 'disable'} ${name}`
+                  )
+                }
+              />
               <Button
                 size="icon-sm"
                 variant="outline"
@@ -511,7 +530,7 @@ export function PluginDetail({
       )}
 
       {plugin && (
-        <div role="tablist" onKeyDown={navigateChoices} aria-label="Plugin details" className="flex h-8 shrink-0 items-stretch gap-5 border-b border-border">
+        <div ref={tabs} role="tablist" onKeyDown={navigateChoices} aria-label="Plugin details" className="flex h-8 shrink-0 items-stretch gap-5 border-b border-border">
           <FlatTab active={tab === 'about'} onClick={() => setSection('about')}>About</FlatTab>
           <FlatTab active={tab === 'settings'} onClick={showSettings}>
             Settings

@@ -3,6 +3,7 @@ import {
   IconArrowLeft,
   IconBrandGithub,
   IconChevronRight,
+  IconDownload,
   IconFolderOpen,
   IconPlus,
   IconRefresh,
@@ -428,8 +429,9 @@ export function PluginsView() {
                   <span
                     aria-label={updatesLabel}
                     title={updatesLabel}
-                    className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-warn/15 px-1 text-xs leading-none font-semibold text-warn tabular-nums"
+                    className="flex h-5 items-center gap-1 rounded-[4px] bg-hover px-1.5 text-xs leading-none font-medium text-foreground tabular-nums"
                   >
+                    <IconDownload aria-hidden className="size-3.5" />
                     {updateCount} update{updateCount === 1 ? '' : 's'}
                   </span>
                 )}

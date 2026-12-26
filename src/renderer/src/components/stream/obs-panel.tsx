@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   IconAlertCircle,
   IconBroadcast,
+  IconMenu2,
   IconPencil,
   IconPlayerStopFilled,
   IconSettings,
@@ -37,7 +38,7 @@ function rank(order: string[], name: string) {
 export function ObsSettingsButton() {
   const { openSettings } = useShell()
   return (
-    <Button variant="ghost" size="icon-xs" aria-label="OBS settings" title="OBS settings" onClick={openSettings}>
+    <Button variant="ghost" size="icon-xs" aria-label="OBS settings" title="OBS settings" data-settings-page="OBS Studio" onClick={openSettings}>
       <IconSettings />
     </Button>
   )
@@ -325,9 +326,7 @@ function Mixer({ obs }: { obs: ObsState }) {
               <Button key={label} size="icon-sm" variant="ghost" aria-label={label} title={label} aria-pressed={vertical === value}
                 className={cn(vertical === value && 'bg-strong text-foreground hover:bg-strong')}
                 onClick={() => prefs({vertical:value})}>
-                <span aria-hidden className={cn('grid size-4 gap-0.5 *:rounded-[1px] *:bg-current', value ? 'grid-cols-3' : 'grid-rows-3')}>
-                  <span /><span /><span />
-                </span>
+                <IconMenu2 aria-hidden className={cn('size-4', value && 'rotate-90')} />
               </Button>
             ))}
           </div>
@@ -368,11 +367,11 @@ function Mixer({ obs }: { obs: ObsState }) {
 }
 
 const OBS_PURPOSE: Record<ObsPanelId | 'stats', string> = {
-  obs: 'to go live, switch scenes and mix audio',
-  'obs-scenes': 'to switch scenes',
-  'obs-audio': 'to mix your audio',
-  'obs-outputs': 'to go live, record and save replays',
-  stats: 'to see bitrate, FPS and dropped frames'
+  obs: 'Go live, switch scenes and mix audio from this panel.',
+  'obs-scenes': 'Switch between OBS scenes here.',
+  'obs-audio': 'Adjust input levels and mute audio sources here.',
+  'obs-outputs': 'Manage recording, replays and your virtual camera here.',
+  stats: 'Bitrate, FPS and dropped frames will appear here.'
 }
 
 /** Shown wherever a panel needs OBS and it is not connected. */
@@ -384,13 +383,18 @@ export function ObsDisconnected({ panelId }: { panelId: ObsPanelId | 'stats' }) 
   const connect = () => (obs?.configured ? void window.stagehand.obs.connect().catch(failure) : openSettings())
   return (
     <EmptyState
-      title={<><InlineLink onClick={connect}>Connect OBS</InlineLink> {OBS_PURPOSE[panelId]}.</>}
-      actions={obs?.error && (
-        <p role="alert" className="max-w-[300px] text-xs leading-relaxed break-words text-danger">
-          <IconAlertCircle aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
-          {obs.error} <InlineLink onClick={openSettings}>OBS settings</InlineLink>
-        </p>
-      )}
+      title={OBS_PURPOSE[panelId]}
+      actions={
+        <>
+          {obs?.error && (
+            <p role="alert" className="max-w-[300px] text-xs leading-relaxed break-words text-danger">
+              <IconAlertCircle aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
+              {obs.error} <InlineLink data-settings-page="OBS Studio" onClick={openSettings}>OBS settings</InlineLink>
+            </p>
+          )}
+          <Button size="sm" variant="outline" data-settings-page="OBS Studio" onClick={connect}>Connect OBS</Button>
+        </>
+      }
     />
   )
 }

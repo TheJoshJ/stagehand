@@ -16,15 +16,22 @@ export const errMsg = (err: unknown) => (err instanceof Error ? err.message : St
 
 export type IconComponent = typeof IconBolt
 
-export const PLUGIN_STATUS_STYLE: Record<PluginRuntimeStatus, { dot: string; label: string }> = {
+type InstalledStatus = PluginRuntimeStatus | 'disabled' | 'setup'
+
+export const PLUGIN_STATUS_STYLE: Record<InstalledStatus, { dot?: string; label: string }> = {
+  disabled: { dot: 'bg-muted-foreground/40', label: 'Disabled' },
+  setup: { label: 'Needs setup' },
   running: { dot: 'bg-live', label: 'Running' },
   starting: { dot: 'bg-warn', label: 'Starting' },
   error: { dot: 'bg-danger', label: 'Error' },
   stopped: { dot: 'bg-muted-foreground/40', label: 'Stopped' }
 }
 
-export function runtimeLabel(plugin: InstalledPluginView): string {
-  return plugin.enabled ? PLUGIN_STATUS_STYLE[plugin.status].label : 'Disabled'
+/** One status per installed plugin, shared by the summary and rows. */
+export function installedStatus(plugin: InstalledPluginView): InstalledStatus {
+  if (!plugin.enabled) return 'disabled'
+  if (plugin.status === 'error') return 'error'
+  return needsSetup(plugin) ? 'setup' : plugin.status
 }
 
 export function sourceSummary(source: PluginSource): string {
@@ -109,6 +116,42 @@ function cleanText(text: string | undefined): string | undefined {
   if (typeof text !== 'string') return undefined
   const t = text.replace(/\r\n?/g, '\n').trim()
   return t ? t : undefined
+}
+
+type ChangelogBlock =
+  | { kind: 'version' | 'paragraph'; text: string }
+  | { kind: 'list'; items: string[] }
+
+/** Only recognize plain version headings and bullet lists. Treat other feed text as prose. */
+export function changelogBlocks(notes: string) {
+  const blocks: ChangelogBlock[] = []
+  let current: ChangelogBlock | undefined
+  for (const raw of notes.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) {
+      current = undefined
+      continue
+    }
+    const bullet = /^[-*•]\s+(.+)$/.exec(line)
+    if (bullet) {
+      if (current?.kind !== 'list') {
+        current = { kind: 'list', items: [] }
+        blocks.push(current)
+      }
+      current.items.push(bullet[1])
+    } else if (/^v?\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/i.test(line)) {
+      current = { kind: 'version', text: line }
+      blocks.push(current)
+    } else if (current?.kind === 'list' && /^\s/.test(raw)) {
+      current.items[current.items.length - 1] += ' ' + line
+    } else if (current?.kind === 'paragraph') {
+      current.text += '\n' + line
+    } else {
+      current = { kind: 'paragraph', text: line }
+      blocks.push(current)
+    }
+  }
+  return blocks
 }
 
 function cleanTags(tags: string[] | undefined): string[] | undefined {

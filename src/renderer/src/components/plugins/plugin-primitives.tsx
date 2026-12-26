@@ -1,11 +1,12 @@
 import * as React from 'react'
 import { IconAlertCircle, IconAlertTriangle, IconDownload, IconPuzzle } from '@tabler/icons-react'
 
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { AppIconView } from '@/lib/app-icons'
 import type { InstalledPluginView, PluginFeedEntry } from '@shared/plugin-types'
 
-import { needsSetup, PLUGIN_STATUS_STYLE, runtimeLabel } from './plugin-helpers'
+import { installedStatus, PLUGIN_STATUS_STYLE } from './plugin-helpers'
 
 export function Tag({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
@@ -24,24 +25,43 @@ export function PluginIcon({ icon, className }: { icon: PluginFeedEntry['icon'];
   return icon ? <AppIconView icon={icon} className={className} /> : <IconPuzzle className={className} />
 }
 
+export function PluginEnabledSwitch({ plugin, disabled, onChange }: {
+  plugin: InstalledPluginView
+  disabled: boolean
+  onChange: (enabled: boolean) => void
+}) {
+  return (
+    <label className="relative inline-flex min-h-7 cursor-pointer items-center gap-2 text-xs text-foreground/85">
+      <Switch
+        checked={plugin.enabled}
+        disabled={disabled}
+        aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.manifest.name}`}
+        onCheckedChange={onChange}
+      />
+      {plugin.enabled ? 'Enabled' : 'Disabled'}
+    </label>
+  )
+}
+
 /** Keep runtime and setup states identical in lists, the page header and the About card. */
 export function PluginStatus({ plugin, showUpdate = false, compact = false }: {
   plugin: InstalledPluginView
   showUpdate?: boolean
   compact?: boolean
 }) {
-  const error = plugin.enabled && plugin.status === 'error'
-  const setup = !error && needsSetup(plugin)
+  const status = installedStatus(plugin)
+  const error = status === 'error'
+  const setup = status === 'setup'
   const update = showUpdate && !error && !setup ? plugin.pendingUpdate : null
   const Icon = error ? IconAlertCircle : setup ? IconAlertTriangle : update ? IconDownload : null
-  const dot = plugin.enabled ? PLUGIN_STATUS_STYLE[plugin.status].dot : 'bg-muted-foreground/40'
+  const { dot, label } = PLUGIN_STATUS_STYLE[status]
 
   return (
-    <span className={cn('inline-flex items-center gap-1.5 align-middle', error ? 'text-danger' : setup || update ? 'text-warn' : 'text-foreground')}>
-      <span aria-hidden className={cn('grid shrink-0 items-center justify-items-start', !compact && 'size-4')}>
+    <span className={cn('inline-flex items-center gap-1.5 align-middle', error ? 'text-danger' : setup ? 'text-warn' : 'text-foreground')}>
+      <span aria-hidden className={cn('grid shrink-0 place-items-center', !compact && 'size-4')}>
         {Icon ? <Icon className="size-4" /> : <span className={cn('size-1.5 rounded-full', dot)} />}
       </span>
-      {setup ? 'Needs setup' : update ? `v${update.version} available` : runtimeLabel(plugin)}
+      {update ? `v${update.version} available` : label}
     </span>
   )
 }
