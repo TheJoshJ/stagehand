@@ -25,7 +25,7 @@ function Updates() {
     <>
       <Section title="Updates" className="p-0">
         <div className="flex items-center justify-between gap-4">
-          <div className="text-sm">
+          <div className="text-sm tabular-nums">
             Stagehand v{update.currentVersion || '—'}
             {update.lastCheckedAt && (
               <p className="mt-1 text-xs text-muted-foreground" title={new Date(update.lastCheckedAt).toLocaleString()}>

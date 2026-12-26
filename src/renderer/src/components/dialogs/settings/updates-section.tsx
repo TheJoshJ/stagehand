@@ -42,7 +42,7 @@ export function ManualUpdateNotice() {
         <IconDownload className="mt-px size-3.5 shrink-0 text-warn" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-col gap-0.5">
-            <span className="text-xs font-medium text-warn">
+            <span className="text-xs font-medium text-warn tabular-nums">
               Stagehand v{update.availableVersion} is available
             </span>
             <span className="text-xs leading-[1.45] break-words text-muted-foreground">
@@ -82,7 +82,7 @@ export function UpdateButton() {
 
   if (needsManualUpdate(update)) {
     return (
-      <Button size="sm" variant="outline" onClick={() => openRelease(update)} className="text-warn">
+      <Button size="sm" variant="outline" onClick={() => openRelease(update)} className="text-warn tabular-nums">
         <IconBrandGithub />
         Get v{update.availableVersion}
       </Button>
@@ -99,7 +99,7 @@ export function UpdateButton() {
       )
     case 'available':
       return (
-        <Button size="sm" variant="outline" onClick={() => void download()}>
+        <Button size="sm" variant="outline" className="tabular-nums" onClick={() => void download()}>
           <IconCloudDownload />
           Get v{update.availableVersion}
         </Button>

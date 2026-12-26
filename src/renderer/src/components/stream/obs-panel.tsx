@@ -115,7 +115,7 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
       </div>
       {!t.streaming && !t.recording && (
         <label className="mt-2.5 flex min-h-6 w-fit cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <Switch size="sm" aria-label="Record when going live" checked={obs.prefs.alsoRecord} onCheckedChange={alsoRecord => void prefs({alsoRecord})} />
+          <Switch aria-label="Record when going live" checked={obs.prefs.alsoRecord} onCheckedChange={alsoRecord => void prefs({alsoRecord})} />
           Record when going live
         </label>
       )}
@@ -340,10 +340,10 @@ function Mixer({ obs }: { obs: ObsState }) {
         <div key={name} className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border text-xs last:border-b-0">
           <span className="min-w-0 flex-1 truncate text-sm font-medium @max-[300px]:basis-full @max-[300px]:pt-1">{name}</span>
           <label className="flex min-h-6 cursor-pointer items-center gap-2 text-muted-foreground">
-            Pin first<Switch size="sm" checked={pinned.includes(name)} onCheckedChange={() => void prefs({pinned:toggle(pinned,name)})} aria-label={'Pin ' + name} />
+            Pin first<Switch checked={pinned.includes(name)} onCheckedChange={() => void prefs({pinned:toggle(pinned,name)})} aria-label={'Pin ' + name} />
           </label>
           <label className="flex min-h-6 cursor-pointer items-center gap-2 text-muted-foreground">
-            Hide<Switch size="sm" checked={hidden.includes(name)} onCheckedChange={() => void prefs({hidden:toggle(hidden,name)})} aria-label={'Hide ' + name} />
+            Hide<Switch checked={hidden.includes(name)} onCheckedChange={() => void prefs({hidden:toggle(hidden,name)})} aria-label={'Hide ' + name} />
           </label>
         </div>
       )) : (

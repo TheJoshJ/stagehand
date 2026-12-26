@@ -153,7 +153,7 @@ export function PluginRow({
             {!error && !unfinished && !update && (upToDate ? 'Up to date' : sourceSummary(installed.source))}
             {error && installed.error && <span className="text-danger">{installed.error}</span>}
             {unfinished && <span className="text-warn">Missing {missingSettings(installed).join(', ')}</span>}
-            {update && <span className="inline-flex items-center gap-1.5 text-foreground">
+            {update && <span className="inline-flex items-center gap-1.5 text-foreground tabular-nums">
               <IconDownload aria-hidden className="size-4 shrink-0" />
               v{update.version} available · {newPermCount ? `${newPermCount} new permission${newPermCount === 1 ? '' : 's'}` : 'No new permissions'}
             </span>}
@@ -161,11 +161,14 @@ export function PluginRow({
         </>
       ) : (
         <>
-          <p className="text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85">
+          <p className={cn(
+            'max-w-[690px] text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85',
+            !installed && '@max-[1300px]:col-span-2'
+          )}>
             {item.description || 'No description provided.'}
           </p>
           <span className="hidden text-xs wrap-anywhere text-muted-foreground @min-[1300px]:block" title={tags.join(', ')}>{tags[0] || '—'}</span>
-          <div className="text-xs">{status}</div>
+          <div className="text-xs @max-[1300px]:empty:hidden">{status}</div>
         </>
       )}
       <div className="relative grid grid-cols-1">{action}</div>
@@ -190,6 +193,6 @@ export function rowLayout(mode: ListTab) {
     'grid items-center gap-x-3 px-3 @min-[1300px]:gap-x-4 @min-[1300px]:px-4',
     mode === 'installed'
       ? 'grid-cols-[minmax(192px,1fr)_68px_108px_minmax(158px,1.2fr)_128px_96px_94px] @min-[1300px]:grid-cols-[minmax(224px,1fr)_88px_118px_120px_minmax(236px,1.05fr)_128px_100px_100px]'
-      : 'grid-cols-[minmax(208px,1.7fr)_minmax(0,576px)_minmax(116px,1fr)_128px] @min-[1300px]:grid-cols-[minmax(232px,1.7fr)_minmax(0,576px)_minmax(104px,1fr)_minmax(116px,1fr)_128px]'
+      : 'grid-cols-[minmax(208px,1fr)_minmax(0,690px)_116px_128px] @min-[1300px]:grid-cols-[minmax(232px,2fr)_minmax(0,690px)_minmax(108px,1fr)_minmax(116px,1fr)_128px] @min-[1450px]:gap-x-7'
   )
 }

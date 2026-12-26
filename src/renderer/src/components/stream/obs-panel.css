@@ -7,23 +7,40 @@
   position: relative;
 }
 .obs-meter {
-  --zones: #2fae7d 0 66.6%, #d9a021 66.6% 85%, #dd4a41 85%;
   --axis: to right;
+  --warning-at: calc(100% * 2 / 3);
+  --peak-at: 85%;
+  --normal: #215d45;
+  --warning: #73541c;
+  --peak: #8b3e39;
   position: relative;
   height: 8px;
   border-radius: 2px;
   overflow: hidden;
-  background: linear-gradient(var(--axis), var(--zones));
 }
-/* The unlit part dims the zones instead of hiding them, so the thresholds stay readable. */
+/* Both layers use the full scale, with a 2px break at each threshold. */
+.obs-meter,
 .obs-meter i {
+  background: linear-gradient(
+    var(--axis),
+    var(--normal) calc(var(--warning-at) - 1px),
+    var(--background) 0 calc(var(--warning-at) + 1px),
+    var(--warning) 0 calc(var(--peak-at) - 1px),
+    var(--background) 0 calc(var(--peak-at) + 1px),
+    var(--peak) 0
+  );
+}
+.obs-meter i {
+  --normal: #2fae7d;
+  --warning: #d9a021;
+  --peak: #dd4a41;
+  --unlit: calc((1 - var(--level, 0)) * 100%);
   position: absolute;
-  inset: 0 0 0 calc(var(--level, 0) * 100%);
-  background: rgb(12 12 11 / 0.76);
+  inset: 0;
+  clip-path: inset(0 var(--unlit) 0 0);
 }
 .obs-fader[data-muted='true'] .obs-meter {
   filter: grayscale(1);
-  opacity: 0.6;
 }
 .obs-scale {
   position: relative;
@@ -86,7 +103,7 @@
   margin-block: 9px;
 }
 .obs-strip .obs-meter i {
-  inset: 0 0 calc(var(--level, 0) * 100%) 0;
+  clip-path: inset(var(--unlit) 0 0 0);
 }
 .obs-strip .obs-scale {
   /* Match the space between the 4px track and the edge of its 24px hit area. */
