@@ -8,7 +8,7 @@ import { ScrollPane } from '@/components/ui/scroll-pane'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ChatModesCard } from '@/components/stream/chat-modes-card'
 import { StreamOutput } from '@/components/stream/obs-panel'
-import { ConnectTwitchButton } from '@/components/stream/twitch-connect'
+import { ConnectTwitchLink } from '@/components/stream/twitch-connect'
 import { QuickActionsCard } from '@/components/stream/quick-actions-card'
 import { StreamInfoCard } from '@/components/stream/stream-info-card'
 
@@ -67,8 +67,7 @@ export function StreamColumn({ style, embedded = false }: { style?: React.CSSPro
         <>
           {output}
           <EmptyState
-            title="Connect Twitch to edit your title, tags, ads and chat modes."
-            actions={<ConnectTwitchButton variant="outline" />}
+            title={<><ConnectTwitchLink /> to edit your title, tags, ads and chat modes.</>}
           />
         </>
       ) : (

@@ -69,7 +69,7 @@ const shortcuts = [
   { label: 'Close the focused workspace tab', keys: [modifier, 'W'] },
   { label: 'Undo the last activity dismissal when not typing', keys: [modifier, 'Z'] },
   { label: 'Save stream info while editing it', keys: [modifier, 'S'] },
-  { label: 'Move through chat messages', keys: ['↑', '↓'] },
+  { label: 'Move through chat messages or events', keys: ['↑', '↓'] },
   { label: 'Reach the name, Delete and Reply on a chat message', keys: ['→'] },
   { label: 'Moderate or reply to the focused chat message', keys: ['Enter'] },
   { label: 'Go back in Plugins or close a dialog', keys: ['Esc'] }

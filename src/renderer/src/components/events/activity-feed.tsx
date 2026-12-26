@@ -42,7 +42,7 @@ function summaryLine(evt: StreamEvent): string {
   }
   if (evt.type === 'redemption' && m.rewardCost) {
     const pts = formatNumber(m.rewardCost)
-    if (!line.includes(pts)) line += ` · ${pts} pts`
+    if (!line.includes(pts)) line += ` (${pts}\u00a0pts)`
   }
   return line
 }
@@ -50,10 +50,13 @@ function summaryLine(evt: StreamEvent): string {
 const EventRow = React.memo(function EventRow({
   evt,
   now,
+  tabStop,
   onDismiss
 }: {
   evt: StreamEvent
   now: number
+  /** Tab stops on one event only; Up and Down reach the rest. */
+  tabStop: boolean
   onDismiss: (id: string) => void
 }) {
   const acked = Boolean(evt.acknowledged)
@@ -63,10 +66,12 @@ const EventRow = React.memo(function EventRow({
   const giftCount = evt.meta?.giftCount ?? recipients.length
   const [expanded, setExpanded] = React.useState(false)
   const recipientsId = React.useId()
+  const tabIndex = tabStop ? 0 : -1
 
   return (
     <div
       role="listitem"
+      data-event-id={evt.id}
       // Wide panes: one line in fixed columns (name and event, message or recipients, time) that fill the pane.
       // Narrower: the time takes the end of the first line only, and everything after it uses the full width.
       className="group/event relative border-b border-border @[720px]:grid @[720px]:grid-cols-[minmax(0,1fr)_auto] transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
@@ -74,6 +79,8 @@ const EventRow = React.memo(function EventRow({
       <div className="max-w-[640px] min-w-0 @[720px]:max-w-none @[720px]:grid @[720px]:grid-cols-[16px_minmax(0,5fr)_minmax(0,6fr)] @[720px]:gap-x-2.5 @[720px]:pl-3">
         <button
           type="button"
+          tabIndex={tabIndex}
+          data-event-control="event"
           onClick={() => onDismiss(evt.id)}
           data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
           className={cn(
@@ -116,6 +123,7 @@ const EventRow = React.memo(function EventRow({
           <div className="pb-1 pl-[34px] @[720px]:col-start-3 @[720px]:pt-1.5 @[720px]:pl-0">
             <button
               type="button"
+              tabIndex={tabIndex}
               aria-expanded={expanded}
               aria-controls={recipientsId}
               onClick={() => setExpanded((open) => !open)}
@@ -148,6 +156,8 @@ const EventRow = React.memo(function EventRow({
         <Button
           variant="ghost"
           size="icon-xs"
+          tabIndex={tabIndex}
+          data-event-control="replay"
           aria-label={`Replay alert for ${name}: ${summaryLine(evt)}`}
           data-tooltip-title="Replay alert"
           onClick={async () => {
@@ -306,14 +316,57 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
       })),
     [conn.readOnly, counts]
   )
+  const [activeId, setActiveId] = React.useState<string | null>(null)
+  const tabStopId = visible.some((e) => e.id === activeId) ? activeId : visible[0]?.id
+  const listRef = React.useRef<HTMLDivElement>(null)
+  const focusNextRef = React.useRef<string | null>(null)
+  const focusEvent = (id: string, control: string, options?: FocusOptions) => {
+    const row = listRef.current?.querySelector(`[data-event-id="${CSS.escape(id)}"]`)
+    row?.querySelector<HTMLElement>(`[data-event-control="${control}"]`)?.focus(options)
+  }
+
+  /** Dismissing an event hands focus to the one that takes its place. */
+  const visibleRef = React.useRef(visible)
+  visibleRef.current = visible
+  const dismiss = React.useCallback((id: string) => {
+    const list = visibleRef.current
+    const at = list.findIndex((e) => e.id === id)
+    focusNextRef.current = (list[at + 1] ?? list[at - 1])?.id ?? null
+    dismissEvent(id)
+  }, [dismissEvent])
+  React.useLayoutEffect(() => {
+    const id = focusNextRef.current
+    focusNextRef.current = null
+    if (id) focusEvent(id, 'event', { preventScroll: true })
+  }, [visible])
+
+  /** Up, Down, Home and End move between events and stay on the same control. */
+  const onListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+    const target = e.target as HTMLElement
+    const at = visible.findIndex((evt) => evt.id === target.closest<HTMLElement>('[data-event-id]')?.dataset.eventId)
+    if (at < 0) return
+    const last = visible.length - 1
+    const to = e.key === 'ArrowUp' ? at - 1 : e.key === 'ArrowDown' ? at + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? last : null
+    if (to === null) return
+    e.preventDefault()
+    focusEvent(visible[Math.max(0, Math.min(last, to))].id, target.dataset.eventControl ?? 'event')
+  }
+
   const filterBar = <ActivityFilters filters={filters} active={filter} onSelect={setFilter} />
 
   const list = (
     <ScrollPane>
       {visible.length > 0 ? (
-        <div role="list">
+        <div
+          ref={listRef}
+          role="list"
+          aria-label="Events"
+          onKeyDown={onListKeyDown}
+          onFocus={(e) => setActiveId(e.target.closest<HTMLElement>('[data-event-id]')?.dataset.eventId ?? null)}
+        >
           {visible.map((evt) => (
-            <EventRow key={evt.id} evt={evt} now={now} onDismiss={dismissEvent} />
+            <EventRow key={evt.id} evt={evt} now={now} tabStop={evt.id === tabStopId} onDismiss={dismiss} />
           ))}
         </div>
       ) : events.length > 0 ? (

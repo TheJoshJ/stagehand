@@ -128,6 +128,11 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
     }
   }
 
+  // Nothing to save until something differs from what is stored.
+  const stored = initialDraft(plugin)
+  const changed =
+    Object.values(secrets).some((v) => v.trim()) || Object.keys(stored).some((key) => draft[key] !== stored[key])
+
   const set = (key: string, value: DraftValue) => setDraft((d) => ({ ...d, [key]: value }))
 
   return (
@@ -238,7 +243,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
         )
       })}
       <div className="flex justify-end">
-        <Button type="submit" size="sm" variant="default" disabled={saving}>
+        <Button type="submit" size="sm" variant="default" disabled={saving || !changed}>
           {saving && <Spinner className="text-current" />}
           Save settings
         </Button>

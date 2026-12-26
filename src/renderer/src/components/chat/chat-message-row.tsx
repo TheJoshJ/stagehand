@@ -516,8 +516,8 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         readOnly ? 'pr-3' : 'pr-[38px]',
         tint
           ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[30px]')
-          : 'hover:bg-raised',
-        menuOpen && 'bg-raised',
+          : 'hover:bg-hover/80',
+        menuOpen && 'bg-hover/80',
         isReplyTarget && 'bg-sky-400/[0.08]',
         drag.dragging && 'z-20 bg-raised select-none'
       )}

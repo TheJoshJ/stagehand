@@ -283,28 +283,17 @@ function AboutRow({ label, children, mono }: { label: string; children: React.Re
   )
 }
 
-function AboutCard({ item, feeds }: { item: CatalogItem; feeds: PluginFeed[] }) {
+/** Only what the page header does not already say. */
+function AboutCard({ item }: { item: CatalogItem }) {
   const plugin = item.installed
   const tags = itemTags(item)
   return (
     <aside className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-panel p-3.5">
-      <h3 className="text-xs font-medium text-foreground/90">About</h3>
+      <h3 className="text-xs font-medium text-foreground/90">Details</h3>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs tabular-nums">
-        <AboutRow label="Version">
-          v{item.version}
-        </AboutRow>
         {plugin?.pendingUpdate && (
           <AboutRow label="Latest">
             v{plugin.pendingUpdate.version}
-          </AboutRow>
-        )}
-        {item.author && <AboutRow label="Author">{item.author}</AboutRow>}
-        <AboutRow label="Source">
-          <span title={sourceLabel(item, feeds)}>{sourceLabel(item, feeds)}</span>
-        </AboutRow>
-        {plugin && (
-          <AboutRow label="Status">
-            <PluginStatus plugin={plugin} compact />
           </AboutRow>
         )}
         {plugin && <AboutRow label="Panel">{plugin.manifest.ui ? 'Yes' : 'Background only'}</AboutRow>}
@@ -560,7 +549,7 @@ export function PluginDetail({
             <PluginHotkeysSection plugin={plugin} />
           </section>
           <aside className="flex flex-col gap-4">
-            <AboutCard item={item} feeds={feeds} />
+            <AboutCard item={item} />
             {plugin.manifest.setupUi && (
               <div className="flex flex-col gap-2">
                 <p className="text-xs text-muted-foreground">Use the plugin’s own controls instead of this form.</p>
@@ -578,7 +567,7 @@ export function PluginDetail({
           <section className="rounded-md border border-border bg-panel p-5">
             <PluginSettingsView plugin={plugin} layer="surface" />
           </section>
-          <AboutCard item={item} feeds={feeds} />
+          <AboutCard item={item} />
         </div>
       ))}
       {plugin && tab === 'logs' && (
@@ -593,8 +582,7 @@ export function PluginDetail({
             <ChangelogCard item={item} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <AboutCard item={item} feeds={feeds} />
-            <Section title="Permissions" className="min-w-0 p-0">
+            <Section title="Permissions" className="min-w-0 border-b-0 p-0">
               {plugin || entry?.permissions ? (
                 <PermissionList
                   permissions={plugin?.grantedPermissions ?? entry?.permissions ?? []}
@@ -609,6 +597,7 @@ export function PluginDetail({
                   : "Confirmed against the plugin's manifest before install."}
               </p>
             </Section>
+            <AboutCard item={item} />
           </div>
         </div>
       )}

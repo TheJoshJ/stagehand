@@ -11,6 +11,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
+import { useDashboard } from '@/state/dashboard'
 import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -97,6 +98,9 @@ function Tile({
 
 export function QuickActionsCard() {
   const { busy, run } = useAction()
+  // Twitch refuses markers, shoutouts and ads while the channel is offline.
+  const { liveSince, streamInfo } = useDashboard()
+  const live = liveSince !== null || streamInfo.isLive
   const [panel, setPanel] = React.useState<Panel>(null)
   const [text, setText] = React.useState('')
   const [colorIdx, setColorIdx] = React.useState(0)
@@ -155,12 +159,12 @@ export function QuickActionsCard() {
   const panelBusy = busy === 'announce' || busy === 'shoutout'
 
   return (
-    <Section title="Quick actions">
+    <Section title="Quick actions" meta={!live && <span>Marker, Shoutout and ads work once you’re live</span>}>
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-3 gap-2">
-          <Tile icon={IconBookmark} label="Marker" hint="Mark this moment in the recording" busy={busy === 'marker'} disabled={busy === 'marker'} onClick={createMarker} />
+          <Tile icon={IconBookmark} label="Marker" hint="Mark this moment in the recording" busy={busy === 'marker'} disabled={!live || busy === 'marker'} onClick={createMarker} />
           <Tile icon={IconSpeakerphone} label="Announce" hint="Post a highlighted message in chat" active={panel === 'announce'} onClick={() => toggle('announce')} />
-          <Tile icon={IconUserShare} label="Shoutout" hint="Recommend another channel" active={panel === 'shoutout'} onClick={() => toggle('shoutout')} />
+          <Tile icon={IconUserShare} label="Shoutout" hint="Recommend another channel" active={panel === 'shoutout'} disabled={!live} onClick={() => toggle('shoutout')} />
         </div>
 
         {panel && (
@@ -235,7 +239,7 @@ export function QuickActionsCard() {
                   key={length}
                   size="sm"
                   variant={armed ? 'warning' : 'outline'}
-                  disabled={busy !== null && busy.startsWith('ad-')}
+                  disabled={!live || (busy !== null && busy.startsWith('ad-'))}
                   onClick={() => void runCommercial(length, label)}
                   aria-label={armed ? `Confirm ${label} ad` : `Run ${label} ad`}
                   title={armed ? 'Click again to confirm' : undefined}

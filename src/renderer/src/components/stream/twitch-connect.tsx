@@ -28,7 +28,7 @@ export function ConnectTwitchLink() {
   return <InlineLink disabled={connecting} onClick={() => void connect()}>Connect Twitch</InlineLink>
 }
 
-/** The title bar's way to connect, whichever panels are open. Of the panes, only Controls repeats the button. */
+/** The title bar's way to connect, whichever panels are open. The panes use the link. */
 export function SignInButton({ size = 'sm' }: { size?: 'xs' | 'sm' }) {
   return (
     <span className="app-no-drag mr-1.5 empty:hidden">
