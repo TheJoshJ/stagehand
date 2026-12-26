@@ -306,7 +306,7 @@ function AboutCard({ item }: { item: CatalogItem }) {
             v{plugin.pendingUpdate.version}
           </AboutRow>
         )}
-        {plugin && <AboutRow label="Panel">{plugin.manifest.ui ? 'Yes' : 'Background only'}</AboutRow>}
+        {plugin && !plugin.manifest.ui && <AboutRow label="Panel">None, runs in the background</AboutRow>}
         <AboutRow label="Plugin ID" mono>
           <span title={item.id}>{item.id}</span>
         </AboutRow>

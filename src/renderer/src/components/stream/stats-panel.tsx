@@ -156,8 +156,6 @@ interface StatValue {
   value: string
   /** Secondary reading beside the value; always visible. */
   note?: string
-  /** Reads after the value, as in "14 (0.0%)". */
-  suffix?: string
   tone?: Tone
 }
 
@@ -184,19 +182,20 @@ const PLOT_MIN_PX = 44
 const CHART_FRAME_PX = 60
 /** Audience and OBS output sit side by side from here. */
 const WIDE_PX = 340
+/** In a pane too short to stack them, from here, with smaller figures. */
+const COMPACT_PX = 280
 
 /** Sentences start at the top, so side by side they share a baseline whether or not a button follows. */
 const GROUP_EMPTY = 'flex-1 justify-start'
 
 /** One reading: label left, figure right, so every number in a column shares an edge. */
-function StatRow({ label, stat }: { label: string; stat: StatValue }) {
+function StatRow({ label, stat, compact }: { label: string; stat: StatValue; compact: boolean }) {
   return (
-    <div className="flex min-h-7 flex-1 flex-wrap content-center items-center justify-between gap-x-3">
+    <div className="flex min-h-7 flex-1 flex-wrap content-center items-center justify-between gap-x-2">
       <dt className="min-w-0 truncate text-xs text-muted-foreground">{label}</dt>
       <dd className="ml-auto flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
         {stat.note && <span className="text-xs text-muted-foreground">{stat.note}</span>}
-        <span className={cn('text-lg font-semibold', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
-        {stat.suffix && <span className="-ml-0.5 text-xs text-muted-foreground">{stat.suffix}</span>}
+        <span className={cn(compact ? 'text-sm' : 'text-lg', 'font-semibold', TONE_TEXT[stat.tone ?? 'default'])}>{stat.value}</span>
       </dd>
     </div>
   )
@@ -401,17 +400,20 @@ export function StatsPanel() {
   // The figures take their room first. The chart gets the rest, up to a cap and never
   // more than the figures have; with too little left it becomes one more figure.
   const groups = [audience, output].filter((g) => g.length)
+  const stackedPx = groups.reduce((px, g) => px + GROUP_PX + g.length * ROW_PX, 0)
+  const compact = pane.width >= COMPACT_PX && pane.width < WIDE_PX && stackedPx > pane.height && !signedOut && obsUp
+  const sideBySide = pane.width >= WIDE_PX || compact
   const figuresPx = !groups.length
     ? 0
-    : pane.width >= WIDE_PX
+    : sideBySide
       ? GROUP_PX + Math.max(...groups.map((g) => g.length)) * ROW_PX
-      : groups.reduce((px, g) => px + GROUP_PX + g.length * ROW_PX, 0)
+      : stackedPx
   const spare = pane.height - CHART_FRAME_PX
   const plotPx = Math.floor(groups.length ? Math.min(PLOT_MAX_PX, spare - figuresPx, spare / 2) : Math.min(PLOT_MAX_PX, Math.max(PLOT_MIN_PX, spare)))
   const wantsRate = visible.chatRate && !signedOut
   const chart = wantsRate && plotPx >= PLOT_MIN_PX
   const figures = wantsRate && !chart ? [...audience, ...STAT_CATALOG.filter((s) => s.id === 'chatRate')] : audience
-  const columns = pane.width >= WIDE_PX && figures.length > 0 && output.length > 0 && !signedOut && obsUp
+  const columns = sideBySide && figures.length > 0 && output.length > 0 && !signedOut && obsUp
   const rows = (list: readonly StatDef[]) => {
     // Side by side, the shorter group keeps the other's row height so the readings line up.
     const missing = columns ? Math.max(figures.length, output.length) - list.length : 0
@@ -419,7 +421,13 @@ export function StatsPanel() {
       <>
         <dl className="flex flex-col" style={{ flex: `${list.length} 1 0%` }}>
           {list.map((s) => (
-            <StatRow key={s.id} label={s.label} stat={values[s.id]} />
+            <StatRow
+              key={s.id}
+              label={s.label}
+              // The status bar carries the percentage when there is no room for it here.
+              stat={compact && s.id === 'dropped' ? { ...values.dropped, note: undefined } : values[s.id]}
+              compact={compact}
+            />
           ))}
         </dl>
         {missing > 0 && <div aria-hidden style={{ flex: `${missing} 1 0%` }} />}
@@ -446,7 +454,7 @@ export function StatsPanel() {
     <div ref={paneRef} className="flex min-h-0 flex-1 flex-col">
       <ScrollPane>
         {(figures.length > 0 || output.length > 0) && (
-          <div className="flex flex-1 flex-col divide-y divide-border @[340px]:flex-row @[340px]:divide-x @[340px]:divide-y-0">
+          <div className={cn('flex flex-1 divide-border', sideBySide ? 'divide-x' : 'flex-col divide-y')}>
             {figures.length > 0 && (
               <StatGroup title="Audience">
                 {signedOut ? (
@@ -483,7 +491,7 @@ function droppedValue(t: ObsTelemetry | null | undefined): StatValue {
   const pct = total > 0 ? (t.droppedFrames / total) * 100 : 0
   return {
     value: fmt(t.droppedFrames),
-    suffix: `(${pct.toFixed(1)}%)`,
+    note: `${pct.toFixed(1)}%`,
     tone: pct > 2 ? 'bad' : pct > 0.5 ? 'warn' : 'default'
   }
 }

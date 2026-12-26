@@ -147,7 +147,6 @@ export function InstalledView({
   onOpen,
   onPreview,
   onUpdate,
-  onRefresh,
   refreshing,
   goBrowse
 }: {
@@ -157,7 +156,6 @@ export function InstalledView({
   onOpen: (id: string, section?: PluginPageSection) => void
   onPreview: PreviewFn
   onUpdate: UpdateFn
-  onRefresh: () => void
   refreshing: boolean
   goBrowse: () => void
 }) {
@@ -219,15 +217,8 @@ export function InstalledView({
             </span>
           </>
         )}
-        {pending.length > 0 && (
-          <>
-            <span aria-hidden>·</span>
-            <span className="inline-flex items-center gap-1 text-foreground">
-              <IconDownload className="size-3.5" /> {pending.length} update{pending.length === 1 ? '' : 's'}
-            </span>
-          </>
-        )}
-        <UpdateActions pending={pending} onRefresh={onRefresh} refreshing={refreshing} />
+        {/* The tab says how many updates wait; the header checks for more. */}
+        <UpdateAllButton pending={pending} refreshing={refreshing} />
       </div>
       {visible.length === 0 ? (
         <NoMatches query={query.trim()} onClear={clearQuery} />
@@ -249,14 +240,12 @@ export function InstalledView({
   )
 }
 
-/** Check for updates, and apply the ones that need no permission review. */
-function UpdateActions({
+/** Applies the updates that need no permission review. */
+function UpdateAllButton({
   pending,
-  onRefresh,
   refreshing
 }: {
   pending: CatalogItem[]
-  onRefresh: () => void
   refreshing: boolean
 }) {
   const { setPlugins } = useDashboard()
@@ -311,26 +300,22 @@ function UpdateActions({
   }
 
   const autoCount = updateCount - reviewCount
+  if (autoCount === 0) return null
 
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-1.5">
-      <Button size="sm" variant="ghost" disabled={refreshing || updatingAll} onClick={onRefresh}>
-        <IconRefresh className={cn(refreshing && 'animate-spin')} />
-        {refreshing ? 'Checking…' : 'Check for updates'}
-      </Button>
-      {autoCount > 0 && <Button
-        size="sm"
-        disabled={updatingAll || refreshing}
-        onClick={() => void updateAll()}
-        title={
-          reviewCount > 0
-              ? `Applies ${autoCount} update${autoCount === 1 ? '' : 's'}; ones requesting new permissions are left for review`
-              : undefined
-        }
-      >
-        {updatingAll ? <Spinner className="text-current" /> : <IconDownload />}
-        {reviewCount > 0 ? `Update ${autoCount} without new permissions` : 'Update all'}
-      </Button>}
-    </div>
+    <Button
+      size="sm"
+      className="ml-auto"
+      disabled={updatingAll || refreshing}
+      onClick={() => void updateAll()}
+      title={
+        reviewCount > 0
+            ? `Applies ${autoCount} update${autoCount === 1 ? '' : 's'}; ones requesting new permissions are left for review`
+            : undefined
+      }
+    >
+      {updatingAll ? <Spinner className="text-current" /> : <IconDownload />}
+      {reviewCount > 0 ? `Update ${autoCount} without new permissions` : 'Update all'}
+    </Button>
   )
 }

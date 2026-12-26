@@ -783,7 +783,7 @@ export function ChatPanel() {
       viewerLogin={auth.mode === 'live' && auth.status === 'connected' ? auth.broadcaster?.login : undefined}
       readOnly={readOnly}
       canModerate
-      placeholder={`Message as ${senderName}…`}
+      placeholder={conn.channel ? `Message #${conn.channel} as ${senderName}` : `Message as ${senderName}`}
       empty={empty}
       bar={(conn.channel || isDemo) && <ChatChannelBar />}
       sessionExpired={auth.mode === 'live' && auth.status === 'error'}
@@ -931,7 +931,7 @@ export function ChannelChatPanel({ channel }: { channel: string }) {
       viewerLogin={auth.mode === 'live' && auth.status === 'connected' ? auth.broadcaster?.login : undefined}
       readOnly={!signedIn}
       canModerate={false}
-      placeholder={`Chat in #${channel}…`}
+      placeholder={`Message #${channel}`}
       empty={empty}
       sessionExpired={auth.mode === 'live' && auth.status === 'error'}
       sessionError={auth.error}

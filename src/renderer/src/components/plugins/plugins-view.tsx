@@ -424,8 +424,7 @@ export function PluginsView() {
               <FlatTab active={tab === 'installed'} onClick={() => switchTab('installed')}>
                 Installed
                 <span className="font-normal text-muted-foreground tabular-nums">{installedCount}</span>
-                {/* On the tab itself the list says it. */}
-                {updateCount > 0 && tab !== 'installed' && (
+                {updateCount > 0 && (
                   <span
                     aria-label={updatesLabel}
                     title={updatesLabel}
@@ -522,7 +521,6 @@ export function PluginsView() {
                 onOpen={openDetail}
                 onPreview={onPreview}
                 onUpdate={onUpdate}
-                onRefresh={() => void refresh()}
                 refreshing={busyRefreshing}
                 goBrowse={() => switchTab('browse')}
               />
