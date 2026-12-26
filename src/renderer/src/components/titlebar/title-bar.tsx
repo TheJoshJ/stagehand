@@ -12,6 +12,7 @@ import {
   IconPlus,
   IconRefresh,
   IconSquareDashed,
+  IconStar,
   IconSearch,
   IconSquare,
   IconX
@@ -72,7 +73,7 @@ function CommandTrigger() {
     >
       <IconSearch className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate text-left">Search panels, apps and actions</span>
-      <kbd className="font-sans text-xs whitespace-nowrap">
+      <kbd className="font-sans text-2xs whitespace-nowrap">
         {COMMAND_PALETTE_SHORTCUT}
       </kbd>
     </button>
@@ -176,7 +177,7 @@ function LayoutPresets({ current }: { current: CurrentLayout }) {
       <div className={SECTION_LABEL}>Saved layouts</div>
       {presets.map((p) => {
         const isCurrent = current.kind === 'saved' && current.id === p.id
-        const RowIcon = isCurrent ? IconCheck : IconLayoutDashboard
+        const RowIcon = isCurrent ? IconCheck : IconStar
         return (
           <div key={p.id} className="group/preset relative">
             <button

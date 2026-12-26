@@ -9,6 +9,9 @@ export interface ChatLinkHoverHandlers {
   onLinkLeave: () => void
 }
 
+/** Tab index for links and clip cards: -1 where a list moves between its rows with the arrow keys. */
+export const ChatItemTabIndex = React.createContext<number | undefined>(undefined)
+
 /** Open a chat link in the Safe Link Viewer or the default browser. */
 export async function openChatLink(href: string, useSafe: boolean): Promise<void> {
   try {
@@ -98,9 +101,11 @@ function ChatLink({
   safeLinkViewer: boolean
   hover?: ChatLinkHoverHandlers
 }) {
+  const tabIndex = React.useContext(ChatItemTabIndex)
   return (
     <a
       href={href}
+      tabIndex={tabIndex}
       target="_blank"
       rel="noreferrer noopener"
       draggable={false}

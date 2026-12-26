@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { IconArrowDown, IconSend, IconX } from '@tabler/icons-react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
@@ -325,6 +325,20 @@ function ChatView({
     if (!keepOpen) setPickerOpen(false)
   }
 
+  /** Message the arrow keys last stood on, and whether the keyboard is in the list now. */
+  const [activeId, setActiveId] = React.useState<string | null>(null)
+  const [listFocused, setListFocused] = React.useState(false)
+  const activeAt = activeId ? chat.findIndex((m) => m.id === activeId) : -1
+  // The focused row stays mounted however far the list scrolls, so focus is never dropped.
+  const keptIndex = listFocused ? activeAt : -1
+  const rangeExtractor = React.useCallback(
+    (range: Range) => {
+      const rows = defaultRangeExtractor(range)
+      return keptIndex < 0 || rows.includes(keptIndex) ? rows : [...rows, keptIndex].sort((a, b) => a - b)
+    },
+    [keptIndex]
+  )
+
   const lastTotalRef = React.useRef(0)
   const chatLengthRef = React.useRef(chat.length)
   chatLengthRef.current = chat.length
@@ -333,6 +347,7 @@ function ChatView({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ESTIMATED_ROW_PX,
     overscan: 12,
+    rangeExtractor,
     getItemKey: (index) => chat[index]?.id ?? index,
     paddingStart: LOG_PADDING_TOP,
     paddingEnd: LOG_PADDING_BOTTOM,
@@ -383,6 +398,39 @@ function ChatView({
     ro.observe(el)
     return () => ro.disconnect()
   }, [pinToBottom])
+
+  const rows = virtualizer.getVirtualItems()
+  // Tab lands on the row last used while it is rendered, else on the newest one in view.
+  const viewEnd = (virtualizer.scrollOffset ?? 0) + (virtualizer.scrollRect?.height ?? 0)
+  const tabStopIndex = rows.some((r) => r.index === activeAt)
+    ? activeAt
+    : ((paused ? rows.filter((r) => r.end <= viewEnd).at(-1) : undefined) ?? rows.at(-1))?.index
+
+  const focusRowRef = React.useRef<string | null>(null)
+  React.useLayoutEffect(() => {
+    const id = focusRowRef.current
+    const el = id && scrollRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`)
+    if (!el) return
+    focusRowRef.current = null
+    el.focus({ preventScroll: true })
+  })
+
+  /** Up, Down, Home and End move between messages from anywhere in the list. */
+  const onListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.target as Node) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+    const from = (e.target as HTMLElement).closest<HTMLElement>('[data-message-id]')
+    if (!from) return
+    const at = chat.findIndex((m) => m.id === from.dataset.messageId)
+    const last = chat.length - 1
+    const to = e.key === 'ArrowUp' ? at - 1 : e.key === 'ArrowDown' ? at + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? last : null
+    if (to === null) return
+    e.preventDefault()
+    const index = Math.max(0, Math.min(last, to))
+    focusRowRef.current = chat[index].id
+    setActiveId(chat[index].id)
+    if (index === last) jumpToLatest()
+    else virtualizer.scrollToIndex(index, { align: 'auto' })
+  }
 
   const jumpToLatest = () => {
     stickRef.current = true
@@ -490,6 +538,16 @@ function ChatView({
         <div
           ref={scrollRef}
           onScroll={onScroll}
+          onKeyDown={onListKeyDown}
+          onFocus={(e) => {
+            const id = (e.target as HTMLElement).closest<HTMLElement>('[data-message-id]')?.dataset.messageId
+            if (!id) return
+            setListFocused(true)
+            setActiveId(id)
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setListFocused(false)
+          }}
           className="no-scrollbar absolute inset-0 overflow-y-auto [overflow-anchor:none]"
           // Saved sizes include half pixels; whole ones keep text on the type scale and crisp.
           style={{ fontSize: Math.round(chatFontSize) }}
@@ -502,7 +560,7 @@ function ChatView({
             // A short history sits on the composer, where new messages arrive.
             <div className="flex min-h-full flex-col justify-end">
             <div className="relative w-full shrink-0" style={{ height: virtualizer.getTotalSize() }}>
-              {virtualizer.getVirtualItems().map((item) => {
+              {rows.map((item) => {
                 const msg = chat[item.index]
                 if (!msg) return null
                 return (
@@ -517,6 +575,7 @@ function ChatView({
                       msg={msg}
                       actions={actions}
                       isReplyTarget={replyTo?.id === msg.id}
+                      tabStop={item.index === tabStopIndex}
                       readOnly={readOnly}
                       canModerate={canModerate}
                       showTimestamp={showChatTimestamps}
@@ -547,7 +606,7 @@ function ChatView({
             <IconArrowDown className="size-3.5" />
             Jump to latest
             {unseen > 0 && (
-              <span className="-mr-1 min-w-4 rounded-[3px] bg-foreground px-1 text-center text-xs leading-4 text-background tabular-nums">
+              <span className="-mr-1 min-w-4 rounded-[3px] bg-foreground px-1 text-center text-2xs leading-4 text-background tabular-nums">
                 {unseen > 99 ? '99+' : unseen}
               </span>
             )}
@@ -621,6 +680,7 @@ function ChatView({
           >
             <input
               ref={inputRef}
+              data-panel-focus
               value={draft}
               maxLength={MAX_MESSAGE}
               disabled={!connected}
@@ -651,7 +711,7 @@ function ChatView({
               autoComplete="off"
               placeholder={placeholder}
               aria-label="Chat message"
-              className="h-9 min-w-0 flex-1 rounded-md border border-strong bg-field px-3 text-sm text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
+              className="h-9 min-w-0 flex-1 rounded-md border border-strong bg-field px-3 text-sm text-ellipsis text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 hover:border-strong focus-visible:border-strong focus-visible:ring-2 focus-visible:ring-ring/35 disabled:opacity-50"
             />
             <EmotePickerButton
               open={pickerOpen}

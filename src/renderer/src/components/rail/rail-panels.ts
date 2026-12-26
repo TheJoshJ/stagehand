@@ -4,13 +4,17 @@ import { appPanelId, BUILTIN_PANELS, type DockPanelId } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 
-/** Every panel the rail offers, top to bottom. */
+/** Every panel the rail offers, top to bottom. OBS panels wait for OBS to be set up, unless one is already open. */
 export function useRailPanels(): DockPanelId[] {
   const { apps, obs } = useDashboard()
+  const { panelsInTree, poppedOutPanels } = useLayout()
   const obsReady = Boolean(obs?.configured)
   return React.useMemo(
-    () => [...BUILTIN_PANELS.filter((id) => obsReady || !id.startsWith('obs')), ...apps.apps.map((a) => appPanelId(a.id))],
-    [apps.apps, obsReady]
+    () => [
+      ...BUILTIN_PANELS.filter((id) => obsReady || !id.startsWith('obs') || panelsInTree.has(id) || poppedOutPanels[id]),
+      ...apps.apps.map((a) => appPanelId(a.id))
+    ],
+    [apps.apps, obsReady, panelsInTree, poppedOutPanels]
   )
 }
 
@@ -36,9 +40,12 @@ export function useRailShortcuts(panels: readonly DockPanelId[]) {
       e.preventDefault()
       openPanel(panelId)
       // Bring the keyboard along, unless the panel lives in another window.
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"][id$="${CSS.escape(`:${panelId}`)}"]`)?.focus({ preventScroll: true })
-      )
+      requestAnimationFrame(() => {
+        const tab = document.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"][id$="${CSS.escape(`:${panelId}`)}"]`)
+        // Chat goes straight to its message box.
+        const field = tab && document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(tab.id)}"] [data-panel-focus]:enabled`)
+        ;(field ?? tab)?.focus({ preventScroll: true })
+      })
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

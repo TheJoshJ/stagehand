@@ -29,7 +29,7 @@ import {
   MAX_PRESET_NAME,
   moveOrInsertAtRootEdge,
   moveOrInsertPanel,
-  openOrFocusPanel,
+  openPanelInWidth,
   pruneMissingApps,
   resizeSplit,
   saveLayout,
@@ -170,6 +170,26 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
   lockedRef.current = locked
   const appsRef = React.useRef(apps.apps)
   appsRef.current = apps.apps
+
+  // The pane last clicked or focused: a panel with no room for a column opens there.
+  const lastPaneRef = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    const note = (e: Event) => {
+      const pane = e.target instanceof Element ? e.target.closest('[data-dock-pane]') : null
+      if (pane) lastPaneRef.current = pane.getAttribute('data-dock-pane')
+    }
+    document.addEventListener('pointerdown', note, true)
+    document.addEventListener('focusin', note, true)
+    return () => {
+      document.removeEventListener('pointerdown', note, true)
+      document.removeEventListener('focusin', note, true)
+    }
+  }, [])
+  const placePanels = React.useCallback((panelIds: readonly DockPanelId[]) => {
+    const width = document.querySelector('[data-dock-workspace]')?.clientWidth || window.innerWidth
+    const lastPaneId = lastPaneRef.current
+    setTree((t) => panelIds.reduce<LayoutNode>((acc, id) => openPanelInWidth(acc, id, { width, lastPaneId }), t))
+  }, [])
 
   const setLocked = React.useCallback((next: boolean) => {
     setLockedState(next)
@@ -374,7 +394,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
     (panelId: DockPanelId) => {
       const openHere = () => {
         showDock()
-        setTree((t) => openOrFocusPanel(t, panelId))
+        placePanels([panelId])
       }
       if (hasPanel(panelId)) return openHere()
       const win = window.stagehand.window
@@ -391,7 +411,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
         })
         .catch(openHere)
     },
-    [showDock, hasPanel]
+    [showDock, hasPanel, placePanels]
   )
   const openPanel = openOrFocusAcrossWindows
   const openViewerPanel = React.useCallback(() => openOrFocusAcrossWindows('viewer'), [openOrFocusAcrossWindows])
@@ -687,7 +707,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
         const valid = (Array.isArray(panels) ? panels : []).filter(isDockPanelId)
         if (valid.length === 0) return
         showDock()
-        setTree((t) => valid.reduce<LayoutNode>((acc, p) => openOrFocusPanel(acc, p), t))
+        placePanels(valid)
       }),
       win.onRemovePanel((panelId) => {
         if (isDockPanelId(panelId)) removePanelFromWindow(panelId)
@@ -726,14 +746,14 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
           setTree((t) => moveOrInsertPanel(t, panelId, target.paneId, target.zone, target.index))
         }
         // Released over the title bar / a gap: still land somewhere sensible, never vanish.
-        else setTree((t) => openOrFocusPanel(t, panelId))
+        else placePanels([panelId])
       })
     ]
     return () => {
       for (const off of offs) off()
       endExternal()
     }
-  }, [showDock, removePanelFromWindow])
+  }, [showDock, removePanelFromWindow, placePanels])
 
   const panelsInTree = React.useMemo(() => new Set(listPanels(tree)), [tree])
   const visiblePanels = React.useMemo(() => new Set(visiblePanelsOf(tree)), [tree])

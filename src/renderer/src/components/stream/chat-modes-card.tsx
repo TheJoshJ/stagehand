@@ -151,12 +151,12 @@ export function ChatModesCard() {
     <Section title="Chat modes" meta={activeCount ? `${activeCount} on` : 'All off'}>
       <div className="flex flex-col">
         {modes.map((m) => (
-          <div key={m.key} className="flex min-h-10 items-center gap-3 border-b group-data-roomy/pane:min-h-[50px] border-border last:border-b-0">
-            <label className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 self-stretch py-2.5 group-data-roomy/pane:flex-col group-data-roomy/pane:justify-center group-data-roomy/pane:gap-0 group-data-roomy/pane:py-1.5" htmlFor={`chat-mode-${m.key}`}>
-              <span className="shrink-0 text-xs font-medium text-foreground">{m.label}</span>
-              <span className="hidden max-w-full truncate text-xs text-muted-foreground @[360px]:inline group-data-roomy/pane:inline">{m.hint}</span>
+          <div key={m.key} className="flex min-h-11 items-center gap-x-3 border-b @max-[280px]:flex-wrap border-border last:border-b-0">
+            <label className="flex min-w-0 flex-1 cursor-pointer flex-col justify-center self-stretch py-1" htmlFor={`chat-mode-${m.key}`}>
+              <span className="text-xs font-medium text-foreground">{m.label}</span>
+              <span className="text-xs text-muted-foreground">{m.hint}</span>
             </label>
-            {m.checked && m.extra}
+            {m.checked && m.extra && <div className="@max-[280px]:order-last @max-[280px]:mb-2 @max-[280px]:basis-full">{m.extra}</div>}
             <Switch
               id={`chat-mode-${m.key}`}
               aria-label={m.label}

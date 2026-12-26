@@ -147,8 +147,8 @@ export interface SelectedUser {
   isBroadcaster?: boolean
 }
 
-export const CHAT_FONT_SIZES = [12, 13, 15, 17, 20, 22] as const
-export const DEFAULT_CHAT_FONT_SIZE = 13
+export const CHAT_FONT_SIZES = [12, 14, 16, 18, 20, 22] as const
+export const DEFAULT_CHAT_FONT_SIZE = 14
 
 export const DEFAULT_SHOW_CHAT_TIMESTAMPS = false
 
@@ -284,8 +284,8 @@ const defaultHighlightRules = () => DEFAULT_CHAT_HIGHLIGHT_RULES.map((r) => ({ .
 const parseFontSize = (raw: string): number | null => {
   const n = Number(raw)
   if (!(n >= 11 && n <= 22)) return null
-  // Older versions also saved 11, 12.5, 13.5 and 19: use the closest current size.
-  return CHAT_FONT_SIZES.reduce<number>((best, size) => (Math.abs(size - n) < Math.abs(best - n) ? size : best), CHAT_FONT_SIZES[0])
+  // Older versions saved sizes in between, 13 being their default: use the closest one, the larger on a tie.
+  return CHAT_FONT_SIZES.reduce<number>((best, size) => (Math.abs(size - n) <= Math.abs(best - n) ? size : best), CHAT_FONT_SIZES[0])
 }
 
 function forwardToMainWindow(action: MainWindowAction): void {

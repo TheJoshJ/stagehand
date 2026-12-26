@@ -12,7 +12,7 @@ import {
 import { cn } from '@/lib/utils'
 import { formatClock, readableNameColor } from '@/lib/format'
 import { hexToRgba, type ChatHighlightRule } from '@/lib/chat-highlights'
-import { ChatMessageContent, type ChatLinkHoverHandlers } from '@/components/chat/chat-message-content'
+import { ChatItemTabIndex, ChatMessageContent, type ChatLinkHoverHandlers } from '@/components/chat/chat-message-content'
 import { TwitchClipCards } from '@/components/chat/twitch-clip-card'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -393,13 +393,15 @@ function ModerateMenu({
   )
 }
 
+/** Shown on hover and for the keyboard, not on a row that merely took focus from a click. */
 const ROW_ACTION =
-  'hidden size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none group-focus-within:flex group-hover:flex hover:bg-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80'
+  'hidden size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none group-focus-visible:flex group-hover:flex group-has-focus-visible:flex hover:bg-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80'
 
 export const ChatMessageRow = React.memo(function ChatMessageRow({
   msg,
   actions,
   isReplyTarget,
+  tabStop = false,
   readOnly = false,
   canModerate: ownRoom = true,
   showTimestamp = false,
@@ -412,6 +414,8 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   msg: ChatMessage
   actions: ChatModActions
   isReplyTarget: boolean
+  /** The one row Tab reaches; the list moves it with the arrow keys. */
+  tabStop?: boolean
   /** Watching chat without OAuth: hide reply/mod tools entirely. */
   readOnly?: boolean
   /** Your own room: delete, time out and ban. */
@@ -436,9 +440,36 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   const displayName = msg.userDisplayName || msg.userName
   const tint = highlight && !msg.deleted && !isReplyTarget && !drag.dragging ? highlight : null
 
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const el = e.currentTarget
+    // React also passes on keys from the row's own popover.
+    if (!el.contains(e.target as Node) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+    const onRow = e.target === el
+    if (onRow && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      if (canModerate) setMenuOpen(true)
+      else if (!readOnly) actions.onReply(msg)
+      else actions.onOpenUser(msg)
+      return
+    }
+    // Left and right walk through what the row holds: name, links, actions.
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && !(e.key === 'Escape' && !onRow)) return
+    e.preventDefault()
+    e.stopPropagation()
+    const stops = [el, ...[...el.querySelectorAll<HTMLElement>('a[href], button')].filter((b) => b.offsetParent)]
+    const at = stops.indexOf(document.activeElement as HTMLElement)
+    const next = e.key === 'Escape' ? 0 : at + (e.key === 'ArrowRight' ? 1 : -1)
+    stops[Math.max(0, Math.min(stops.length - 1, next))].focus()
+  }
+
   const row = (
     <div
       ref={rowRef}
+      role="article"
+      data-message-id={msg.id}
+      tabIndex={tabStop ? 0 : -1}
+      aria-label={`${displayName}: ${msg.text}`}
+      onKeyDown={onKeyDown}
       title={`Sent ${formatClock(msg.timestamp)}`}
       // Beside the pane, and only once the pointer rests: reading along never raises it.
       data-tooltip-side="left"
@@ -449,11 +480,11 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         setMenuOpen(true)
       }}
       className={cn(
-        'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors',
-        // Both gutters stay free for the row's actions, so hovering never covers or moves text.
-        readOnly ? 'pr-3 pl-3' : ownRoom ? 'pr-8 pl-[26px]' : 'pr-8 pl-3',
+        'group relative min-h-6 py-[0.24em] pr-3 leading-[1.45] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
+        // The left gutter holds the delete handle. Reply floats over the text, which keeps the full width.
+        readOnly || !ownRoom ? 'pl-3' : 'pl-7',
         tint
-          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[24px]')
+          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[26px]')
           : 'hover:bg-raised',
         menuOpen && 'bg-raised',
         isReplyTarget && 'bg-sky-400/[0.08]',
@@ -470,7 +501,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
           </span>
         </div>
       )}
-      <div className="text-pretty break-words">
+      <div className="break-words">
         {showTimestamp && (
           <span className="mr-2 text-[round(max(12px,0.84em),1px)] text-muted-foreground tabular-nums">
             {formatClock(msg.timestamp)}
@@ -479,12 +510,13 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         <TwitchBadges badges={msg.badges} user={msg} />
         <button
           type="button"
+          tabIndex={-1}
           onClick={(e) => {
             e.stopPropagation()
             actions.onOpenUser(msg)
           }}
           title={`View ${displayName}`}
-          className="-my-[3px] inline-block max-w-full min-w-6 cursor-pointer truncate rounded-[3px] py-[3px] text-left align-bottom font-semibold text-muted-foreground decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
+          className="-my-[3px] inline-block max-w-[calc(100%-0.6em)] min-w-6 cursor-pointer truncate rounded-[3px] py-[3px] text-left align-bottom font-semibold text-muted-foreground decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
           style={{ color: msg.deleted ? undefined : nameColor }}
         >
           {displayName}
@@ -520,7 +552,9 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         <button
           ref={drag.handleRef}
           type="button"
-          aria-label={`Moderate ${displayName}`}
+          tabIndex={-1}
+          aria-label={msg.deleted ? `Moderate ${displayName}` : `Delete message from ${displayName}`}
+          aria-description="Drag right to time out or ban. Enter opens every action."
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
           data-tooltip-title={msg.deleted ? 'Drag right to time out or ban' : 'Click to delete, drag right to time out or ban'}
@@ -529,7 +563,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             // Pointer clicks delete on pointerup; the keyboard and assistive tech get every action by name.
             if (e.detail === 0) setMenuOpen(true)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0 left-px touch-none hover:text-danger', drag.dragging && 'flex cursor-grabbing bg-strong text-danger', menuOpen && 'flex bg-strong text-foreground')}
+          className={cn(ROW_ACTION, 'absolute top-0 left-0 touch-none hover:text-danger', drag.dragging && 'flex cursor-grabbing bg-strong text-danger', menuOpen && 'flex bg-strong text-foreground')}
         >
           <IconTrash className="size-3.5" />
         </button>
@@ -537,16 +571,17 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       {menuOpen && <ModerateMenu msg={msg} actions={actions} anchor={drag.handleRef} onClose={() => setMenuOpen(false)} />}
 
       {!readOnly && !drag.dragging && (
-        // Shares its column with the scrollbar, so the icon sits clear of the thumb.
+        // A solid chip over the end of the first line, clear of the scrollbar.
         <button
           type="button"
+          tabIndex={-1}
           aria-label="Reply"
           data-tooltip-title="Reply"
           onClick={(e) => {
             e.stopPropagation()
             actions.onReply(msg)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0 right-0 pr-1')}
+          className={cn(ROW_ACTION, 'absolute top-0.5 right-2 z-10 border border-strong bg-overlay text-foreground shadow-md')}
         >
           <IconArrowBackUp className="size-3.5" />
         </button>
@@ -555,14 +590,15 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       {drag.geometry && drag.view && <ModRail geometry={drag.geometry} view={drag.view} msg={msg} />}
     </div>
   )
-  if (!timeMark) return row
+  const item = <ChatItemTabIndex value={-1}>{row}</ChatItemTabIndex>
+  if (!timeMark) return item
   return (
     <>
-      <div aria-hidden className="flex h-6 items-center gap-2 pr-3 pl-3 text-xs text-muted-foreground tabular-nums select-none">
+      <div aria-hidden className="flex h-7 items-end gap-2 pr-3 pb-0.5 pl-3 text-xs text-muted-foreground tabular-nums select-none">
         {formatClock(msg.timestamp)}
-        <span className="h-px flex-1 bg-border" />
+        <span className="mb-[9px] h-px flex-1 bg-border" />
       </div>
-      {row}
+      {item}
     </>
   )
 })

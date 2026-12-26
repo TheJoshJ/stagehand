@@ -99,7 +99,7 @@ export function StatusBar() {
           <>
             {t.recording && (
               <Item
-                label="Open OBS outputs"
+                label="Open OBS"
                 onClick={() => openPanel('obs')}
                 className={cn('hidden @[560px]:flex', t.recordingPaused ? 'text-warn' : 'text-foreground')}
               >
@@ -120,7 +120,7 @@ export function StatusBar() {
           </>
         )}
         {connected ? (
-          <Item label="Open OBS Studio" onClick={() => openPanel('obs')}>
+          <Item label="Open OBS" onClick={() => openPanel('obs')}>
             <Dot className="bg-live" />
             OBS
             {obs.scene && <span className="hidden max-w-[180px] truncate text-foreground @[480px]:inline">{obs.scene}</span>}

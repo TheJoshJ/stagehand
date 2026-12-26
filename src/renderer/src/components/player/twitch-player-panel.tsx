@@ -54,7 +54,7 @@ function usePersistedBool(key: string, fallback: boolean): [boolean, (next: bool
 }
 
 /**
- * Built-in Twitch Player dock panel: a header bar, an inline collapsible
+ * The Player dock panel: a header bar, an inline collapsible
  * channel shelf (search + avatar rail), and the host rect the native player
  * view is positioned over. The shelf sits in normal flex flow, so opening it
  * just shrinks the host — the stream keeps playing underneath.

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconArrowsMove, IconLayoutDashboard, IconSearch } from '@tabler/icons-react'
+import { IconArrowsMove, IconSearch, IconStar } from '@tabler/icons-react'
 
 import { ScrollPane } from '@/components/ui/scroll-pane'
 import { cn } from '@/lib/utils'
@@ -94,7 +94,7 @@ export function WorkspaceStart() {
                 <div className="flex flex-col gap-2">
                   {presets.map((p) => (
                     <button key={p.id} type="button" onClick={() => applyPreset(p.id)} className={cn(ROW, 'h-9 gap-2.5 px-3 text-sm font-medium')}>
-                      <IconLayoutDashboard className="size-4 shrink-0 text-muted-foreground" />
+                      <IconStar className="size-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{p.name}</span>
                     </button>
                   ))}
@@ -129,7 +129,7 @@ export function WorkspaceStart() {
           >
             <IconSearch className="size-3.5" />
             Search everything
-            <kbd className="rounded-[3px] border border-strong px-1 font-sans text-xs">{COMMAND_PALETTE_SHORTCUT}</kbd>
+            <kbd className="rounded-[3px] border border-strong px-1 font-sans text-2xs">{COMMAND_PALETTE_SHORTCUT}</kbd>
           </button>
           <span className="flex items-center gap-1.5">
             <IconArrowsMove className="size-3.5" />

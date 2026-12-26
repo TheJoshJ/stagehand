@@ -67,7 +67,7 @@ const EventRow = React.memo(function EventRow({
   return (
     <div
       role="listitem"
-      className="group/event relative grid grid-cols-[minmax(0,1fr)_auto] border-b border-border transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
+      className="group/event relative grid grid-cols-[minmax(0,1fr)_auto] @[600px]:grid-cols-1 border-b border-border transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
     >
       <div className="min-w-0">
         <button
@@ -75,7 +75,8 @@ const EventRow = React.memo(function EventRow({
           onClick={() => onDismiss(evt.id)}
           data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
           className={cn(
-            'grid w-full grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
+            // Wide panes set the time and replay beside the icon, in the empty second column.
+            'grid w-full grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 py-2 pl-3 text-left @[600px]:grid-cols-[16px_64px_minmax(0,1fr)] @[600px]:pr-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
             recipients.length > 0 && 'pb-0.5'
           )}
         >
@@ -85,12 +86,12 @@ const EventRow = React.memo(function EventRow({
             className={cn('mt-px size-4', acked ? 'text-muted-foreground/80' : 'text-[var(--tint-accent)]')}
             style={eventTintVars(evt.type)}
           />
-          <span className="min-w-0">
+          <span className="min-w-0 @[600px]:col-start-3">
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className={cn('max-w-full truncate text-sm font-semibold', acked ? 'text-muted-foreground' : 'text-foreground')}>
                 {name}
               </span>
-              <span className="text-xs leading-[1.5] break-words text-muted-foreground">
+              <span className="text-xs leading-[1.5] text-pretty break-words text-muted-foreground">
                 {summaryLine(evt)}
                 {evt.meta?.source && ` · ${evt.meta.source}`}
               </span>
@@ -108,7 +109,7 @@ const EventRow = React.memo(function EventRow({
           </span>
         </button>
         {recipients.length > 0 && (
-          <div className="pb-1 pl-[34px]">
+          <div className="pb-1 pl-[34px] @[600px]:pl-[108px]">
             <button
               type="button"
               aria-expanded={expanded}
@@ -133,10 +134,10 @@ const EventRow = React.memo(function EventRow({
           </div>
         )}
       </div>
-      <div className="flex h-9 items-center gap-1 pr-1.5 pl-2">
+      <div className="flex h-9 items-center gap-1 pr-1.5 pl-2 @max-[260px]:h-auto @max-[260px]:flex-col @max-[260px]:items-end @max-[260px]:gap-0 @max-[260px]:pt-2 @[600px]:absolute @[600px]:top-0 @[600px]:left-[38px] @[600px]:p-0">
         <time
           dateTime={new Date(evt.timestamp).toISOString()}
-          className="min-w-7 text-right text-xs text-muted-foreground tabular-nums"
+          className="min-w-7 text-right text-xs text-muted-foreground tabular-nums @max-[260px]:pr-[5px]"
         >
           {formatRelativeShort(evt.timestamp, now)}
         </time>
@@ -311,7 +312,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
             tabIndex={active ? 0 : -1}
             onClick={() => setFilter(f.key)}
             className={cn(
-              'relative inline-flex h-8 min-w-6 shrink-0 items-center justify-center gap-1 rounded-[4px] px-1.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
+              'relative inline-flex h-8 min-w-6 shrink-0 items-center justify-center gap-1 rounded-[4px] px-1 text-xs @[340px]:px-1.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
               active ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
             )}
           >
@@ -321,7 +322,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
             </span>
             <span
               aria-hidden
-              className={cn('absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-foreground', active ? 'opacity-100' : 'opacity-0')}
+              className={cn('absolute inset-x-1 @[340px]:inset-x-1.5 bottom-0 h-0.5 rounded-full bg-foreground', active ? 'opacity-100' : 'opacity-0')}
             />
           </button>
         )

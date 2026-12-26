@@ -57,13 +57,17 @@ export type LayoutNode = SplitNode | PaneNode
 
 export const BUILTIN_PANELS: readonly BuiltinPanelId[] = ['activity', 'controls', 'chat', 'player', 'stats', 'obs', 'obs-scenes', 'obs-audio', 'obs-outputs']
 
+/** The one name of each panel: rail, tabs, palette and menus all read it from here. */
 export const BUILTIN_PANEL_LABELS: Record<BuiltinPanelId, string> = {
   activity: 'Activity',
   controls: 'Controls',
   chat: 'Chat',
   player: 'Player',
   stats: 'Stats',
-  obs: 'OBS Studio', 'obs-scenes': 'Scenes', 'obs-audio': 'Audio Mixer', 'obs-outputs': 'Outputs'
+  obs: 'OBS',
+  'obs-scenes': 'Scenes',
+  'obs-audio': 'Mixer',
+  'obs-outputs': 'Outputs'
 }
 
 /**
@@ -686,6 +690,65 @@ export function openOrFocusPanel(tree: LayoutNode, panelId: DockPanelId): Layout
     next = addColumn(tree, createPane([panelId]), 'end', 28)
   }
   return normalizeLayout(next) ?? tree
+}
+
+/** Narrowest pane that still reads well. Dragging a divider may go below it. */
+export const READABLE_PANE_PX = 280
+
+/** Width a tree needs for every pane to be readable. */
+function readableWidth(node: LayoutNode): number {
+  if (node.type === 'pane') return READABLE_PANE_PX
+  const widths = node.children.map(readableWidth)
+  return node.direction === 'row' ? widths.reduce((a, b) => a + b, 0) : Math.max(...widths)
+}
+
+/** Widens the panes that would be too narrow in `width` px, taking the room from the wider ones. */
+function widenNarrowPanes(node: LayoutNode, width: number): LayoutNode {
+  if (node.type === 'pane') return node
+  if (node.direction === 'col') return { ...node, children: node.children.map((c) => widenNarrowPanes(c, width)) }
+  const needs = node.children.map(readableWidth)
+  const px = node.sizes.map((s) => (s / 100) * width)
+  const held = new Set<number>()
+  for (;;) {
+    const short = px.findIndex((w, i) => !held.has(i) && w < needs[i] - 0.5)
+    if (short < 0) break
+    held.add(short)
+    const taken = [...held].reduce((sum, i) => sum + needs[i], 0)
+    const free = node.sizes.reduce((sum, s, i) => (held.has(i) ? sum : sum + s), 0)
+    node.sizes.forEach((s, i) => (px[i] = held.has(i) ? needs[i] : (s / free) * (width - taken)))
+  }
+  return {
+    ...node,
+    sizes: held.size ? px.map((w) => (w / width) * 100) : node.sizes,
+    children: node.children.map((c, i) => widenNarrowPanes(c, px[i]))
+  }
+}
+
+function widestPane(node: LayoutNode, width: number): { pane: PaneNode; width: number } {
+  if (node.type === 'pane') return { pane: node, width }
+  return node.children
+    .map((c, i) => widestPane(c, node.direction === 'row' ? (width * node.sizes[i]) / 100 : width))
+    .reduce((best, c) => (c.width > best.width ? c : best))
+}
+
+/**
+ * `openOrFocusPanel` for a workspace `width` px wide: a panel only gets a column
+ * of its own while every column stays readable. Otherwise it opens as a tab in
+ * the pane used last, or in the widest one.
+ */
+export function openPanelInWidth(
+  tree: LayoutNode,
+  panelId: DockPanelId,
+  { width, lastPaneId }: { width: number; lastPaneId?: string | null }
+): LayoutNode {
+  const next = openOrFocusPanel(tree, panelId)
+  if (listPanes(next).length <= listPanes(tree).length) return next
+  const needed = readableWidth(next)
+  if (needed <= width) return widenNarrowPanes(next, width)
+  // Stacking adds no column, so it is no worse than before.
+  if (needed <= readableWidth(tree)) return next
+  const host = (lastPaneId && findPane(tree, lastPaneId)) || widestPane(tree, width).pane
+  return normalizeLayout(addTabTo(tree, host.id, panelId)) ?? tree
 }
 
 /**

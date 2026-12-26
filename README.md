@@ -15,7 +15,7 @@ An open-source, side-monitor broadcast dashboard and sandboxed plugin host built
   - Live EventSub feed (follows, subs, resubs, gifts, bits, raids, channel point redemptions, hype trains) with subtle, muteable Web Audio local chimes.
   - Stream title, category (with box art), tags, and one-click Stream Markers.
 - **Sandboxed Permission-Gated Plugin Marketplace**:
-  - Connect OBS Studio in Settings or during onboarding. Open Scenes, Audio Mixer and Outputs independently or as one deck. Stagehand connects locally, defaults to port 4455 and can reconnect automatically. The Automations plugin handles OBS reward rules after approval.
+  - Connect OBS Studio in Settings or during onboarding. Open Scenes, Mixer and Outputs independently or as one deck. Stagehand connects locally, defaults to port 4455 and can reconnect automatically. The Automations plugin handles OBS reward rules after approval.
   - Built-in storefront backed by [`TheJoshJ/stagehand-plugins`](https://github.com/TheJoshJ/stagehand-plugins) (**Automations**, **Govee Lights**), plus support for community collections, direct GitHub repos (`owner/repo`), and local dev folders.
   - Plugins run inside an isolated Chromium sandbox (`sandbox: true`, `nodeIntegration: false`, strict CSP including `img-src 'self' data: blob:`, session network blocking, and allowlist-enforced HTTP redirects with cross-origin secret stripping) with explicit per-host HTTP (`network:https://...`) and WebSocket (`network:ws://...`) permissions and permission-diff review on upgrades.
   - Each plugin has one Settings screen (connection details, hotkeys and its own `setupUi` page), available beside its panel or from Plugins, along with local OBS Browser Source overlays (`overlay`), and live logs.

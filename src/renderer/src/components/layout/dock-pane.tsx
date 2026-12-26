@@ -158,7 +158,7 @@ function ActivityBadge() {
   const { events } = useDashboard()
   const pending = React.useMemo(() => events.filter((e) => !e.acknowledged).length, [events])
   if (!pending) return null
-  return <span className="min-w-4 rounded-[4px] bg-strong px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums">{pending}</span>
+  return <span className="min-w-4 rounded-[4px] bg-strong px-1 text-center text-2xs leading-4 font-semibold text-foreground tabular-nums">{pending}</span>
 }
 
 function DockTab({
@@ -235,6 +235,7 @@ function DockTab({
         aria-selected={active}
         aria-keyshortcuts={canClose ? 'Delete Control+W' : undefined}
         tabIndex={active ? 0 : -1}
+        data-tooltip-focus="off"
         data-tooltip-title={label}
         data-tooltip-desc={failed ? 'Failed to load' : undefined}
         data-tooltip-hint={
@@ -267,8 +268,9 @@ function DockTab({
           title={`Close ${label} (Delete)`}
           onClick={close}
           className={cn(
-            'flex size-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-[opacity,color,background] outline-none group-hover:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/80',
-            active ? 'opacity-100' : 'opacity-0'
+            'flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-[opacity,color,background] outline-none group-hover:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/80',
+            // A tight strip takes this room before it cuts a name.
+            active ? 'shrink-0 opacity-100' : 'min-w-0 shrink-[999] overflow-hidden opacity-0'
           )}
         >
           <IconX className="size-3" />
@@ -601,7 +603,7 @@ function EmptyPaneBody() {
       actions={
         <Button size="sm" variant="outline" aria-label="Open command palette" onClick={openCommandPalette}>
           Open a panel
-          <kbd className="font-sans text-xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
+          <kbd className="font-sans text-2xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
         </Button>
       }
     />
