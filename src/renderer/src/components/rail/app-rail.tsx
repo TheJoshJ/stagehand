@@ -467,7 +467,8 @@ function useFittingEntries(key: string, footerCount: number, dividers: number) {
     ro.observe(list)
     for (const el of items) ro.observe(el)
     return () => ro.disconnect()
-  }, [key, footerCount, dividers])
+    // `compact` changes the button sizes, so measure again before anything is painted.
+  }, [key, footerCount, dividers, compact])
   return { listRef, compact, ...fit }
 }
 
