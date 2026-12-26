@@ -675,7 +675,7 @@ function ChatView({
             </div>
           )}
           <form
-            className="flex gap-1.5"
+            className="flex items-center gap-1.5"
             onSubmit={(e) => {
               e.preventDefault()
               void send()
