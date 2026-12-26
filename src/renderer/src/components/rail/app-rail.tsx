@@ -36,7 +36,7 @@ const RAIL_ITEM =
 
 function RailCaption({ children }: { children: React.ReactNode }) {
   return (
-    <span aria-hidden className="line-clamp-2 w-full px-1 text-center text-2xs leading-[15px] font-medium tracking-[-0.01em] break-words">
+    <span aria-hidden className="line-clamp-2 w-full px-0.5 text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
       {children}
     </span>
   )

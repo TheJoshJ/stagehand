@@ -81,8 +81,8 @@
   --font-sans: 'Figtree Variable', sans-serif;
   --font-display: 'Figtree Variable', sans-serif;
   /*
-   * Type scale: 12 (2xs) ticks, keycaps, counters and rail labels only; 13 (xs) details and
-   * controls; 14 (sm) chat, tabs and row titles; 16 (base) titles; 20 (lg) figures.
+   * Type scale: 12 (2xs) ticks, keycaps and counters only; 13 (xs) details, controls and
+   * rail labels; 14 (sm) chat, tabs and row titles; 16 (base) titles; 20 (lg) figures.
    */
   --text-2xs: 12px;
   --text-2xs--line-height: 1.35;

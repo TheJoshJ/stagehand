@@ -187,8 +187,7 @@ const WIDE_PX = 340
 /** In a pane too short to stack them, from here, with smaller figures. */
 const COMPACT_PX = 280
 
-/** Sentences start at the top, so side by side they share a baseline whether or not a button follows. */
-const GROUP_EMPTY = 'flex-1 justify-start'
+const GROUP_EMPTY = 'flex-1'
 
 /** One reading: label left, figure right, so every number in a column shares an edge. */
 function StatRow({ label, stat, compact }: { label: string; stat: StatValue; compact: boolean }) {
@@ -465,7 +464,7 @@ export function StatsPanel() {
                 {obsUp ? (
                   rows(output)
                 ) : obsPanelVisible || !(obs?.error || obs?.status === 'connecting') ? (
-                  <EmptyState inline className={GROUP_EMPTY} title={<><ConnectObsLink /> to see bitrate, FPS and dropped frames.</>} />
+                  <EmptyState inline className={GROUP_EMPTY} title={<><ConnectObsLink /> to see bitrate and FPS.</>} />
                 ) : (
                   <div className="flex flex-1 flex-col [&>div]:justify-start [&>div]:px-3 [&>div]:py-4">
                     <ObsDisconnected panelId="stats" />
