@@ -412,7 +412,7 @@ export function PluginDetail({
                 </>
               )}
             </div>
-            {item.description && tab === 'about' && (
+            {item.description && !fills && (
               <p className="mt-1 max-w-4xl text-sm @max-2xl:-ml-[72px] leading-relaxed text-foreground/85">{item.description}</p>
             )}
           </div>
@@ -426,10 +426,10 @@ export function PluginDetail({
                   Finish setup
                 </Button>
               )}
-              {canOpen && (
+              {canOpen && !unfinished && (
                 <Button size="sm" variant="outline" onClick={() => openPanel(appPanelId(`plugin:${plugin.id}`))}>
                   <IconExternalLink />
-                  {unfinished && plugin.manifest.setupUi ? 'Open in workspace' : 'Open panel'}
+                  Open panel
                 </Button>
               )}
               {update && (
@@ -538,7 +538,6 @@ export function PluginDetail({
             <PluginHotkeysSection plugin={plugin} />
           </section>
           <aside className="flex flex-col gap-4">
-            <p className="text-sm leading-5 text-muted-foreground">{item.description}</p>
             <AboutCard item={item} feeds={feeds} />
             {plugin.manifest.setupUi && (
               <Button variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => setShowPluginPage(true)}>

@@ -200,7 +200,7 @@ export function PluginSettingsForm({ plugin }: { plugin: InstalledPluginView }) 
                 value={secrets[field.key] ?? ''}
                 onChange={(e) => setSecrets((s) => ({ ...s, [field.key]: e.target.value }))}
                 placeholder={saved ? 'Saved (leave blank to keep)' : (field.placeholder ?? '')}
-                className="font-mono text-xs placeholder:text-muted-foreground"
+                className="font-mono text-xs placeholder:font-sans placeholder:text-muted-foreground"
               />
               {saved && (
                 <Button
