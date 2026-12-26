@@ -25,6 +25,7 @@ import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SignInButton } from '@/components/stream/twitch-connect'
 import { COMMAND_PALETTE_SHORTCUT, openCommandPalette } from '@/components/dialogs/command-palette'
@@ -68,13 +69,11 @@ function CommandTrigger() {
       data-tooltip-desc="Jump to panels, apps, layouts & actions"
       data-tooltip-side="bottom"
       onClick={openCommandPalette}
-      className="app-no-drag group/cmd flex h-7 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-field px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:border-strong hover:bg-raised hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80"
+      className="app-no-drag group/cmd flex h-7 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-field pr-1 pl-2.5 text-xs text-muted-foreground transition-colors outline-none hover:border-strong hover:bg-raised hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80"
     >
       <IconSearch className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate text-left">Search panels, apps and actions</span>
-      <kbd className="font-sans text-2xs whitespace-nowrap">
-        {COMMAND_PALETTE_SHORTCUT}
-      </kbd>
+      <Kbd keys={COMMAND_PALETTE_SHORTCUT} />
     </button>
   )
 }

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { IconArrowsMove, IconSearch, IconStar } from '@tabler/icons-react'
 
 import { ScrollPane } from '@/components/ui/scroll-pane'
+import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import {
   BUILTIN_PANEL_LABELS,
@@ -129,7 +130,7 @@ export function WorkspaceStart() {
           >
             <IconSearch className="size-3.5" />
             Search everything
-            <kbd className="rounded-[3px] border border-strong px-1 font-sans text-2xs">{COMMAND_PALETTE_SHORTCUT}</kbd>
+            <Kbd keys={COMMAND_PALETTE_SHORTCUT} />
           </button>
           <span className="flex items-center gap-1.5">
             <IconArrowsMove className="size-3.5" />

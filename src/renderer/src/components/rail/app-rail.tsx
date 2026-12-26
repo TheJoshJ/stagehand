@@ -43,7 +43,7 @@ function RailCaption({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Where a panel is: a solid bar while it is on screen, a dot while it sits
+ * Where a panel is: a solid bar while it is on screen, a short one while it sits
  * behind another tab or in a popout window.
  */
 function RailMarker({ active }: { active: boolean }) {
@@ -52,7 +52,7 @@ function RailMarker({ active }: { active: boolean }) {
       aria-hidden
       className={cn(
         'absolute top-1/2 left-0 -translate-y-1/2 rounded-r-full',
-        active ? 'h-6 w-[3px] bg-foreground' : 'h-1.5 w-[3px] bg-muted-foreground'
+        active ? 'h-6 w-[3px] bg-foreground' : 'h-3 w-[3px] bg-muted-foreground'
       )}
     />
   )

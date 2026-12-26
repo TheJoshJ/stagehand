@@ -22,7 +22,7 @@ export function ConnectTwitchButton(props: Pick<React.ComponentProps<typeof Butt
 }
 
 /** The title bar's way to connect, whichever panels are open. Of the panes, only Controls repeats it. */
-export function SignInButton({ size }: { size?: 'xs' | 'sm' }) {
+export function SignInButton({ size = 'sm' }: { size?: 'xs' | 'sm' }) {
   return (
     <span className="app-no-drag mr-1.5 empty:hidden">
       <ConnectTwitchButton size={size} />

@@ -95,7 +95,7 @@ export function PluginRow({
   const error = installed?.enabled && installed.status === 'error'
   const upToDate = installed?.source.type === 'feed' && item.feed?.url === installed.source.feedUrl &&
     item.feed.lastSyncedAt && !item.feed.error && entry?.version === item.version
-  const status = installed && <PluginStatus plugin={installed} showUpdate={!managing} />
+  const status = installed && <PluginStatus plugin={installed} />
   const configurable = installed && hasSettings(installed)
   const action = !installed ? (
     <Button data-list-control="action" size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
@@ -161,14 +161,11 @@ export function PluginRow({
         </>
       ) : (
         <>
-          <p className={cn(
-            'max-w-[690px] text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85',
-            !installed && '@max-[1300px]:col-span-2'
-          )}>
+          <p className="max-w-[690px] text-sm leading-[18px] text-pretty wrap-anywhere text-foreground/85">
             {item.description || 'No description provided.'}
           </p>
           <span className="hidden text-xs wrap-anywhere text-muted-foreground @min-[1300px]:block" title={tags.join(', ')}>{tags[0] || '—'}</span>
-          <div className="text-xs @max-[1300px]:empty:hidden">{status}</div>
+          <div className="text-xs">{status}</div>
         </>
       )}
       <div className="relative grid grid-cols-1">{action}</div>

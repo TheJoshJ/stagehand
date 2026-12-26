@@ -18,6 +18,7 @@ import { toast } from '@/lib/toast'
 import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { navigateChoices } from '@/components/ui/tab-navigation'
 import { Input } from '@/components/ui/input'
 import { ScrollThumb } from '@/components/ui/scroll-pane'
@@ -390,9 +391,7 @@ export function PluginsView() {
         >
           <IconArrowLeft className="size-3.5 transition-transform duration-150 group-hover/exit:-translate-x-0.5" />
           {showDetail ? 'Back' : 'Workspace'}
-          <kbd className="rounded-[4px] border border-strong px-1 font-mono text-xs leading-[15px] font-normal text-muted-foreground">
-            Esc
-          </kbd>
+          <Kbd keys="Esc" />
         </button>
         <h1 className={cn('flex shrink-0 items-center pl-4 text-base font-semibold text-foreground', showDetail ? 'pr-2' : 'pr-5')}>
           Plugins

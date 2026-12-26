@@ -30,6 +30,7 @@ import {
 } from '@/lib/layout-tree'
 import { matchedAlias, matchParts } from '@/lib/match-parts'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
+import { Kbd } from '@/components/ui/kbd'
 import { railShortcut, useRailPanels } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
@@ -393,22 +394,10 @@ function useCommands(close: () => void): Command[] {
   ])
 }
 
-function Shortcut({ keys }: { keys: string }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1" aria-label={keys}>
-      {keys.split(/[+ ]/).map((key, i) => (
-        <kbd key={i} className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-strong bg-hover px-1 font-sans text-2xs font-medium text-foreground">
-          {key}
-        </kbd>
-      ))}
-    </span>
-  )
-}
-
 function FooterHint({ keys, children }: { keys: string; children: React.ReactNode }) {
   return (
     <span className="flex items-center gap-1.5">
-      <Shortcut keys={keys} />
+      <Kbd keys={keys} />
       {children}
     </span>
   )
@@ -577,7 +566,7 @@ function PaletteBody({
                         <span className="max-w-[42%] truncate text-xs text-muted-foreground"><Matched text={cmd.hint} query={query} /></span>
                       )}
                       {/* A column of its own, wide enough for three keys, so hints and keycaps each keep one edge. */}
-                      <span className="flex w-24 shrink-0 justify-end">{cmd.shortcut && <Shortcut keys={cmd.shortcut} />}</span>
+                      <span className="flex w-24 shrink-0 justify-end">{cmd.shortcut && <Kbd keys={cmd.shortcut} />}</span>
                     </div>
                   )
                 })}

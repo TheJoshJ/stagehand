@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconAlertCircle, IconAlertTriangle, IconDownload, IconPuzzle } from '@tabler/icons-react'
+import { IconAlertCircle, IconAlertTriangle, IconPuzzle } from '@tabler/icons-react'
 
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
@@ -46,24 +46,22 @@ export function PluginEnabledSwitch({ plugin, disabled, bare, onChange }: {
 }
 
 /** Keep runtime and setup states identical in lists, the page header and the About card. */
-export function PluginStatus({ plugin, showUpdate = false, compact = false }: {
+export function PluginStatus({ plugin, compact = false }: {
   plugin: InstalledPluginView
-  showUpdate?: boolean
   compact?: boolean
 }) {
   const status = installedStatus(plugin)
   const error = status === 'error'
   const setup = status === 'setup'
-  const update = showUpdate && !error && !setup ? plugin.pendingUpdate : null
-  const Icon = error ? IconAlertCircle : setup ? IconAlertTriangle : update ? IconDownload : null
+  const Icon = error ? IconAlertCircle : setup ? IconAlertTriangle : null
   const { dot, label } = PLUGIN_STATUS_STYLE[status]
 
   return (
-    <span className={cn('inline-flex items-center gap-1.5 align-middle', update && 'tabular-nums', error ? 'text-danger' : setup ? 'text-warn' : 'text-foreground')}>
+    <span className={cn('inline-flex items-center gap-1.5 align-middle', error ? 'text-danger' : setup ? 'text-warn' : 'text-foreground')}>
       <span aria-hidden className={cn('grid shrink-0 place-items-center', !compact && 'size-4')}>
         {Icon ? <Icon className="size-4" /> : <span className={cn('size-1.5 rounded-full', dot)} />}
       </span>
-      {update ? `v${update.version} available` : label}
+      {label}
     </span>
   )
 }

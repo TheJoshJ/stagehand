@@ -20,6 +20,7 @@ import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ScrollThumb } from '@/components/ui/scroll-pane'
 import { UserCard } from '@/components/chat/user-card'
@@ -603,7 +604,7 @@ function EmptyPaneBody() {
       actions={
         <Button size="sm" variant="outline" aria-label="Open command palette" onClick={openCommandPalette}>
           Open a panel
-          <kbd className="font-sans text-2xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
+          <Kbd keys={COMMAND_PALETTE_SHORTCUT} />
         </Button>
       }
     />

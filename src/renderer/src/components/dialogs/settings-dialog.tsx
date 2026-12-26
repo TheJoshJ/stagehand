@@ -10,6 +10,7 @@ import { useShell } from '@/state/shell'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { ScrollThumb } from '@/components/ui/scroll-pane'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -78,11 +79,7 @@ function KeyboardShortcuts() {
           <div key={label} className="flex min-h-11 items-center justify-between gap-4 py-2">
             <dt className="text-sm">{label}</dt>
             <dd className="flex shrink-0 gap-1">
-              {keys.map(key => (
-                <kbd key={key} className="inline-flex h-6 min-w-6 items-center justify-center rounded border border-strong bg-hover px-1.5 font-sans text-xs font-medium">
-                  {key}
-                </kbd>
-              ))}
+              {keys.map(key => <Kbd key={key} keys={key} />)}
             </dd>
           </div>
         ))}
