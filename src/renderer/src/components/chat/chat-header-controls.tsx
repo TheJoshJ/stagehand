@@ -109,7 +109,6 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
       <label className="flex cursor-pointer items-center justify-between gap-2 select-none">
         <span className="text-xs text-muted-foreground">Timestamps</span>
         <Switch
-          size="sm"
           checked={showChatTimestamps}
           onCheckedChange={(v) => setShowChatTimestamps(v)}
           aria-label="Show chat timestamps"
@@ -127,7 +126,6 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
                 {count > 0 && <span className="text-xs text-muted-foreground/80 tabular-nums">{count}</span>}
               </span>
               <Switch
-                size="sm"
                 checked={emoteProviders[key]}
                 onCheckedChange={(v) => setEmoteProvider(key, v)}
                 aria-label={`Show ${label} emotes`}

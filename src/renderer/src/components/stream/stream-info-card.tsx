@@ -150,11 +150,11 @@ export function StreamInfoCard() {
           }
         }}
       >
-        <div>
+        <div className={FIELD}>
           <FieldLabel
             htmlFor="stream-title"
-            // Short panes leave it to the heading right above, until the count has something to say.
-            className={cn(remaining > 20 && 'group-data-short/pane:sr-only')}
+            // Beside the field, the count goes under the name.
+            className={cn(FIELD_LABEL, '@[400px]:group-data-short/pane:flex-wrap @[400px]:group-data-short/pane:gap-0')}
             hint={remaining <= 20 ? <span className={cn(remaining <= 10 && 'text-warn')}>{remaining} left</span> : null}
           >
             Title

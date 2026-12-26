@@ -200,7 +200,6 @@ function RuleRow({
     <li className={cn('group/rule rounded-[5px] px-1.5 py-1', expanded && 'bg-[#181817]')}>
       <div className="flex min-w-0 items-center gap-2">
         <Switch
-          size="sm"
           checked={rule.enabled}
           onCheckedChange={(v) => onChange({ enabled: v })}
           aria-label={`${rule.label} highlight`}

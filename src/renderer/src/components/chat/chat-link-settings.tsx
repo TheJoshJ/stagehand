@@ -126,7 +126,6 @@ export function ChatLinkSettings() {
         <label className="flex cursor-pointer items-center justify-between gap-2">
           <span className="text-xs text-foreground/85">Safe Link Viewer</span>
           <Switch
-            size="sm"
             checked={safeLinkViewer}
             onCheckedChange={(v) => setSafeLinkViewer(v)}
             aria-label="Open clicked links in the Safe Link Viewer"

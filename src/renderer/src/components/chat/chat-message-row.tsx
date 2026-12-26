@@ -498,7 +498,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       role="article"
       data-message-id={msg.id}
       tabIndex={tabStop ? 0 : -1}
-      aria-label={`${tint ? `${tint.label}. ` : ''}${displayName}: ${msg.text}`}
+      aria-label={`${tint ? `${tint.label}. ` : ''}${displayName}${msg.replyTo ? `, replying to ${msg.replyTo.parentUserDisplayName}` : ''}${msg.deleted ? ', deleted' : ''}: ${msg.text}`}
       onKeyDown={onKeyDown}
       title={`Sent ${formatClock(msg.timestamp)}`}
       // Beside the pane, and only once the pointer rests: reading along never raises it.
@@ -510,9 +510,10 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         setMenuOpen(true)
       }}
       className={cn(
-        'group relative min-h-6 py-[0.24em] pr-3 leading-[1.45] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
-        // The left gutter holds the delete handle. Reply floats over the text, which keeps the full width.
+        'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
+        // Each gutter is as wide as the action it holds, so neither ever covers text: delete left, Reply right.
         readOnly || !ownRoom ? 'pl-3' : 'pl-8',
+        readOnly ? 'pr-3' : 'pr-[34px]',
         tint
           ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[30px]')
           : 'hover:bg-raised',
@@ -602,7 +603,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       {menuOpen && <ModerateMenu msg={msg} actions={actions} anchor={drag.handleRef} onClose={() => setMenuOpen(false)} />}
 
       {!readOnly && !drag.dragging && (
-        // Over the end of the first line, clear of the scrollbar.
+        // In the right gutter, clear of the scrollbar.
         <button
           type="button"
           tabIndex={-1}

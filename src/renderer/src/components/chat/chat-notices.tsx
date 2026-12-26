@@ -61,7 +61,7 @@ export function EmptyConnectPrompt() {
 
   return (
     <EmptyState
-      title="Your chat will appear here."
+      title="Connect Twitch to see your chat."
       actions={
         <form
           className="flex w-full max-w-[280px] flex-col gap-2"

@@ -572,7 +572,7 @@ function PaletteBody({
                       >
                         {cmd.icon}
                       </span>
-                      <span className="min-w-0 flex-1 truncate font-medium"><Matched text={cmd.label} query={query} />{alias && ' '}{alias && <span className="ml-1 text-xs font-normal text-muted-foreground"><Matched text={alias} query={query} /></span>}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium"><Matched text={cmd.label} query={query} />{alias && <span className="text-xs font-normal text-muted-foreground">{' '}<span className="ml-2">matches <Matched text={alias} query={query} /></span></span>}</span>
                       {cmd.hint && (
                         <span className="max-w-[42%] truncate text-xs text-muted-foreground"><Matched text={cmd.hint} query={query} /></span>
                       )}

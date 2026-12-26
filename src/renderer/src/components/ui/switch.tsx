@@ -2,21 +2,15 @@ import { Switch as SwitchPrimitive } from '@base-ui/react/switch'
 
 import { cn } from '@/lib/utils'
 
-function Switch({
-  className,
-  size = 'default',
-  ...props
-}: SwitchPrimitive.Root.Props & { size?: 'sm' | 'default' }) {
+/** One size everywhere. `size` does nothing: drop it here once obs-panel.tsx stops passing it. */
+function Switch({ className, size: _size, ...props }: SwitchPrimitive.Root.Props & { size?: 'sm' }) {
   return (
     <SwitchPrimitive.Root
       data-slot="switch"
-      data-size={size}
       className={cn(
         // The box is 24px tall for pointer accuracy; the visible track is the `before` layer inside it.
-        'peer group/switch relative inline-flex h-6 shrink-0 cursor-pointer items-center rounded-full outline-none',
-        'before:absolute before:inset-x-0 before:rounded-full before:transition-colors',
-        'data-[size=default]:-my-[3px] data-[size=default]:w-8 data-[size=default]:before:inset-y-[3px]',
-        'data-[size=sm]:-my-1 data-[size=sm]:w-7 data-[size=sm]:before:inset-y-1',
+        'peer group/switch relative -my-1 inline-flex h-6 w-7 shrink-0 cursor-pointer items-center rounded-full outline-none',
+        'before:absolute before:inset-x-0 before:inset-y-1 before:rounded-full before:transition-colors',
         'data-checked:before:bg-switch-on data-unchecked:before:bg-[#4a4a46] data-unchecked:hover:before:bg-[#57564f]',
         'focus-visible:before:ring-2 focus-visible:before:ring-ring/80 focus-visible:before:ring-offset-2 focus-visible:before:ring-offset-background',
         'data-disabled:cursor-not-allowed data-disabled:opacity-50',
@@ -26,12 +20,7 @@ function Switch({
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
-        className={cn(
-          'pointer-events-none relative block rounded-full shadow-sm ring-0 transition-transform',
-          'group-data-[size=default]/switch:size-3.5 group-data-[size=sm]/switch:size-3',
-          'translate-x-[2px] group-data-[size=default]/switch:data-checked:translate-x-4 group-data-[size=sm]/switch:data-checked:translate-x-3.5',
-          'bg-white'
-        )}
+        className="pointer-events-none relative block size-3 translate-x-[2px] rounded-full bg-white shadow-sm ring-0 transition-transform data-checked:translate-x-3.5"
       />
     </SwitchPrimitive.Root>
   )

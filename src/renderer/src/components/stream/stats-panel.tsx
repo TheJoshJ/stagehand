@@ -182,6 +182,9 @@ const CHART_FRAME_PX = 60
 /** Audience and OBS output sit side by side from here. */
 const WIDE_PX = 340
 
+/** Sentences start at the top, so side by side they share a baseline whether or not a button follows. */
+const GROUP_EMPTY = 'flex-1 justify-start'
+
 /** One reading: label left, figure right, so every number in a column shares an edge. */
 function StatRow({ label, stat }: { label: string; stat: StatValue }) {
   return (
@@ -208,12 +211,12 @@ function StatGroup({ title, children }: { title: string; children: React.ReactNo
 function ChatRateChart({ perMinute, minutes, plotPx }: { perMinute: number; minutes: ChatMinute[]; plotPx: number }) {
   const peak = Math.max(1, ...minutes.map((m) => m.count))
   return (
-    <section className="flex shrink-0 flex-col border-t border-border px-3 pt-1.5 pb-2.5 first:border-t-0">
-      <div className="flex h-6 shrink-0 items-baseline justify-between gap-3 leading-6">
+    <section className="flex shrink-0 flex-col border-t border-border px-3 pt-1 pb-2 first:border-t-0">
+      <div className="mb-2 flex h-5 shrink-0 items-baseline justify-between gap-3 leading-5">
         <h3 className="min-w-0 truncate text-xs font-semibold text-foreground">Chat messages per minute</h3>
         <span className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
           <span className="text-xs text-muted-foreground @max-[260px]:hidden">Last 60s</span>
-          <span className="text-base leading-6 font-semibold">{fmt(perMinute)}</span>
+          <span className="text-base leading-5 font-semibold">{fmt(perMinute)}</span>
         </span>
       </div>
       <div
@@ -277,7 +280,7 @@ function CustomizePopover({ labelled = false }: { labelled?: boolean }) {
             <span className="text-sm text-foreground">Hide viewers</span>
             <span className="text-xs text-muted-foreground">Stream without watching the number</span>
           </span>
-          <Switch size="sm" aria-label="Hide viewers" checked={!visible.viewers} onCheckedChange={(on) => setStat('viewers', !on)} />
+          <Switch aria-label="Hide viewers" checked={!visible.viewers} onCheckedChange={(on) => setStat('viewers', !on)} />
         </label>
         <div className="flex flex-col py-1">
           {STAT_CATALOG.filter((s) => s.id !== 'viewers').map((s) => (
@@ -286,7 +289,7 @@ function CustomizePopover({ labelled = false }: { labelled?: boolean }) {
               className="flex cursor-pointer items-center justify-between gap-3 px-3 py-[5px] hover:bg-hover"
             >
               <span className="truncate text-sm text-foreground/90">{s.label}</span>
-              <Switch size="sm" aria-label={s.label} checked={visible[s.id]} onCheckedChange={(on) => setStat(s.id, on)} />
+              <Switch aria-label={s.label} checked={visible[s.id]} onCheckedChange={(on) => setStat(s.id, on)} />
             </label>
           ))}
         </div>
@@ -432,7 +435,7 @@ export function StatsPanel() {
   }
 
   if (signedOut && !audience.length && !output.length) {
-    return <EmptyState title="Your chat rate will appear here." />
+    return <EmptyState title="Connect Twitch to see your chat rate." />
   }
 
   return (
@@ -443,7 +446,7 @@ export function StatsPanel() {
             {figures.length > 0 && (
               <StatGroup title="Audience">
                 {signedOut ? (
-                  <EmptyState inline className="flex-1" title="Viewers, followers and subscribers will appear here." />
+                  <EmptyState inline className={GROUP_EMPTY} title="Connect Twitch to see viewers, followers and subscribers." />
                 ) : (
                   rows(figures)
                 )}
@@ -454,9 +457,11 @@ export function StatsPanel() {
                 {obsUp ? (
                   rows(output)
                 ) : obsPanelVisible ? (
-                  <EmptyState inline className="flex-1" title="Bitrate, FPS and dropped frames will appear here." />
+                  <EmptyState inline className={GROUP_EMPTY} title="Bitrate, FPS and dropped frames will appear here." />
                 ) : (
-                  <ObsDisconnected panelId="stats" />
+                  <div className="flex flex-1 flex-col [&>div]:justify-start [&>div]:px-3 [&>div]:py-4">
+                    <ObsDisconnected panelId="stats" />
+                  </div>
                 )}
               </StatGroup>
             )}

@@ -158,7 +158,6 @@ export function ChatModesCard() {
             </label>
             {m.checked && m.extra && <div className="@max-[280px]:order-last @max-[280px]:mb-2 @max-[280px]:basis-full">{m.extra}</div>}
             <Switch
-              size="sm"
               id={`chat-mode-${m.key}`}
               aria-label={m.label}
               checked={m.checked}

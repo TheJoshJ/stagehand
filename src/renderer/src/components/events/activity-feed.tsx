@@ -66,16 +66,18 @@ const EventRow = React.memo(function EventRow({
   return (
     <div
       role="listitem"
-      className="group/event grid grid-cols-[minmax(0,560px)_auto] justify-start border-b border-border transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
+      // Wide panes: one line in fixed columns (name and event, message or recipients, time) that fill the pane.
+      className="group/event grid grid-cols-[minmax(0,560px)_auto] justify-start border-b @[720px]:grid-cols-[minmax(0,1fr)_auto] border-border transition-colors animate-in fade-in-0 duration-200 hover:bg-raised"
     >
-      <div className="min-w-0">
+      <div className="min-w-0 @[720px]:grid @[720px]:grid-cols-[16px_minmax(0,5fr)_minmax(0,6fr)] @[720px]:gap-x-2.5 @[720px]:pl-3">
         <button
           type="button"
           onClick={() => onDismiss(evt.id)}
           data-tooltip-title="Dismiss event (Ctrl+Z to undo)"
           className={cn(
-            'grid w-full grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
-            recipients.length > 0 && 'pb-0.5'
+            'grid w-full grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset @[720px]:-ml-3 @[720px]:w-auto @[720px]:grid-cols-subgrid @[720px]:items-start',
+            recipients.length > 0 && 'pb-0.5 @[720px]:pb-2',
+            recipients.length > 0 && !evt.message ? '@[720px]:col-span-2' : '@[720px]:col-span-full'
           )}
         >
           {/* The only colour in the row: type at a glance, grey once read. */}
@@ -84,8 +86,8 @@ const EventRow = React.memo(function EventRow({
             className={cn('mt-px size-4', acked ? 'text-muted-foreground/80' : 'text-[var(--tint-accent)]')}
             style={eventTintVars(evt.type)}
           />
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 @[720px]:contents">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span className={cn('max-w-full truncate text-sm font-semibold', acked ? 'text-muted-foreground' : 'text-foreground')}>
                 {name}
               </span>
@@ -97,7 +99,7 @@ const EventRow = React.memo(function EventRow({
             {evt.message && (
               <span
                 className={cn(
-                  'mt-px block text-sm break-words select-text',
+                  'mt-px block text-sm break-words select-text @[720px]:mt-0',
                   acked ? 'text-muted-foreground' : 'text-foreground/90'
                 )}
               >
@@ -107,7 +109,7 @@ const EventRow = React.memo(function EventRow({
           </span>
         </button>
         {recipients.length > 0 && (
-          <div className="pb-1 pl-[34px]">
+          <div className="pb-1 pl-[34px] @[720px]:col-start-3 @[720px]:pt-1.5 @[720px]:pl-0">
             <button
               type="button"
               aria-expanded={expanded}
@@ -321,7 +323,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           }
         />
       ) : !hasFeed ? (
-        <EmptyState title="Follows, subs, tips, rewards and raids will appear here." />
+        <EmptyState title="Connect Twitch to see follows, subs, tips and raids." />
       ) : (
         <EmptyState
           icon={<IconActivity />}
