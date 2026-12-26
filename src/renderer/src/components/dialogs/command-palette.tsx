@@ -32,7 +32,7 @@ import { matchedAlias, matchParts } from '@/lib/match-parts'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { Kbd } from '@/components/ui/kbd'
 import { panelFocusTarget, railShortcut, SETTINGS_SHORTCUT, useRailPanels } from '@/components/rail/rail-panels'
-import { useDashboard } from '@/state/dashboard'
+import { useDashboard, useIsLive } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { hasSettings, needsSetup } from '@/components/plugins/plugin-helpers'
@@ -136,6 +136,7 @@ export function openCommandPalette(): void {
 
 function useCommands(close: () => void, openPanel: OpenPanel): Command[] {
   const { apps, plugins, windowState, setPlugins } = useDashboard()
+  const live = useIsLive()
   const { openSettings, openPlugins, showPluginSettings, pluginsOpen } = useShell()
   const { panelsInTree, poppedOutPanels, popoutPanel, presets, applyPreset, locked, setLocked, setLayoutPicker } =
     useLayout()
@@ -255,8 +256,8 @@ function useCommands(close: () => void, openPanel: OpenPanel): Command[] {
 
     cmds.push(...popouts)
 
-    cmds.push(
-      {
+    if (live) {
+      cmds.push({
         id: 'action:marker',
         group: 'actions',
         label: 'Drop stream marker',
@@ -268,7 +269,10 @@ function useCommands(close: () => void, openPanel: OpenPanel): Command[] {
             .then((r) => (r.ok ? toast.success('Marker created') : toast.error('Could not create marker', r.error)))
             .catch((err) => toast.error('Could not create marker', errText(err)))
         }
-      },
+      })
+    }
+
+    cmds.push(
       {
         id: 'action:lock',
         group: 'actions',
@@ -377,6 +381,7 @@ function useCommands(close: () => void, openPanel: OpenPanel): Command[] {
     apps.apps,
     plugins.plugins,
     windowState.alwaysOnTop,
+    live,
     setPlugins,
     openSettings,
     openPlugins,

@@ -389,7 +389,11 @@ function ModerateMenu({
   }
   return (
     <Popover open onOpenChange={(open) => !open && onClose()}>
-      <PopoverContent anchor={anchor} align="start" className="flex w-56 flex-col gap-2 p-2 text-xs" aria-label={`Moderate ${name}`}>
+      <PopoverContent anchor={anchor} align="start" className="flex w-56 flex-col gap-2 p-2 text-xs" aria-label={`Actions for ${name}`}>
+        <Button variant="outline" size="sm" className="justify-start" onClick={() => act(() => actions.onReply(msg))}>
+          <IconArrowBackUp />
+          Reply
+        </Button>
         <Button variant="outline" size="sm" className="justify-start" disabled={msg.deleted} onClick={() => act(() => actions.onDelete(msg))}>
           <IconTrash className="text-danger" />
           {msg.deleted ? 'Message deleted' : 'Delete message'}

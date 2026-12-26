@@ -11,7 +11,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { useDashboard } from '@/state/dashboard'
+import { useIsLive } from '@/state/dashboard'
 import { Section } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -98,9 +98,7 @@ function Tile({
 
 export function QuickActionsCard() {
   const { busy, run } = useAction()
-  // Twitch refuses markers, shoutouts and ads while the channel is offline.
-  const { liveSince, streamInfo } = useDashboard()
-  const live = liveSince !== null || streamInfo.isLive
+  const live = useIsLive()
   const [panel, setPanel] = React.useState<Panel>(null)
   const [text, setText] = React.useState('')
   const [colorIdx, setColorIdx] = React.useState(0)
@@ -159,7 +157,7 @@ export function QuickActionsCard() {
   const panelBusy = busy === 'announce' || busy === 'shoutout'
 
   return (
-    <Section title="Quick actions" meta={!live && <span>Marker, Shoutout and ads work once you’re live</span>}>
+    <Section title="Quick actions" meta={!live && <span>Only Announce works offline</span>}>
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-3 gap-2">
           <Tile icon={IconBookmark} label="Marker" hint="Mark this moment in the recording" busy={busy === 'marker'} disabled={!live || busy === 'marker'} onClick={createMarker} />

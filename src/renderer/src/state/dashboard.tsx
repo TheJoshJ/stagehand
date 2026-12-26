@@ -445,3 +445,9 @@ export function useDashboard(): DashboardData {
   if (!ctx) throw new Error('useDashboard must be used inside <DashboardProvider>')
   return ctx
 }
+
+/** Twitch refuses markers, shoutouts and ads while the channel is offline. */
+export function useIsLive(): boolean {
+  const { liveSince, streamInfo } = useDashboard()
+  return liveSince !== null || streamInfo.isLive
+}

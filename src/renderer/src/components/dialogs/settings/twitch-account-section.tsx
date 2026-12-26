@@ -329,10 +329,10 @@ export function BroadcasterLogin() {
           </Button>
         </div>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
-          <dt className="text-muted-foreground">Chat connection</dt>
+          <dt className="text-muted-foreground">Chat</dt>
           <dd className="text-right">{{
-            'live-authenticated': 'Connected as broadcaster',
-            'live-readonly': 'Connected in read-only mode',
+            'live-authenticated': 'Full access as broadcaster',
+            'live-readonly': 'Read-only',
             connecting: 'Connecting…',
             disconnected: 'Disconnected',
             demo: 'Demo mode'

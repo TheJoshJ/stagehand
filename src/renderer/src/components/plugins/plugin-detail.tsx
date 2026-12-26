@@ -167,6 +167,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
   const [failed, setFailed] = React.useState<Set<string>>(() => new Set())
   const [selected, setSelected] = React.useState<string | null>(null)
   const [first, setFirst] = React.useState(0)
+  const [ratios, setRatios] = React.useState<Record<string, number>>({})
   const { shots, bundled } = pluginPreviews(item, failed)
   const urls = shots.map(shot => shot.url)
   const index = selected ? urls.indexOf(selected) : -1
@@ -186,6 +187,8 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
     )
   }
 
+  // Bundled previews differ in length: a row shows as much of each as its shortest one has. Enlarge shows it all.
+  const row = Math.min(...shots.map(({ url }) => ratios[url] ?? Infinity))
   const start = first % shots.length
   const visible = Array.from({ length: Math.min(3, shots.length) }, (_, i) => shots[(start + i) % shots.length])
 
@@ -207,7 +210,7 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
           </div>
         </div>
       )}
-      <div aria-live="polite" className={cn('grid items-start gap-4', visible.length === 3 && 'grid-cols-3', visible.length === 2 && 'grid-cols-2')}>
+      <div aria-live="polite" className={cn('grid gap-4', visible.length === 3 && 'grid-cols-3', visible.length === 2 && 'grid-cols-2')}>
         {visible.map(({ url, label }) => (
           <button
             key={url}
@@ -233,7 +236,10 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
               draggable={false}
               referrerPolicy="no-referrer"
               onError={() => setFailed(previous => new Set(previous).add(url))}
-              className={cn('h-auto w-full object-contain', bundled ? 'max-w-[304px] self-center' : 'my-auto max-h-[400px]')}
+              onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
+                setRatios(previous => ({ ...previous, [url]: naturalHeight / naturalWidth }))}
+              style={bundled && Number.isFinite(row) ? { aspectRatio: 1 / row } : undefined}
+              className={cn('h-auto w-full', bundled ? 'max-w-[304px] self-center object-cover object-top' : 'my-auto max-h-[400px] object-contain')}
             />
           </button>
         ))}
