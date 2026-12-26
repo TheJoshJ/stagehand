@@ -204,7 +204,7 @@ export function QuickActionsCard() {
                 <IconX />
               </Button>
             </div>
-            <Button type="submit" size="icon" disabled={!text.trim() || panelBusy} aria-label="Send">
+            <Button type="submit" variant="secondary" size="icon" disabled={!text.trim() || panelBusy} aria-label="Send">
               {panelBusy ? <Spinner className="text-current" /> : <IconSend />}
             </Button>
           </form>

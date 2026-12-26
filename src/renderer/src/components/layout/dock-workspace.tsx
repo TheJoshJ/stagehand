@@ -110,7 +110,7 @@ function Splitter({
             className={cn(
               'absolute transition-colors duration-150',
               isRow ? 'inset-y-0 left-[2px] w-[3px]' : 'inset-x-0 top-[2px] h-[3px]',
-              dragging ? 'bg-primary/60' : 'bg-transparent group-hover:bg-primary/60'
+              dragging ? 'bg-foreground/50' : 'bg-transparent group-hover:bg-foreground/30'
             )}
           />
         </div>
@@ -165,13 +165,13 @@ function DragOverlay() {
     <div className="pointer-events-none fixed inset-0 z-[70]">
       {t && (
         <div
-          className="absolute rounded-[3px] border border-primary/60 bg-primary/15 transition-[left,top,width,height] duration-75"
+          className="absolute rounded-[3px] border border-foreground/50 bg-foreground/10 transition-[left,top,width,height] duration-75"
           style={{ left: t.rect.left, top: t.rect.top, width: t.rect.width, height: t.rect.height }}
         />
       )}
       {t?.kind === 'pane' && t.caret && (
         <div
-          className="absolute rounded-[1px] bg-primary"
+          className="absolute rounded-[1px] bg-foreground"
           style={{ left: t.caret.left, top: t.caret.top, width: t.caret.width, height: t.caret.height }}
         />
       )}

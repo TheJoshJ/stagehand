@@ -241,7 +241,7 @@ export function useLinkHoverPreview(
 }
 
 const ACTION_BTN =
-  'flex h-6 shrink-0 items-center gap-1 rounded-[4px] border border-border bg-raised px-1.5 text-2xs font-medium text-muted-foreground transition-colors outline-none hover:border-strong hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring'
+  'flex h-6 shrink-0 items-center gap-1 rounded-[4px] border border-border bg-raised px-1.5 text-xs font-medium text-muted-foreground transition-colors outline-none hover:border-strong hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring'
 
 function PreviewActions({
   url,
@@ -287,13 +287,13 @@ function DomainLine({ data, url }: { data: LinkPreviewData | null; url: string }
   const resolved = data?.domain || original
   if (data?.redirected && resolved !== original) {
     return (
-      <span className="min-w-0 truncate text-2xs text-muted-foreground" title={data.finalUrl ?? resolved}>
+      <span className="min-w-0 truncate text-xs text-muted-foreground" title={data.finalUrl ?? resolved}>
         {original} <span className="font-medium text-[#fbbf24]">→ {resolved}</span>
       </span>
     )
   }
   return (
-    <span className="min-w-0 truncate text-2xs text-muted-foreground" title={data?.finalUrl ?? url}>
+    <span className="min-w-0 truncate text-xs text-muted-foreground" title={data?.finalUrl ?? url}>
       {data?.siteName && data.siteName.toLowerCase() !== resolved.toLowerCase() ? (
         <>
           <span className="text-foreground/75">{data.siteName}</span> · {resolved}
@@ -309,7 +309,7 @@ function PreviewImage({ src, className, alt }: { src: string; className: string;
   const [failed, setFailed] = React.useState(false)
   if (failed) {
     return (
-      <div className="flex h-16 w-full items-center justify-center gap-1.5 bg-[#090909] text-2xs text-muted-foreground/80">
+      <div className="flex h-16 w-full items-center justify-center gap-1.5 bg-[#090909] text-xs text-muted-foreground/80">
         <IconPhotoOff className="size-3.5" />
         Image unavailable
       </div>
@@ -346,7 +346,7 @@ const LinkPreviewCard = React.forwardRef<
     body = (
       <div className="flex h-9 items-center gap-2 px-2.5">
         <Spinner className="size-3" />
-        <span className="min-w-0 truncate text-2xs text-muted-foreground">{displayHost(url)}</span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground">{displayHost(url)}</span>
       </div>
     )
   } else if (!data.ok) {
@@ -391,7 +391,7 @@ const LinkPreviewCard = React.forwardRef<
               <div className="line-clamp-2 text-xs leading-snug font-semibold text-foreground">{data.title}</div>
             )}
             {data.description && (
-              <div className="line-clamp-2 text-2xs leading-snug text-muted-foreground">{data.description}</div>
+              <div className="line-clamp-2 text-xs leading-snug text-muted-foreground">{data.description}</div>
             )}
           </div>
         )}

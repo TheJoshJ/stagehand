@@ -123,7 +123,7 @@ export function StreamInfoCard() {
               >
                 <IconArrowBackUp />
               </Button>
-              <Button size="xs" onClick={() => void save()} title="Save (Ctrl+S)">
+              <Button size="xs" variant="secondary" onClick={() => void save()} title="Save (Ctrl+S)">
                 <IconDeviceFloppy />
                 Save
               </Button>

@@ -1,11 +1,13 @@
 import * as React from 'react'
 import {
   IconArrowBackUp,
+  IconBan,
   IconCornerDownRight,
   IconCrownFilled,
   IconDiamondFilled,
   IconGripVertical,
-  IconSword
+  IconSword,
+  IconTrash
 } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
@@ -13,6 +15,8 @@ import { formatClock, readableNameColor } from '@/lib/format'
 import { hexToRgba, type ChatHighlightRule } from '@/lib/chat-highlights'
 import { ChatMessageContent, type ChatLinkHoverHandlers } from '@/components/chat/chat-message-content'
 import { TwitchClipCards } from '@/components/chat/twitch-clip-card'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent } from '@/components/ui/popover'
 import type { ChatBadge, ChatMessage, EmoteInfo } from '@shared/types'
 
 export interface ChatModActions {
@@ -138,6 +142,8 @@ const MOD_STEPS: readonly ModStep[] = [
 const CANCEL_DX = -16
 const CANCEL_DY = 48
 const RAIL_RIGHT_PAD = 6
+/** Below this a press on the handle is a click, which opens the menu. */
+const DRAG_START_PX = 5
 
 interface DragGeometry {
   pointerId: number
@@ -189,7 +195,7 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
             <div
               key={step.label}
               className={cn(
-                'flex min-w-0 flex-1 items-center justify-center rounded-[3px] text-2xs font-bold tracking-[0.06em] uppercase transition-[background-color,color,box-shadow] duration-75',
+                'flex min-w-0 flex-1 items-center justify-center rounded-[3px] text-xs font-bold tracking-[0.06em] uppercase transition-[background-color,color,box-shadow] duration-75',
                 !isActive && !passed && 'bg-raised text-[#6f6e68]'
               )}
               style={
@@ -216,7 +222,7 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
       </div>
       <div
         className={cn(
-          'truncate px-0.5 text-2xs leading-[13px] font-semibold',
+          'truncate px-0.5 text-xs leading-[15px] font-semibold',
           view.cancelled && 'text-muted-foreground'
         )}
         style={activeStep ? { color: activeStep.kind === 'delete' ? '#d9a3a9' : activeStep.color } : undefined}
@@ -231,9 +237,11 @@ function ModRail({ geometry, view, msg }: { geometry: DragGeometry; view: DragVi
 function useDragToModerate(
   rowRef: React.RefObject<HTMLDivElement | null>,
   msg: ChatMessage,
-  actions: ChatModActions
+  actions: ChatModActions,
+  onClick: () => void
 ) {
   const geoRef = React.useRef<DragGeometry | null>(null)
+  const movedRef = React.useRef(false)
   const [geometry, setGeometry] = React.useState<DragGeometry | null>(null)
   const [view, setView] = React.useState<DragView | null>(null)
 
@@ -283,13 +291,17 @@ function useDragToModerate(
     }
     e.currentTarget.setPointerCapture(e.pointerId)
     geoRef.current = g
-    setGeometry(g)
-    setView(computeView(g, e.clientX, e.clientY))
+    movedRef.current = false
   }
 
   const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const g = geoRef.current
     if (!g || e.pointerId !== g.pointerId) return
+    if (!movedRef.current) {
+      if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) < DRAG_START_PX) return
+      movedRef.current = true
+      setGeometry(g)
+    }
     const next = computeView(g, e.clientX, e.clientY)
     setView((prev) =>
       prev && prev.zone === next.zone && prev.cancelled === next.cancelled && Math.abs(prev.x - next.x) < 1 ? prev : next
@@ -301,6 +313,7 @@ function useDragToModerate(
     if (!g || e.pointerId !== g.pointerId) return
     const final = computeView(g, e.clientX, e.clientY)
     end(e.currentTarget)
+    if (!movedRef.current) return onClick()
     if (final.cancelled) return
     const step = MOD_STEPS[final.zone]
     if (step.kind === 'delete') {
@@ -327,11 +340,66 @@ function useDragToModerate(
   }
 }
 
+/** Every moderation action for one message, by name; the same set the handle offers as a drag. */
+function ModerateMenu({
+  msg,
+  actions,
+  anchor,
+  onClose
+}: {
+  msg: ChatMessage
+  actions: ChatModActions
+  anchor: React.RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
+  const [banArmed, setBanArmed] = React.useState(false)
+  const name = msg.userDisplayName || msg.userName
+  const act = (fn: () => unknown) => {
+    onClose()
+    void fn()
+  }
+  return (
+    <Popover open onOpenChange={(open) => !open && onClose()}>
+      <PopoverContent anchor={anchor} align="start" className="flex w-56 flex-col gap-2 p-2 text-xs" aria-label={`Moderate ${name}`}>
+        <Button variant="outline" size="sm" className="justify-start" disabled={msg.deleted} onClick={() => act(() => actions.onDelete(msg))}>
+          <IconTrash className="text-danger" />
+          {msg.deleted ? 'Message deleted' : 'Delete message'}
+        </Button>
+        <div role="group" aria-label={`Time out ${name}`} className="flex items-center gap-1.5">
+          <span className="flex-1 pl-1 text-muted-foreground">Time out</span>
+          {MOD_STEPS.map(
+            (step) =>
+              step.kind === 'timeout' && (
+                <Button key={step.label} variant="outline" size="sm" className="w-10 px-0" onClick={() => act(() => actions.onTimeout(msg, step.seconds))}>
+                  {step.label}
+                </Button>
+              )
+          )}
+        </div>
+        <Button
+          variant={banArmed ? 'destructive' : 'outline'}
+          size="sm"
+          className="justify-start"
+          onClick={() => (banArmed ? act(() => actions.onBan(msg)) : setBanArmed(true))}
+        >
+          <IconBan className="text-danger" />
+          <span className="truncate">{banArmed ? `Confirm ban ${name}` : `Ban ${name}`}</span>
+        </Button>
+        <p className="border-t border-border px-1 pt-2 text-muted-foreground">Or drag the handle right to pick one.</p>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+const ROW_ACTION =
+  'hidden size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none group-focus-within:flex group-hover:flex hover:bg-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80'
+
 export const ChatMessageRow = React.memo(function ChatMessageRow({
   msg,
   actions,
   isReplyTarget,
   readOnly = false,
+  canModerate: ownRoom = true,
   showTimestamp = false,
   timeMark = false,
   highlight = null,
@@ -344,6 +412,8 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   isReplyTarget: boolean
   /** Watching chat without OAuth: hide reply/mod tools entirely. */
   readOnly?: boolean
+  /** Your own room: delete, time out and ban. */
+  canModerate?: boolean
   showTimestamp?: boolean
   /** First message of a new five-minute block: draws a time divider above it. */
   timeMark?: boolean
@@ -358,8 +428,9 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
 }) {
   const rowRef = React.useRef<HTMLDivElement>(null)
   const nameColor = readableNameColor(msg.color)
-  const canModerate = !readOnly && !msg.isBroadcaster
-  const drag = useDragToModerate(rowRef, msg, actions)
+  const canModerate = !readOnly && ownRoom && !msg.isBroadcaster
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const drag = useDragToModerate(rowRef, msg, actions, () => setMenuOpen(true))
   const displayName = msg.userDisplayName || msg.userName
   const tint = highlight && !msg.deleted && !isReplyTarget && !drag.dragging ? highlight : null
 
@@ -367,18 +438,20 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
     <div
       ref={rowRef}
       className={cn(
-        'group relative py-[0.24em] pr-3 leading-[1.45] transition-colors',
-        readOnly ? 'pl-3' : 'pl-[26px]',
+        'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors',
+        // Both gutters stay free for the row's actions, so hovering never covers or moves text.
+        readOnly ? 'pr-3 pl-3' : ownRoom ? 'pr-[30px] pl-[26px] @[400px]/chat:pr-[54px]' : 'pr-[30px] pl-3',
         tint
-          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly ? 'pl-[10px]' : 'pl-[24px]')
+          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[24px]')
           : 'hover:bg-raised',
+        menuOpen && 'bg-raised',
         isReplyTarget && 'bg-sky-400/[0.08]',
         drag.dragging && 'z-20 bg-raised select-none'
       )}
       style={tint ? { background: hexToRgba(tint.color, tint.opacity), borderLeftColor: tint.color } : undefined}
     >
       {msg.replyTo && (
-        <div className="flex min-w-0 items-center gap-1 pb-px text-[max(11px,0.84em)] text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-1 pb-px text-[round(max(12px,0.84em),1px)] text-muted-foreground">
           <IconCornerDownRight className="size-[1.15em] shrink-0" />
           <span className="shrink-0">Replying to</span>
           <span className="shrink-0 font-semibold text-muted-foreground">@{msg.replyTo.parentUserDisplayName}</span>
@@ -387,7 +460,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       )}
       <div className="break-words">
         {showTimestamp && (
-          <span className="mr-2 text-[max(11px,0.84em)] text-muted-foreground tabular-nums">
+          <span className="mr-2 text-[round(max(12px,0.84em),1px)] text-muted-foreground tabular-nums">
             {formatClock(msg.timestamp)}
           </span>
         )}
@@ -398,7 +471,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             e.stopPropagation()
             actions.onOpenUser(msg)
           }}
-          title={`View ${displayName}`}
+          title={`View ${displayName} · sent ${formatClock(msg.timestamp)}`}
           className="-my-[3px] inline-block max-w-full min-w-6 cursor-pointer truncate rounded-[3px] py-[3px] text-left align-bottom font-semibold text-muted-foreground decoration-current/60 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
           style={{ color: msg.deleted ? undefined : nameColor }}
         >
@@ -414,7 +487,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
               safeLinkViewer={safeLinkViewer}
               hover={linkHover}
             />
-            <span className="ml-1.5 inline-block text-[max(11px,0.84em)] no-underline">Deleted</span>
+            <span className="ml-1.5 inline-block text-[round(max(12px,0.84em),1px)] no-underline">Deleted</span>
           </span>
         ) : (
           <span className={cn('text-foreground/95', !drag.dragging && 'select-text')}>
@@ -430,43 +503,53 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       </div>
       {!msg.deleted && <TwitchClipCards text={msg.text} safeLinkViewer={safeLinkViewer} />}
 
-      {/* Drag-to-moderate handle (left gutter): click = delete, drag right = timeout → ban */}
+      {/* Left gutter: click for the moderation menu, or drag right through delete, timeouts and ban. */}
       {canModerate && (
         <button
           ref={drag.handleRef}
           type="button"
-          aria-label={`Moderate ${displayName}: click to delete, drag right to timeout or ban`}
-          title="Click: delete · Drag right: 1m → 10m → 1h → Ban · Esc cancels"
+          aria-label={`Moderate ${displayName}`}
+          aria-haspopup="dialog"
+          aria-expanded={menuOpen}
+          data-tooltip-title="Moderate"
+          data-tooltip-desc="Click for options, or drag right to delete, time out or ban"
           {...drag.handlers}
-          onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && !msg.deleted) {
-              e.preventDefault()
-              void actions.onDelete(msg)
-            }
+          onClick={(e) => {
+            // Pointer clicks arrive through pointerup; this is the keyboard and assistive tech.
+            if (e.detail === 0) setMenuOpen(true)
           }}
-          className={cn(
-            'absolute top-1/2 left-0 z-10 size-6 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-[4px] border border-strong bg-overlay text-muted-foreground shadow-sm outline-none hover:border-danger/60 hover:text-danger focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing',
-            drag.dragging ? 'flex border-danger/70 text-danger' : 'hidden group-hover:flex'
-          )}
+          className={cn(ROW_ACTION, 'absolute top-0 left-px cursor-grab touch-none active:cursor-grabbing', (drag.dragging || menuOpen) && 'flex bg-strong text-foreground')}
         >
-          <IconGripVertical className="size-3" />
+          <IconGripVertical className="size-4" />
         </button>
       )}
+      {menuOpen && <ModerateMenu msg={msg} actions={actions} anchor={drag.handleRef} onClose={() => setMenuOpen(false)} />}
 
       {!readOnly && !drag.dragging && (
-        <div className="absolute -top-3.5 right-2 z-10 hidden items-center rounded-md border border-strong bg-overlay p-0.5 shadow-lg group-focus-within:flex group-hover:flex">
-          {!showTimestamp && (
-            <time className="px-1.5 text-2xs text-muted-foreground tabular-nums">{formatClock(msg.timestamp)}</time>
+        <div className="absolute top-0 right-1 flex">
+          {canModerate && !msg.deleted && (
+            // Narrow panes keep the text width: there, delete is first in the moderation menu.
+            <span className="hidden @[400px]/chat:block">
+              <button
+                type="button"
+                aria-label="Delete message"
+                data-tooltip-title="Delete message"
+                onClick={() => void actions.onDelete(msg)}
+                className={cn(ROW_ACTION, 'hover:text-danger')}
+              >
+                <IconTrash className="size-3.5" />
+              </button>
+            </span>
           )}
           <button
             type="button"
             aria-label="Reply"
-            title="Reply"
+            data-tooltip-title="Reply"
             onClick={(e) => {
               e.stopPropagation()
               actions.onReply(msg)
             }}
-            className="flex size-6 items-center justify-center rounded-[4px] text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            className={ROW_ACTION}
           >
             <IconArrowBackUp className="size-3.5" />
           </button>
@@ -479,7 +562,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   if (!timeMark) return row
   return (
     <>
-      <div aria-hidden className="flex h-6 items-center gap-2 pr-3 pl-3 text-2xs text-muted-foreground tabular-nums select-none">
+      <div aria-hidden className="flex h-6 items-center gap-2 pr-3 pl-3 text-xs text-muted-foreground tabular-nums select-none">
         {formatClock(msg.timestamp)}
         <span className="h-px flex-1 bg-border" />
       </div>

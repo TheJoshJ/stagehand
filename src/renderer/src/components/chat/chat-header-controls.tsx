@@ -18,13 +18,14 @@ import {
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
+import { navigateChoices } from '@/components/ui/tab-navigation'
 import { ChatHighlightSettings } from '@/components/chat/chat-highlight-settings'
 import { ChatLinkSettings } from '@/components/chat/chat-link-settings'
 import { isValidTwitchLogin, normalizeTwitchLogin } from '@shared/twitch'
 import type { ChatConnectionStatus, EmoteCatalog, ThirdPartyEmoteProvider } from '@shared/types'
 
 function SizeLabel({ children }: { children: React.ReactNode }) {
-  return <span className="text-2xs text-muted-foreground">{children}</span>
+  return <span className="text-xs text-muted-foreground">{children}</span>
 }
 
 const STEP_BTN =
@@ -106,7 +107,7 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
         </div>
       </div>
       <label className="flex cursor-pointer items-center justify-between gap-2 select-none">
-        <span className="text-2xs text-muted-foreground">Timestamps</span>
+        <span className="text-xs text-muted-foreground">Timestamps</span>
         <Switch
           size="sm"
           checked={showChatTimestamps}
@@ -115,15 +116,15 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
         />
       </label>
       <div role="group" aria-label="Emotes" className="-mx-3 space-y-2 border-t border-border px-3 pt-2.5">
-        <span className="block text-2xs font-medium text-foreground/85 select-none">Emotes</span>
+        <span className="block text-xs font-medium text-foreground/85 select-none">Emotes</span>
         {EMOTE_PROVIDER_ROWS.map(({ id, label }) => {
           const key = EMOTE_PROVIDER_PREF[id]
           const count = providerCount(catalog, id)
           return (
             <label key={id} className="flex cursor-pointer items-center justify-between gap-2 select-none">
-              <span className="flex items-baseline gap-1.5 text-2xs text-muted-foreground">
+              <span className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
                 {label}
-                {count > 0 && <span className="text-2xs text-muted-foreground/80 tabular-nums">{count}</span>}
+                {count > 0 && <span className="text-xs text-muted-foreground/80 tabular-nums">{count}</span>}
               </span>
               <Switch
                 size="sm"
@@ -144,7 +145,7 @@ export function DisplaySettings({ catalog }: { catalog?: EmoteCatalog }) {
             setShowChatTimestamps(DEFAULT_SHOW_CHAT_TIMESTAMPS)
             for (const k of providerKeys) setEmoteProvider(k, DEFAULT_EMOTE_PROVIDERS[k])
           }}
-          className="rounded-[4px] px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          className="rounded-[4px] px-1.5 py-0.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
           Reset
         </button>
@@ -165,23 +166,24 @@ export function ChatSettingsControl({ catalog }: { catalog?: EmoteCatalog } = {}
         <IconAdjustmentsHorizontal className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent align="end" className={cn('p-0', tab === 'display' ? 'w-64' : 'w-80')}>
-        <div role="tablist" aria-label="Chat settings" className="flex h-8 items-stretch gap-3 border-b border-border px-3">
+        <div role="tablist" aria-label="Chat settings" onKeyDown={navigateChoices} className="flex h-8 items-stretch gap-3 border-b border-border px-3">
           {SETTINGS_TABS.map(({ id, label }) => (
             <button
               key={id}
               type="button"
               role="tab"
               aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
               onClick={() => setTab(id)}
               className={cn(
-                'relative text-xs font-medium outline-none transition-colors select-none focus-visible:text-foreground',
+                'relative text-xs font-medium outline-none transition-colors select-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
                 tab === id ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
               )}
             >
               {label}
               <span
                 aria-hidden
-                className={cn('absolute inset-x-0 -bottom-px h-px bg-foreground/80', tab === id ? 'opacity-100' : 'opacity-0')}
+                className={cn('absolute inset-x-0 -bottom-px h-0.5 bg-foreground', tab === id ? 'opacity-100' : 'opacity-0')}
               />
             </button>
           ))}
@@ -307,7 +309,7 @@ export function AddCreatorChatButton() {
             submit()
           }}
         >
-          <label htmlFor="open-creator-chat" className="text-2xs font-medium text-foreground/85 select-none">
+          <label htmlFor="open-creator-chat" className="text-xs font-medium text-foreground/85 select-none">
             Open creator chat
           </label>
           <div className="flex gap-1.5">
@@ -334,7 +336,7 @@ export function AddCreatorChatButton() {
             </Button>
           </div>
           {showError && (
-            <p className="text-2xs text-muted-foreground/80">Letters, numbers and underscores only (max 25).</p>
+            <p className="text-xs text-muted-foreground/80">Letters, numbers and underscores only (max 25).</p>
           )}
         </form>
       </PopoverContent>
@@ -343,13 +345,24 @@ export function AddCreatorChatButton() {
 }
 
 /** Connection dot, with its text once the pane header has room for it beside the tabs. */
-function ChatStatus({ tone, label }: { tone: ConnectionTone; label: string }) {
+function ChatStatus({ tone, label, full = false }: { tone: ConnectionTone; label: string; full?: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground" data-tooltip-title={label}>
       <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone])} />
-      <span className="hidden max-w-[180px] truncate @[400px]/pane:inline">{label}</span>
-      <span className="sr-only @[400px]/pane:hidden">{label}</span>
+      <span className={cn('truncate', !full && 'hidden max-w-[180px] @[400px]/pane:inline')}>{label}</span>
+      {!full && <span className="sr-only @[400px]/pane:hidden">{label}</span>}
     </span>
+  )
+}
+
+/** Names your channel under the tabs when the pane header is too narrow to. */
+export function ChatChannelBar() {
+  const { auth } = useDashboard()
+  const conn = connectionView(auth)
+  return (
+    <div className="flex h-7 shrink-0 items-center border-b border-border bg-panel px-2 @[400px]/chat:hidden">
+      <ChatStatus full tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
+    </div>
   )
 }
 
@@ -359,7 +372,10 @@ export function ChatHeaderActions() {
   const conn = connectionView(auth)
   return (
     <>
-      <ChatStatus tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
+      {/* Narrow panes name the channel in a bar of its own (see `ChatChannelBar`). */}
+      <span className="hidden min-w-0 @[400px]/pane:block">
+        <ChatStatus tone={conn.tone} label={statusLabel(conn.tone, conn.channel)} />
+      </span>
       <AddCreatorChatButton />
       <ChatSettingsControl catalog={emotes} />
     </>

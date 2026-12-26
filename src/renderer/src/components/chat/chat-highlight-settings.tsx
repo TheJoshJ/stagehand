@@ -123,7 +123,7 @@ function ColorEditor({
         ))}
         <label
           title="Custom color"
-          className="relative ml-auto flex size-4 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[3px] border border-dashed border-[#5a5955] text-2xs text-muted-foreground hover:border-foreground/60 hover:text-foreground"
+          className="relative ml-auto flex size-4 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[3px] border border-dashed border-[#5a5955] text-xs text-muted-foreground hover:border-foreground/60 hover:text-foreground"
         >
           +
           <input
@@ -148,7 +148,7 @@ function ColorEditor({
             className="h-1 min-w-0 flex-1 cursor-pointer"
             style={{ accentColor: color }}
           />
-          <span className="w-7 text-right text-2xs text-muted-foreground tabular-nums">{Math.round(opacity * 100)}%</span>
+          <span className="w-7 text-right text-xs text-muted-foreground tabular-nums">{Math.round(opacity * 100)}%</span>
         </div>
       )}
     </div>
@@ -332,7 +332,7 @@ export function ChatHighlightSettings() {
 
   return (
     <div className="flex flex-col">
-      <p className="px-3 pt-2 pb-1 text-2xs leading-snug text-muted-foreground/80">
+      <p className="px-3 pt-2 pb-1 text-xs leading-snug text-muted-foreground/80">
         First matching rule wins, top to bottom.
       </p>
       {rules.length === 0 ? (
@@ -362,7 +362,7 @@ export function ChatHighlightSettings() {
             setExpandedId(null)
             resetChatHighlightRules()
           }}
-          className="rounded-[4px] px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          className="rounded-[4px] px-1.5 py-0.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
           Reset
         </button>

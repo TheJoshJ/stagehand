@@ -3,8 +3,9 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * The one empty / signed-out / disconnected pattern: what is missing, why it
- * matters, and the action that fixes it. `inline` is for a section inside a pane.
+ * The one empty / signed-out / disconnected pattern: what appears here and, if
+ * the pane itself can fix it, the action. Without a description the title is a
+ * plain sentence. `inline` is for a section inside a pane.
  */
 export function EmptyState({
   icon,
@@ -37,11 +38,11 @@ export function EmptyState({
           {icon}
         </span>
       )}
-      <p className="text-sm font-semibold text-foreground">{title}</p>
+      <p className={cn('text-sm', description ? 'font-semibold text-foreground' : 'max-w-[320px] text-balance text-muted-foreground')}>{title}</p>
       {description && (
-        <p className="mt-1 max-w-[300px] text-xs leading-relaxed break-words text-muted-foreground">{description}</p>
+        <p className="mt-1 max-w-[300px] text-xs leading-relaxed text-balance break-words text-muted-foreground">{description}</p>
       )}
-      {actions && <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">{actions}</div>}
+      {actions && <div className="mt-3.5 flex empty:hidden flex-wrap items-center justify-center gap-2">{actions}</div>}
     </div>
   )
 }

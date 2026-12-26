@@ -118,7 +118,8 @@ function ChatLink({
       }}
       onMouseEnter={hover ? (e) => hover.onLinkEnter(href, e.currentTarget) : undefined}
       onMouseLeave={hover ? () => hover.onLinkLeave() : undefined}
-      className="cursor-pointer break-all text-[#7cc4fa] decoration-[#7cc4fa]/60 underline-offset-2 hover:text-[#a6d8ff] hover:underline"
+      // Padding grows the target to 24px without touching line height.
+      className="cursor-pointer py-[5px] break-all text-[#7cc4fa] decoration-[#7cc4fa]/60 underline-offset-2 hover:text-[#a6d8ff] hover:underline"
     >
       {display}
     </a>

@@ -16,6 +16,7 @@ import { EmotePicker, EmotePickerButton, pickerEmotes } from '@/components/chat/
 import {
   channelEmoteStore,
   channelStatusStore,
+  ChatChannelBar,
   enabledProviderList,
   toneOf,
   useChannelStatus
@@ -67,6 +68,8 @@ interface ChatViewProps {
   canModerate: boolean
   placeholder: string
   empty: React.ReactNode
+  /** Shown above the log. */
+  bar?: React.ReactNode
   sessionExpired: boolean
   sessionError?: string
   sendMessage: (text: string, replyParentMessageId?: string) => Promise<ActionResult>
@@ -85,6 +88,7 @@ function ChatView({
   canModerate,
   placeholder,
   empty,
+  bar,
   sessionExpired,
   sessionError,
   sendMessage,
@@ -479,15 +483,9 @@ function ChatView({
   }
 
   return (
-    <div ref={rootRef} aria-label={label} className="relative flex min-h-0 flex-1 flex-col bg-background">
-      <div
-        ref={logWrapRef}
-        className={cn(
-          'relative min-h-0 flex-1',
-          // Rows always offer drag-to-moderate when writable; hide it outside our own room.
-          !canModerate && '[&_button[aria-label^=Moderate]]:hidden!'
-        )}
-      >
+    <div ref={rootRef} aria-label={label} className="@container/chat relative flex min-h-0 flex-1 flex-col bg-background">
+      {bar}
+      <div ref={logWrapRef} className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
           onScroll={onScroll}
@@ -519,6 +517,7 @@ function ChatView({
                       actions={actions}
                       isReplyTarget={replyTo?.id === msg.id}
                       readOnly={readOnly}
+                      canModerate={canModerate}
                       showTimestamp={showChatTimestamps}
                       timeMark={!showChatTimestamps && startsTimeBlock(chat[item.index - 1], msg)}
                       highlight={matchChatHighlight(msg, chatHighlightRules, channel, viewerLogin)}
@@ -545,7 +544,7 @@ function ChatView({
             <IconArrowDown className="size-3.5" />
             Jump to latest
             {unseen > 0 && (
-              <span className="-mr-1 min-w-4 rounded-[3px] bg-foreground px-1 text-center text-2xs leading-4 text-background tabular-nums">
+              <span className="-mr-1 min-w-4 rounded-[3px] bg-foreground px-1 text-center text-xs leading-4 text-background tabular-nums">
                 {unseen > 99 ? '99+' : unseen}
               </span>
             )}
@@ -600,7 +599,7 @@ function ChatView({
             />
           )}
           {replyTo && (
-            <div className="mb-1.5 flex items-center gap-1.5 rounded-md border border-sky-400/25 bg-sky-400/[0.06] py-1 pr-1 pl-2 text-2xs">
+            <div className="mb-1.5 flex items-center gap-1.5 rounded-md border border-sky-400/25 bg-sky-400/[0.06] py-1 pr-1 pl-2 text-xs">
               <IconArrowDown className="size-3 shrink-0 rotate-[135deg] text-sky-300" />
               <span className="shrink-0 text-muted-foreground">Replying to</span>
               <span className="shrink-0 font-semibold text-foreground">@{replyTo.userDisplayName}</span>
@@ -657,12 +656,12 @@ function ChatView({
               onToggle={() => setPickerOpen((o) => !o)}
               buttonRef={emoteButtonRef}
             />
-            <Button type="submit" size="icon" className="size-9" disabled={!draft.trim() || sending || !connected} aria-label="Send message">
+            <Button type="submit" variant="secondary" size="icon" className="size-9" disabled={!draft.trim() || sending || !connected} aria-label="Send message">
               {sending ? <Spinner className="text-current" /> : <IconSend />}
             </Button>
           </form>
           {draft.length > MAX_MESSAGE - 60 && (
-            <div className="mt-1 px-0.5 text-right text-2xs text-muted-foreground/80 tabular-nums">
+            <div className="mt-1 px-0.5 text-right text-xs text-muted-foreground/80 tabular-nums">
               {draft.length}/{MAX_MESSAGE}
             </div>
           )}
@@ -720,6 +719,7 @@ export function ChatPanel() {
       canModerate
       placeholder={`Message as ${senderName}…`}
       empty={empty}
+      bar={(conn.channel || isDemo) && <ChatChannelBar />}
       sessionExpired={auth.mode === 'live' && auth.status === 'error'}
       sessionError={auth.error}
       sendMessage={sendPrimary}

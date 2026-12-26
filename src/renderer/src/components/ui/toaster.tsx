@@ -41,7 +41,7 @@ export function Toaster({ top = false }: { top?: boolean }) {
             <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-foreground">{t.title}</div>
               {t.description && (
-                <div className="mt-0.5 text-2xs leading-snug break-words text-muted-foreground">{t.description}</div>
+                <div className="mt-0.5 text-xs leading-snug break-words text-muted-foreground">{t.description}</div>
               )}
             </div>
             <button

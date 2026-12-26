@@ -28,7 +28,9 @@ import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
+import { ScrollPane } from '@/components/ui/scroll-pane'
 import { Spinner } from '@/components/ui/spinner'
+import { navigateChoices } from '@/components/ui/tab-navigation'
 import { applyPluginUpdate } from '@/components/plugins/plugin-actions'
 import { PLUGIN_STATUS_STYLE, needsSetup } from '@/components/plugins/plugin-helpers'
 import { PluginLogsView } from '@/components/plugins/plugin-logs'
@@ -297,7 +299,7 @@ function PluginSettingsSurface({
           <span className="max-w-[140px] truncate">{name}</span>
         </button>
         {plugin && (
-          <div role="tablist" aria-label={`${name} views`} className="flex shrink-0 items-stretch gap-4 pl-3.5">
+          <div role="tablist" aria-label={`${name} views`} onKeyDown={navigateChoices} className="flex shrink-0 items-stretch gap-4 pl-3.5">
             <FlatTab active={tab === 'settings'} onClick={() => setTab('settings')}>
               Settings
             </FlatTab>
@@ -312,12 +314,12 @@ function PluginSettingsSurface({
         <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-3">
           {plugin && status && (
             <span
-              className="mr-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground"
+              className="mr-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"
               title={plugin.status === 'error' && plugin.error ? plugin.error : status.label}
             >
               <span aria-hidden className={cn('size-1.5 rounded-full', status.dot)} />
               <span className="hidden @md:inline">{status.label}</span>
-              <span className="hidden font-mono text-2xs text-muted-foreground/80 @lg:inline">
+              <span className="hidden font-mono text-xs text-muted-foreground/80 @lg:inline">
                 v{plugin.manifest.version}
               </span>
             </span>
@@ -482,7 +484,7 @@ function LauncherTile({ app, status }: { app: LeftAppItem; status: LauncherStatu
           </span>
           {meta && (
             <span
-              className={cn('flex shrink-0 items-center gap-1.5 text-2xs leading-none', meta.text)}
+              className={cn('flex shrink-0 items-center gap-1.5 text-xs leading-none', meta.text)}
               title={status === 'error' ? 'Failed to load' : undefined}
             >
               <span aria-hidden className={cn('size-1.5 rounded-full', meta.dot)} />
@@ -564,7 +566,7 @@ export function AppsLauncher() {
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-background pr-2 pl-3.5">
         <h2 className="flex shrink-0 items-baseline gap-1.5 text-sm font-medium text-foreground">
           Apps
-          <span className="font-sans text-2xs font-normal tracking-normal text-muted-foreground/80 tabular-nums">
+          <span className="font-sans text-xs font-normal tracking-normal text-muted-foreground/80 tabular-nums">
             {apps.apps.length}
           </span>
         </h2>
@@ -598,7 +600,7 @@ export function AppsLauncher() {
           </div>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <span className="mr-1.5 hidden text-2xs text-muted-foreground/80 @[720px]:inline">
+          <span className="mr-1.5 hidden text-xs text-muted-foreground/80 @[720px]:inline">
             Drag any app to split
           </span>
           <Button size="xs" variant="ghost" onClick={openAddApp} aria-label="Add Website" title="Add Website">
@@ -618,7 +620,7 @@ export function AppsLauncher() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <ScrollPane>
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-3 pt-3 pb-5 @[520px]:px-4 @[520px]:pt-4">
           {visible.length === 0 ? (
             <div className="flex flex-col items-center gap-2.5 py-12 text-center">
@@ -647,7 +649,7 @@ export function AppsLauncher() {
             <LauncherSection count={visible.length}>{tiles(visible)}</LauncherSection>
           )}
         </div>
-      </div>
+      </ScrollPane>
     </div>
   )
 }

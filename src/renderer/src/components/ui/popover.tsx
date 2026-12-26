@@ -17,12 +17,13 @@ function PopoverContent({
   align = 'start',
   alignOffset = 0,
   side = 'bottom',
+  anchor,
   sideOffset = 4,
   initialFocus,
   ref,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & {
+  Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'anchor' | 'side' | 'sideOffset'> & {
     ref?: React.Ref<HTMLDivElement>
   }) {
   const [popupEl, setPopupEl] = React.useState<HTMLDivElement | null>(null)
@@ -52,6 +53,7 @@ function PopoverContent({
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         align={align}
+        anchor={anchor}
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}

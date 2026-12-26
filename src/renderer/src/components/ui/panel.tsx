@@ -31,7 +31,7 @@ export function ColumnHeader({
       <div className="flex h-9 items-center gap-2 px-3">
         {icon && <span className="flex text-muted-foreground [&_svg]:size-3.5">{icon}</span>}
         <h2 className="text-sm font-medium text-foreground">{title}</h2>
-        {meta && <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">{meta}</div>}
+        {meta && <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">{meta}</div>}
         <div className="ml-auto flex items-center gap-1">{actions}</div>
       </div>
       {children}
@@ -91,7 +91,7 @@ export function FieldLabel({
       >
         {children}
       </label>
-      {hint && <span className="text-2xs text-muted-foreground/80 tabular-nums">{hint}</span>}
+      {hint && <span className="text-xs text-muted-foreground/80 tabular-nums">{hint}</span>}
     </div>
   )
 }

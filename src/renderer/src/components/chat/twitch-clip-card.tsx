@@ -119,7 +119,7 @@ function ClipThumbnail({ clip }: { clip: TwitchClipPreview }) {
         <IconPlayerPlayFilled className="size-[15px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
       </span>
       {clip.durationSeconds != null && clip.durationSeconds > 0 && (
-        <span className="absolute right-[2px] bottom-[2px] rounded-[2px] bg-black/75 px-1 text-2xs leading-[14px] text-foreground tabular-nums">
+        <span className="absolute right-[2px] bottom-[2px] rounded-[2px] bg-black/75 px-1 text-xs leading-[15px] text-foreground tabular-nums">
           {formatDuration(clip.durationSeconds)}
         </span>
       )}

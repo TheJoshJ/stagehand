@@ -318,7 +318,7 @@ export function ChannelShelf({
             data-tooltip-title={notice.label}
             data-tooltip-desc={notice.desc}
             className={cn(
-              'h-6 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-2xs transition-colors outline-none',
+              'h-6 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-xs transition-colors outline-none',
               'hover:bg-raised focus-visible:ring-1 focus-visible:ring-ring',
               notice.tone === 'warn'
                 ? 'flex text-[#d9a75f] hover:text-[#ecc07a]'
@@ -341,7 +341,7 @@ export function ChannelShelf({
           data-tooltip-desc="Open the streamer’s chat tab whenever you switch channels"
           data-tooltip-hint="Click to toggle"
           className={cn(
-            'flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2 text-2xs transition-colors outline-none',
+            'flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs transition-colors outline-none',
             'focus-visible:ring-2 focus-visible:ring-ring/40',
             syncChat
               ? 'border-[#34332f] bg-raised text-foreground/90 hover:border-[#45443f]'
@@ -550,7 +550,7 @@ export function RailAvatar({
       </span>
       <span
         className={cn(
-          'block h-[14px] max-w-[56px] truncate text-2xs leading-[14px]',
+          'block h-[14px] max-w-[56px] truncate text-xs leading-[15px]',
           playing ? 'font-medium text-foreground' : 'text-muted-foreground group-hover:text-foreground/90'
         )}
       >

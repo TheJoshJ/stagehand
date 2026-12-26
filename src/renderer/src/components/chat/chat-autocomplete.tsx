@@ -177,7 +177,7 @@ export function ChatAutocompleteList({
                 {s.display}
               </span>
               {s.display.toLowerCase() !== s.login.toLowerCase() && (
-                <span className="min-w-0 truncate text-2xs text-muted-foreground/80">@{s.login}</span>
+                <span className="min-w-0 truncate text-xs text-muted-foreground/80">@{s.login}</span>
               )}
             </>
           ) : (

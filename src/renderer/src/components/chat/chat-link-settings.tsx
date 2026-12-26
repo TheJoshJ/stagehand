@@ -43,7 +43,7 @@ function TrustedSites() {
 
   return (
     <div className="space-y-1.5">
-      <div className="text-2xs text-muted-foreground">Trusted sites</div>
+      <div className="text-xs text-muted-foreground">Trusted sites</div>
       <form
         className="flex gap-1"
         onSubmit={(e) => {
@@ -69,12 +69,12 @@ function TrustedSites() {
         <button
           type="submit"
           disabled={!draft.trim()}
-          className="h-6 shrink-0 rounded-[5px] border border-border bg-raised px-2 text-2xs font-medium text-foreground/85 transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          className="h-6 shrink-0 rounded-[5px] border border-border bg-raised px-2 text-xs font-medium text-foreground/85 transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
           Add
         </button>
       </form>
-      {error && <p className="text-2xs text-danger">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
       {trustedPreviewHosts.length > 0 ? (
         <ul className="max-h-36 overflow-y-auto rounded-[5px] border border-border bg-raised py-0.5">
           {trustedPreviewHosts.map((host) => (
@@ -93,12 +93,12 @@ function TrustedSites() {
           ))}
         </ul>
       ) : (
-        <p className="rounded-[5px] border border-dashed border-border px-2 py-2 text-center text-2xs text-muted-foreground/80">
+        <p className="rounded-[5px] border border-dashed border-border px-2 py-2 text-center text-xs text-muted-foreground/80">
           No trusted sites. Nothing will preview.
         </p>
       )}
       <div className="flex items-center justify-between">
-        <span className="text-2xs text-muted-foreground/80 tabular-nums">
+        <span className="text-xs text-muted-foreground/80 tabular-nums">
           {trustedPreviewHosts.length} {trustedPreviewHosts.length === 1 ? 'domain' : 'domains'}
         </span>
         <button
@@ -108,7 +108,7 @@ function TrustedSites() {
             resetTrustedPreviewHosts()
             setError(null)
           }}
-          className="rounded-[4px] px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          className="rounded-[4px] px-1.5 py-0.5 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         >
           Reset defaults
         </button>
@@ -124,7 +124,7 @@ export function ChatLinkSettings() {
     <div className="space-y-3 p-3 select-none">
       <div className="space-y-1">
         <label className="flex cursor-pointer items-center justify-between gap-2">
-          <span className="text-2xs text-foreground/85">Safe Link Viewer</span>
+          <span className="text-xs text-foreground/85">Safe Link Viewer</span>
           <Switch
             size="sm"
             checked={safeLinkViewer}
@@ -132,14 +132,14 @@ export function ChatLinkSettings() {
             aria-label="Open clicked links in the Safe Link Viewer"
           />
         </label>
-        <p className="text-2xs leading-snug text-muted-foreground/80">
+        <p className="text-xs leading-snug text-muted-foreground/80">
           Open clicked links in an isolated, muted, no-cookie window. Ctrl+Click uses the other mode.
         </p>
       </div>
 
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-2xs text-foreground/85">Hover previews</span>
+          <span className="text-xs text-foreground/85">Hover previews</span>
           <div
             role="radiogroup"
             aria-label="Hover previews"
@@ -153,7 +153,7 @@ export function ChatLinkSettings() {
                 aria-checked={linkPreviewMode === m}
                 onClick={() => setLinkPreviewMode(m)}
                 className={cn(
-                  'px-2 text-2xs font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset',
+                  'px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset',
                   i > 0 && 'border-l border-border',
                   linkPreviewMode === m
                     ? 'bg-hover text-foreground'
@@ -166,12 +166,12 @@ export function ChatLinkSettings() {
           </div>
         </div>
         {linkPreviewMode === 'all' && (
-          <p className="text-2xs leading-snug text-muted-foreground/80">
+          <p className="text-xs leading-snug text-muted-foreground/80">
             Fetches page metadata directly from your connection.
           </p>
         )}
         {linkPreviewMode === 'off' && (
-          <p className="text-2xs leading-snug text-muted-foreground/80">No previews are fetched.</p>
+          <p className="text-xs leading-snug text-muted-foreground/80">No previews are fetched.</p>
         )}
       </div>
 

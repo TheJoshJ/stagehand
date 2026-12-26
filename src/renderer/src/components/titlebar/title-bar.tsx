@@ -72,7 +72,7 @@ function CommandTrigger() {
     >
       <IconSearch className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate text-left">Search panels, apps and actions</span>
-      <kbd className="font-sans text-2xs whitespace-nowrap">
+      <kbd className="font-sans text-xs whitespace-nowrap">
         {COMMAND_PALETTE_SHORTCUT}
       </kbd>
     </button>

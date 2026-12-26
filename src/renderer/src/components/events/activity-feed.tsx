@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { IconActivity, IconChevronDown, IconRefresh, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconActivity, IconChevronDown, IconPlayerPlay, IconChecks, IconFlask, IconTrash, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
 import { formatNumber, formatRelativeShort } from '@/lib/format'
@@ -12,7 +12,9 @@ import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { Column, ColumnHeader } from '@/components/ui/panel'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { TwitchConnectButton } from '@/components/stream/twitch-connect'
+import { ScrollPane } from '@/components/ui/scroll-pane'
+import { navigateChoices } from '@/components/ui/tab-navigation'
+import { PopoutSignInLink } from '@/components/stream/twitch-connect'
 import type { StreamEvent, StreamEventType } from '@shared/types'
 
 type FilterKey = 'all' | 'subs' | 'tips' | 'redemptions' | 'bits' | 'follows' | 'raids'
@@ -153,7 +155,7 @@ const EventRow = React.memo(function EventRow({
             }
           }}
         >
-          <IconRefresh />
+          <IconPlayerPlay />
         </Button>
       </div>
     </div>
@@ -283,6 +285,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
     <div
       role="tablist"
       aria-label="Event filter"
+      onKeyDown={navigateChoices}
       // Counts drop out before anything clips; past that the tabs wrap.
       className="@container flex flex-wrap items-stretch px-1.5"
     >
@@ -295,6 +298,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => setFilter(f.key)}
             className={cn(
               'relative inline-flex h-8 min-w-6 shrink-0 items-center justify-center gap-1 rounded-[4px] px-1.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
@@ -303,7 +307,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           >
             <span className="flex items-baseline gap-1">
             {f.label}
-            {count > 0 && f.key !== 'all' && <span className="hidden text-2xs font-normal text-muted-foreground leading-none tabular-nums @[380px]:inline">{count}</span>}
+            {count > 0 && f.key !== 'all' && <span className="hidden text-xs font-normal text-muted-foreground leading-none tabular-nums @[380px]:inline">{count}</span>}
             </span>
             <span
               aria-hidden
@@ -316,7 +320,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
   )
 
   const list = (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <ScrollPane>
       {visible.length > 0 ? (
         <div role="list">
           {visible.map((evt) => (
@@ -336,9 +340,8 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
       ) : !conn.channel && !isDemo ? (
         <EmptyState
           icon={<IconActivity />}
-          title="No activity yet"
-          description="Sign in and follows, subs, tips, rewards and raids arrive here as they happen."
-          actions={<TwitchConnectButton variant="outline" />}
+          title="Follows, subs, tips, rewards and raids appear here."
+          actions={<PopoutSignInLink />}
         />
       ) : (
         <EmptyState
@@ -359,7 +362,7 @@ export function ActivityFeed({ style, embedded = false }: { style?: React.CSSPro
           }
         />
       )}
-    </div>
+    </ScrollPane>
   )
 
   if (embedded) {

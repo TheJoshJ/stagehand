@@ -71,11 +71,11 @@ export function SlashCommandList({
         >
           <span className="shrink-0 font-semibold text-foreground">/{cmd.name}</span>
           {cmd.usage && (
-            <span className="min-w-0 shrink truncate font-mono text-2xs text-muted-foreground/80">{cmd.usage}</span>
+            <span className="min-w-0 shrink truncate font-mono text-xs text-muted-foreground/80">{cmd.usage}</span>
           )}
           <span
             className={cn(
-              'ml-auto min-w-0 shrink-[2] truncate pl-2 text-right text-2xs',
+              'ml-auto min-w-0 shrink-[2] truncate pl-2 text-right text-xs',
               i === activeIndex ? 'text-muted-foreground' : 'text-muted-foreground/80'
             )}
           >

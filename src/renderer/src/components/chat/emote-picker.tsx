@@ -2,6 +2,7 @@ import * as React from 'react'
 import { IconMoodSmile, IconSearch } from '@tabler/icons-react'
 
 import { cn } from '@/lib/utils'
+import { navigateChoices } from '@/components/ui/tab-navigation'
 import type { EmoteInfo, ThirdPartyEmoteProvider } from '@shared/types'
 
 const PROVIDER_ORDER: Record<EmoteInfo['provider'], number> = { '7tv': 0, bttv: 1, ffz: 2, twitch: 3 }
@@ -166,10 +167,10 @@ export function EmotePicker({
           spellCheck={false}
           className="h-8 min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/80"
         />
-        <span className="shrink-0 text-2xs text-muted-foreground/80 tabular-nums">{results.length}</span>
+        <span className="shrink-0 text-xs text-muted-foreground/80 tabular-nums">{results.length}</span>
       </div>
       {tabs.length > 1 && (
-        <div role="tablist" aria-label="Emote provider" className="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1">
+        <div role="tablist" aria-label="Emote provider" onKeyDown={navigateChoices} className="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1">
           {([{ id: 'all', label: 'All' }, ...tabs] as ReadonlyArray<{ id: PickerFilter; label: string }>).map(({ id, label }) => {
             const active = activeFilter === id
             const count = id === 'all' ? emotes.length : counts[id]
@@ -179,13 +180,15 @@ export function EmotePicker({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
+                onClick={(e) => {
                   setFilter(id)
-                  searchRef.current?.focus()
+                  // Arrow keys click too (detail 0): those keep focus on the tabs.
+                  if (e.detail) searchRef.current?.focus()
                 }}
                 className={cn(
-                  'flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-2xs font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring/60',
+                  'flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring/60',
                   active ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-raised hover:text-foreground'
                 )}
               >

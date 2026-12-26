@@ -61,7 +61,7 @@ function MetaLine({ items }: { items: Array<{ key: string; node: React.ReactNode
   const list = items.filter(Boolean) as Array<{ key: string; node: React.ReactNode; title?: string }>
   if (!list.length) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
       {list.map((it, i) => (
         <React.Fragment key={it.key}>
           {i > 0 && <span className="text-muted-foreground/80">·</span>}
@@ -77,7 +77,7 @@ function MetaLine({ items }: { items: Array<{ key: string; node: React.ReactNode
 function SectionLabel({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between px-3 pt-2.5 pb-1">
-      <span className="text-2xs font-semibold tracking-[0.1em] text-muted-foreground/80 uppercase">{children}</span>
+      <span className="text-xs font-semibold tracking-[0.1em] text-muted-foreground/80 uppercase">{children}</span>
       {right}
     </div>
   )
@@ -331,14 +331,13 @@ export function UserCard({
                   </Button>
                 ))}
                 <Button
-                  variant="destructive"
+                  variant={banArmed ? 'destructive' : 'outline'}
                   size="xs"
                   disabled={!!busy}
                   onClick={ban}
                   title={banArmed ? 'Click again to confirm ban' : 'Ban (click twice to confirm)'}
-                  className={cn(banArmed && 'border-[#c83232] bg-[#c83232] text-white hover:bg-[#c83232]/90')}
                 >
-                  {busy === 'ban' ? <Spinner className="size-3" /> : <IconBan />}
+                  {busy === 'ban' ? <Spinner className="size-3" /> : <IconBan className={cn(!banArmed && 'text-danger')} />}
                   {banArmed ? 'Confirm' : 'Ban'}
                 </Button>
                 <Button variant="ghost" size="xs" disabled={!!busy} onClick={() => void unban()}>
@@ -396,7 +395,7 @@ export function UserCard({
         <SectionLabel
           right={
             messages.length > 0 ? (
-              <span className="text-2xs text-muted-foreground/80 tabular-nums">{messages.length}</span>
+              <span className="text-xs text-muted-foreground/80 tabular-nums">{messages.length}</span>
             ) : undefined
           }
         >
@@ -423,8 +422,8 @@ export function UserCard({
               </div>
             ) : (
               messages.map((m) => (
-                <div key={m.id} className="group/hist relative flex gap-2 px-3 py-[3px] text-xs leading-[1.45] hover:bg-raised">
-                  <span className="shrink-0 pt-px text-2xs text-muted-foreground/80 tabular-nums">{formatClock(m.timestamp)}</span>
+                <div key={m.id} className="group/hist relative flex gap-2 py-[3px] pr-8 pl-3 text-xs leading-[1.45] hover:bg-raised">
+                  <span className="shrink-0 pt-px text-xs text-muted-foreground/80 tabular-nums">{formatClock(m.timestamp)}</span>
                   <span
                     className={cn(
                       'min-w-0 flex-1 break-words select-text',
@@ -439,7 +438,7 @@ export function UserCard({
                       safeLinkViewer={safeLinkViewer}
                       hover={preview.hover}
                     />
-                    {m.deleted && <span className="ml-1.5 text-2xs no-underline">(deleted)</span>}
+                    {m.deleted && <span className="ml-1.5 text-xs no-underline">(deleted)</span>}
                   </span>
                   {canModerate && !m.deleted && (
                     <button
@@ -447,7 +446,7 @@ export function UserCard({
                       aria-label="Delete message"
                       title="Delete message"
                       onClick={() => void deleteOne(m)}
-                      className="absolute top-0.5 right-2 hidden size-5 items-center justify-center rounded-[4px] border border-strong bg-overlay text-muted-foreground shadow-sm outline-none group-hover/hist:flex hover:border-[#c83232]/60 hover:bg-[#2a1716] hover:text-danger focus-visible:flex focus-visible:ring-1 focus-visible:ring-ring"
+                      className="absolute top-0 right-1 hidden size-6 items-center justify-center rounded-[4px] text-muted-foreground outline-none group-hover/hist:flex hover:bg-hover hover:text-danger focus-visible:flex focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       <IconTrash className="size-3" />
                     </button>

@@ -3,6 +3,7 @@ import {
   IconAlertTriangle,
   IconArrowUpCircle,
   IconBrandGithub,
+  IconDots,
   IconExternalLink,
   IconPlus,
   IconPuzzle,
@@ -16,9 +17,9 @@ import { AppIconView } from '@/lib/app-icons'
 import { hostFromUrl } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { PanelIcon } from '@/components/layout/panel-info'
-import { appPanelId, BUILTIN_PANEL_LABELS, BUILTIN_PANELS, type BuiltinPanelId } from '@/lib/layout-tree'
+import { appPanelId, BUILTIN_PANEL_LABELS, BUILTIN_PANELS, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
-import { dragJustEnded, useLayout } from '@/state/layout'
+import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -28,13 +29,13 @@ import { Spinner } from '@/components/ui/spinner'
 import { LATEST_RELEASE_URL } from '@shared/constants'
 import type { LeftAppItem, UpdateState } from '@shared/types'
 
-/** Icon over caption. Short windows (see `rail-tall`) drop the captions so every panel still fits. */
+/** Icon over caption, at every window size; what does not fit moves into the More menu. */
 const RAIL_ITEM =
-  'relative flex min-h-9 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-muted-foreground transition-colors outline-none rail-tall:py-1 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-[18px] [&>svg]:shrink-0'
+  'relative flex min-h-10 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-[18px] [&>svg]:shrink-0'
 
 function RailCaption({ children }: { children: React.ReactNode }) {
   return (
-    <span aria-hidden className="line-clamp-2 w-full text-center text-2xs leading-[13px] font-medium tracking-[-0.01em] break-words not-rail-tall:hidden">
+    <span aria-hidden className="line-clamp-3 w-full text-center text-xs leading-[15px] font-medium tracking-[-0.01em] break-words">
       {children}
     </span>
   )
@@ -271,7 +272,7 @@ function UpdateRailButton() {
           <button
             type="button"
             onClick={() => openRelease(update.releaseUrl!)}
-            className="flex items-center justify-center gap-1 self-center rounded-[4px] px-1 text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="flex items-center justify-center gap-1 self-center rounded-[4px] px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             Release notes
             <IconExternalLink className="size-3" />
@@ -288,21 +289,18 @@ function UpdateRailButton() {
         data-tooltip-title={version ? `Update to v${version}` : 'App update'}
         data-tooltip-desc={tooltip}
         data-tooltip-side="right"
-        className={cn(
-          'relative flex size-9 items-center justify-center overflow-hidden rounded-md text-foreground transition-colors outline-none',
-          'hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/60 data-popup-open:bg-hover',
-          '[&_svg]:size-[18px]'
-        )}
+        className={cn(RAIL_ITEM, 'text-foreground data-popup-open:bg-hover')}
       >
         <IconArrowUpCircle />
+        <RailCaption>Update</RailCaption>
         {indicator && (
           <span
             aria-hidden
-            className={cn('absolute top-1 right-1 size-2 rounded-[3px] ring-2 ring-panel', indicator)}
+            className={cn('absolute top-1 right-4 size-2 rounded-[3px] ring-2 ring-panel', indicator)}
           />
         )}
         {update.status === 'downloading' && (
-          <span aria-hidden className="absolute inset-x-1.5 bottom-1 h-[2px] overflow-hidden rounded-[1px] bg-[#3a3a38]">
+          <span aria-hidden className="absolute inset-x-1.5 bottom-0.5 h-[2px] overflow-hidden rounded-[1px] bg-[#3a3a38]">
             <span className="block h-full bg-foreground transition-[width] duration-300" style={{ width: `${progress}%` }} />
           </span>
         )}
@@ -312,7 +310,7 @@ function UpdateRailButton() {
           <span className="text-sm font-semibold text-foreground">
             Stagehand {version ? `v${version}` : 'update'}
           </span>
-          <span className="font-mono text-2xs text-muted-foreground">
+          <span className="font-mono text-xs text-muted-foreground">
             Current: v{update.currentVersion || '—'}
           </span>
         </div>
@@ -333,54 +331,109 @@ const descriptions: Record<BuiltinPanelId, string> = {
   'obs-outputs': 'Stream, record, save replays and control the virtual camera',
   stats: 'Viewers, bitrate, FPS and dropped frames'
 }
-function BuiltinPanelRailButton({
-  panelId,
-  label,
-  caption,
-  dragLabel,
-  description,
-  children
-}: {
-  panelId: BuiltinPanelId
+/** One thing the rail can open, drawn as a rail button or, when the window is too short, as a More menu row. */
+interface RailEntry {
+  key: string
   label: string
   caption: string
-  /** Label shown on the drag ghost / tab. */
-  dragLabel: string
-  description: string
-  children: React.ReactNode
-}) {
-  const { pluginsOpen } = useShell()
-  const { visiblePanels, panelsInTree, poppedOutPanels, openPanel, beginPanelDrag } = useLayout()
-  const isActive = !pluginsOpen && visiblePanels.has(panelId)
-  const isDocked = isActive || panelsInTree.has(panelId)
-  const isPoppedOut = !isDocked && Boolean(poppedOutPanels[panelId])
+  description?: string
+  hint?: string
+  icon: React.ReactNode
+  /** On screen now. */
+  active?: boolean
+  /** Open somewhere: on screen, behind a tab or in a popout. */
+  open?: boolean
+  badge?: string
+  failed?: boolean
+  /** Starts a new group: draws a divider above. */
+  divider?: boolean
+  onClick: () => void
+  onPointerDown?: (e: React.PointerEvent) => void
+  onContextMenu?: (e: React.MouseEvent) => void
+}
+
+/** Room the More button needs, including its gap. */
+const MORE_PX = 46
+
+/** How many entries fit above the More button, measured from the real buttons. */
+function useFittingEntries(key: string) {
+  const listRef = React.useRef<HTMLDivElement>(null)
+  const [fit, setFit] = React.useState({ count: Infinity, bottom: 0 })
+  React.useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const items = [...list.querySelectorAll<HTMLElement>('[data-rail-entry]')]
+    const measure = () => {
+      const bottoms = items.map((el) => el.offsetTop + el.offsetHeight)
+      const all = (bottoms.at(-1) ?? 0) <= list.clientHeight
+      const count = all ? Infinity : bottoms.filter((b) => b <= list.clientHeight - MORE_PX).length
+      const bottom = all || !count ? 0 : bottoms[count - 1]
+      setFit((prev) => (prev.count === count && prev.bottom === bottom ? prev : { count, bottom }))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(list)
+    for (const el of items) ro.observe(el)
+    return () => ro.disconnect()
+  }, [key])
+  return { listRef, ...fit }
+}
+
+function MoreMenu({ entries, top }: { entries: RailEntry[]; top: number }) {
+  const [open, setOpen] = React.useState(false)
+  const dragging = useDraggingPanelId()
+  // Dragging a panel out of the menu needs the workspace underneath.
+  React.useEffect(() => {
+    if (dragging) setOpen(false)
+  }, [dragging])
+  const active = entries.some((e) => e.active)
+  const present = entries.some((e) => e.open)
   return (
-    <div className="relative flex w-full shrink-0 justify-center px-1">
-      {(isDocked || isPoppedOut) && (
-        <RailMarker active={isActive} />
-      )}
-      <RailButton
-        label={label}
-        caption={caption}
-        description={description}
-        hint={isPoppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out'}
-        active={isActive}
-        aria-pressed={isActive}
-        onClick={() => !dragJustEnded() && openPanel(panelId)}
-        onPointerDown={(e) => beginPanelDrag(e, panelId, dragLabel)}
-      >
-        {children}
-      </RailButton>
+    <div className="absolute inset-x-0 px-1" style={{ top: top + 2 }}>
+      {present && <RailMarker active={active} />}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          aria-label={`More panels and apps (${entries.length})`}
+          data-tooltip-title="More"
+          data-tooltip-desc={entries.map((e) => e.label).join(', ')}
+          data-tooltip-side="right"
+          className={cn(RAIL_ITEM, 'data-popup-open:bg-hover data-popup-open:text-foreground')}
+        >
+          <IconDots />
+          <RailCaption>More</RailCaption>
+        </PopoverTrigger>
+        <PopoverContent side="right" align="end" sideOffset={8} className="flex max-h-(--available-height) w-60 flex-col overflow-y-auto p-1 select-none">
+          {entries.map((e, i) => (
+            <React.Fragment key={e.key}>
+              {e.divider && i > 0 && <Separator className="my-1" />}
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  e.onClick()
+                }}
+                onPointerDown={e.onPointerDown}
+                onContextMenu={e.onContextMenu}
+                className="flex h-8 w-full shrink-0 items-center gap-2.5 rounded-[5px] px-2 text-left text-sm text-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
+              >
+                {e.icon}
+                <span className="min-w-0 flex-1 truncate">{e.label}</span>
+                {(e.failed || e.badge || e.open) && (
+                  <span className={cn('shrink-0 text-xs', e.failed ? 'text-danger' : 'text-muted-foreground')}>
+                    {e.failed ? 'Failed to load' : e.badge || (e.active ? 'On screen' : 'Open')}
+                  </span>
+                )}
+              </button>
+            </React.Fragment>
+          ))}
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }
 
 const STREAM_PANELS = BUILTIN_PANELS.filter((id) => !id.startsWith('obs'))
 const OBS_PANELS = BUILTIN_PANELS.filter((id) => id.startsWith('obs'))
-
-function RailDivider() {
-  return <Separator className="my-1 w-8! shrink-0" />
-}
 
 export function AppRail() {
   const { apps, plugins, obs } = useDashboard()
@@ -440,18 +493,71 @@ export function AppRail() {
     }
   }
 
-  const builtin = (id: BuiltinPanelId) => (
-    <BuiltinPanelRailButton
-      key={id}
-      panelId={id}
-      label={id === 'player' ? 'Twitch Player' : id === 'stats' ? 'Stream Stats' : BUILTIN_PANEL_LABELS[id]}
-      caption={id === 'obs' ? 'OBS' : id === 'obs-audio' ? 'Mixer' : BUILTIN_PANEL_LABELS[id]}
-      dragLabel={BUILTIN_PANEL_LABELS[id]}
-      description={descriptions[id]}
-    >
-      <PanelIcon panelId={id} />
-    </BuiltinPanelRailButton>
-  )
+  /** The Plugins browser covers the dock, so nothing in it reads as "on screen". */
+  const presence = (panelId: DockPanelId) => {
+    const active = !pluginsOpen && visiblePanels.has(panelId)
+    const docked = active || panelsInTree.has(panelId)
+    const poppedOut = !docked && Boolean(poppedOutPanels[panelId])
+    return { active, open: docked || poppedOut, poppedOut }
+  }
+
+  const builtin = (id: BuiltinPanelId, i: number): RailEntry => {
+    const { active, open, poppedOut } = presence(id)
+    return {
+      key: id,
+      label: id === 'player' ? 'Twitch Player' : id === 'stats' ? 'Stream Stats' : BUILTIN_PANEL_LABELS[id],
+      caption: id === 'obs' ? 'OBS' : id === 'obs-audio' ? 'Mixer' : BUILTIN_PANEL_LABELS[id],
+      description: descriptions[id],
+      hint: poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out',
+      icon: <PanelIcon panelId={id} />,
+      active,
+      open,
+      divider: id.startsWith('obs') && i === 0,
+      onClick: () => !dragJustEnded() && openPanel(id),
+      onPointerDown: (e) => beginPanelDrag(e, id, BUILTIN_PANEL_LABELS[id])
+    }
+  }
+
+  const appEntry = (app: LeftAppItem, i: number): RailEntry => {
+    const panelId = appPanelId(app.id)
+    // A popped-out app lives in its own window: clicking focuses it (see `openPanel`).
+    const { active, open, poppedOut } = presence(panelId)
+    const failed = Boolean(apps.appErrors[app.id])
+    const badge = app.pluginId ? pluginBadges.get(app.pluginId) : undefined
+    const about = app.description ?? hostFromUrl(app.url)
+    return {
+      key: app.id,
+      label: app.name,
+      caption: app.name,
+      description: failed ? 'Failed to load' : badge ? `${about} · ${badge}` : about,
+      hint: poppedOut ? 'Open in popout window · Click to focus' : 'Drag to dock or pop out · Right-click for options',
+      icon: <AppIconView icon={app.icon} className="size-[18px]" />,
+      active,
+      open,
+      badge,
+      failed,
+      divider: i === 0,
+      onClick: () => onAppClick(app.id),
+      onPointerDown: (e) => beginPanelDrag(e, panelId, app.name),
+      onContextMenu: (e) => void onAppContextMenu(e, app)
+    }
+  }
+
+  const entries: RailEntry[] = [
+    ...STREAM_PANELS.map(builtin),
+    ...(obs?.configured ? OBS_PANELS.map(builtin) : []),
+    ...apps.apps.map(appEntry),
+    {
+      key: 'add-website',
+      label: 'Add Website',
+      caption: 'Add',
+      description: 'Pin a site to the rail',
+      icon: <IconPlus />,
+      divider: apps.apps.length === 0,
+      onClick: openAddApp
+    }
+  ]
+  const { listRef, count, bottom } = useFittingEntries(entries.map((e) => e.key + e.caption).join('|'))
 
   const onPluginsClick = () => {
     if (pluginsOpen) closePlugins()
@@ -461,86 +567,54 @@ export function AppRail() {
   return (
     <nav
       aria-label="Panels and apps"
-      className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5 rail-tall:w-[76px]"
+      className="flex w-[84px] shrink-0 flex-col items-center border-r border-border bg-panel py-1.5"
     >
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
-        {STREAM_PANELS.map(builtin)}
-        {obs?.configured && (
-          <>
-            <RailDivider />
-            {OBS_PANELS.map(builtin)}
-          </>
-        )}
-        <RailDivider />
-        {apps.apps.map((app) => {
-          const panelId = appPanelId(app.id)
-          // The Plugins browser covers the dock, so nothing in it reads as "on screen".
-          const isActive = !pluginsOpen && visiblePanels.has(panelId)
-          const isDocked = isActive || panelsInTree.has(panelId)
-          // Lives in a popout window: clicking focuses that window (see `openPanel`).
-          const isPoppedOut = !isDocked && Boolean(poppedOutPanels[panelId])
-          const hasError = Boolean(apps.appErrors[app.id])
-          const badge = app.pluginId ? pluginBadges.get(app.pluginId) : undefined
-          return (
-            <div key={app.id} className="relative flex w-full shrink-0 justify-center px-1">
-              {(isDocked || isPoppedOut) && (
-                <RailMarker active={isActive} />
-              )}
+      <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col gap-0.5 overflow-hidden">
+        {entries.map((e, i) => (
+          // Entries past the fold keep their place, unseen, so the fit can be measured again.
+          <div key={e.key} data-rail-entry className={cn('w-full shrink-0', i >= count && 'invisible')}>
+            {e.divider && <Separator className="mx-auto my-1 w-8!" />}
+            <div className="relative px-1">
+              {e.open && <RailMarker active={Boolean(e.active)} />}
               <RailButton
-                label={app.name}
-                caption={app.name}
-                description={
-                  hasError
-                    ? 'Failed to load'
-                    : badge
-                      ? `${app.description ?? hostFromUrl(app.url)} · ${badge}`
-                      : (app.description ?? hostFromUrl(app.url))
-                }
-                hint={
-                  isPoppedOut
-                    ? 'Open in popout window · Click to focus'
-                    : 'Drag to dock or pop out · Right-click for options'
-                }
-                active={isActive}
-                aria-pressed={isActive}
-                onClick={() => onAppClick(app.id)}
-                onPointerDown={(e) => beginPanelDrag(e, panelId, app.name)}
-                onContextMenu={(e) => void onAppContextMenu(e, app)}
+                label={e.label}
+                caption={e.caption}
+                description={e.description}
+                hint={e.hint}
+                active={e.active}
+                aria-pressed={e.onPointerDown ? Boolean(e.active) : undefined}
+                onClick={e.onClick}
+                onPointerDown={e.onPointerDown}
+                onContextMenu={e.onContextMenu}
               >
-                <AppIconView icon={app.icon} className="size-[18px]" />
+                {e.icon}
                 {/* Plugin-set counter/tag: neutral so it never reads as an error. */}
-                {badge && (
+                {e.badge && (
                   <span
                     aria-hidden
-                    className="absolute top-0 right-0.5 flex h-4 max-w-[30px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-2xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
+                    className="absolute top-0 left-1/2 ml-1.5 flex h-4 max-w-[34px] min-w-4 items-center justify-center overflow-hidden rounded-[3px] border border-strong bg-hover px-[3px] text-xs leading-none font-semibold whitespace-nowrap text-foreground tabular-nums ring-2 ring-panel select-none"
                   >
-                    {badge.length > 4 ? badge.slice(0, 4) : badge}
+                    {e.badge.slice(0, 4)}
                   </span>
                 )}
                 {/* Healthy apps stay quiet; only a failure earns a mark. */}
-                {hasError && (
-                  <span
-                    aria-hidden
-                    className="absolute right-1 bottom-1 size-1.5 rounded-[1px] bg-destructive ring-2 ring-panel"
-                  />
+                {e.failed && (
+                  <span aria-hidden className="absolute top-1 right-4 size-1.5 rounded-[1px] bg-destructive ring-2 ring-panel" />
                 )}
               </RailButton>
             </div>
-          )
-        })}
-        <div className="flex w-full shrink-0 justify-center px-1">
-          <RailButton label="Add Website" description="Pin a site to the rail" onClick={openAddApp}>
-            <IconPlus />
-          </RailButton>
-        </div>
+          </div>
+        ))}
+        {count < entries.length && <MoreMenu entries={entries.slice(count)} top={bottom} />}
       </div>
 
       <Separator className="my-1.5 w-8!" />
 
-      <div className="flex w-full flex-col items-center gap-0.5">
+      <div className="flex w-full flex-col items-center gap-0.5 px-1">
         {apps.manifestUrl && (
           <RailButton
             label="Sync Manifest"
+            caption="Sync"
             description={manifestSyncing ? 'Syncing…' : 'Pull the latest app list'}
             onClick={() => void syncManifest()}
             disabled={manifestSyncing}
@@ -548,10 +622,8 @@ export function AppRail() {
             <IconRefresh className={cn(manifestSyncing && 'animate-spin')} />
           </RailButton>
         )}
-        <div className="relative flex w-full shrink-0 justify-center px-1">
-          {pluginsOpen && (
-            <RailMarker active />
-          )}
+        <div className="relative w-full shrink-0">
+          {pluginsOpen && <span className="absolute inset-y-0 -left-1"><RailMarker active /></span>}
           <RailButton
             label="Plugins"
             caption="Plugins"
@@ -569,18 +641,16 @@ export function AppRail() {
             {pluginUpdates > 0 && (
               <span
                 aria-hidden
-                className="absolute top-0 right-0 rail-tall:right-2 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-2xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
+                className="absolute top-0 left-1/2 ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-foreground px-1 text-xs leading-none font-semibold text-background tabular-nums ring-2 ring-panel"
               >
                 {pluginUpdates}
               </span>
             )}
           </RailButton>
         </div>
-        <div className="flex w-full justify-center px-1">
-          <RailButton label="Settings" caption="Settings" description="Account, apps & updates" onClick={() => openSettings()}>
-            <IconSettings />
-          </RailButton>
-        </div>
+        <RailButton label="Settings" caption="Settings" description="Account, apps & updates" onClick={() => openSettings()}>
+          <IconSettings />
+        </RailButton>
         <UpdateRailButton />
       </div>
     </nav>

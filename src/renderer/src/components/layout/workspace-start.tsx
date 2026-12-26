@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { IconArrowsMove, IconLayoutDashboard, IconSearch } from '@tabler/icons-react'
 
+import { ScrollPane } from '@/components/ui/scroll-pane'
 import { cn } from '@/lib/utils'
 import {
   BUILTIN_PANEL_LABELS,
@@ -62,7 +63,7 @@ export function WorkspaceStart() {
     Object.keys(poppedOutPanels).length ? setLayoutPicker('choose') : startLayout(id)
 
   return (
-    <div className="@container flex min-h-0 flex-1 overflow-y-auto select-none">
+    <ScrollPane className="select-none">
       <div className="m-auto w-full max-w-[720px] px-6 py-8">
         <h1 className="text-lg font-semibold">Set up your workspace</h1>
         <p className="mt-1 text-sm text-muted-foreground">Start from a layout, or open one panel at a time.</p>
@@ -127,7 +128,7 @@ export function WorkspaceStart() {
           >
             <IconSearch className="size-3.5" />
             Search everything
-            <kbd className="rounded-[3px] border border-strong px-1 font-sans text-2xs">{COMMAND_PALETTE_SHORTCUT}</kbd>
+            <kbd className="rounded-[3px] border border-strong px-1 font-sans text-xs">{COMMAND_PALETTE_SHORTCUT}</kbd>
           </button>
           <span className="flex items-center gap-1.5">
             <IconArrowsMove className="size-3.5" />
@@ -135,6 +136,6 @@ export function WorkspaceStart() {
           </span>
         </div>
       </div>
-    </div>
+    </ScrollPane>
   )
 }

@@ -12,12 +12,13 @@ import {
 } from '@tabler/icons-react'
 import { OBS_OVERLAYS, type ObsCommand, type ObsInput, type ObsPanelId, type ObsState } from '@shared/obs'
 import { cn } from '@/lib/utils'
-import { formatNumber } from '@/lib/format'
+import { useStreamTimes } from '@/hooks/use-clock'
 import { useDashboard } from '@/state/dashboard'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Section } from '@/components/ui/panel'
+import { edgeFade, ScrollPane, useOverflow } from '@/components/ui/scroll-pane'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
@@ -34,8 +35,6 @@ function rank(order: string[], name: string) {
   const index = order.indexOf(name)
   return index < 0 ? Infinity : index
 }
-/** OBS timecodes look like `01:02:03.456`; the milliseconds are noise here. */
-const clock = (timecode: string | undefined) => timecode?.split('.')[0] || '00:00:00'
 
 export function ObsSettingsButton() {
   const { openSettings } = useShell()
@@ -81,12 +80,11 @@ function useOutputAction(obs: ObsState) {
 /** The stream itself: state, elapsed time and the one Go live / End stream control. */
 export function StreamOutput({ obs }: { obs: ObsState }) {
   const { confirm, pending, run, cancel } = useOutputAction(obs)
+  const { uptime } = useStreamTimes()
   const t = obs.telemetry
   if (!t) return null
   const action = t.streaming ? 'stopStream' : 'startStream'
   const armed = confirm === action
-  const dropped = t.droppedFrames ?? 0
-  const percent = t.totalFrames ? (dropped / t.totalFrames) * 100 : 0
   return (
     <section aria-label="Stream output" className="border-b border-border bg-panel p-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
@@ -96,12 +94,10 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
               <span aria-hidden className={cn('size-2 rounded-full', t.streaming ? 'bg-live' : 'bg-[#7a7972]')} />
               {t.streaming ? 'Live' : 'Offline'}
             </span>
-            {t.streaming && <span className="text-lg font-semibold text-foreground tabular-nums">{clock(t.streamTimecode)}</span>}
+            {t.streaming && <span className="text-lg font-semibold text-foreground tabular-nums">{uptime}</span>}
           </div>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
-            {t.streaming
-              ? `${t.bitrateKbps == null ? 'Measuring bitrate' : formatNumber(Math.round(t.bitrateKbps)) + ' kbps'} · ${formatNumber(dropped)} dropped (${percent.toFixed(1)}%)`
-              : obs.scene ? `Ready to start on ${obs.scene}` : 'Ready to start'}
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+            {t.streaming ? (obs.scene ? `Showing ${obs.scene}` : 'Streaming from OBS') : obs.scene ? `Ready to start on ${obs.scene}` : 'Ready to start'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -109,11 +105,11 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
           <Button
             size="lg"
             className="min-w-32 font-semibold"
-            variant={t.streaming ? 'destructive' : armed ? 'warning' : 'default'}
+            variant={t.streaming ? (armed ? 'destructive' : 'outline') : armed ? 'warning' : 'default'}
             disabled={pending !== undefined}
             onClick={() => void run(action)}
           >
-            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled /> : <IconBroadcast />}
+            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled className={cn(!armed && 'text-danger')} /> : <IconBroadcast />}
             {armed ? (t.streaming ? 'Confirm end' : 'Confirm go live') : t.streaming ? 'End stream' : 'Go live'}
           </Button>
         </div>
@@ -130,6 +126,7 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
 
 function Outputs({ obs }: { obs: ObsState }) {
   const { confirm, pending, run, cancel } = useOutputAction(obs)
+  const { recording } = useStreamTimes()
   const t = obs.telemetry
   if (!t) return null
   const hidden = obs.prefs.hideOutputs
@@ -157,7 +154,7 @@ function Outputs({ obs }: { obs: ObsState }) {
                   <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', paused ? 'bg-warn' : on ? 'bg-live' : 'bg-[#5a5955]')} />
                   <span className="truncate text-xs font-medium">{label}</span>
                   <span className={cn('ml-auto shrink-0 text-xs tabular-nums', paused ? 'text-warn' : on ? 'text-live' : 'text-muted-foreground')}>
-                    {paused ? 'Paused' : on ? (key === 'record' ? clock(t.recordTimecode) : 'On') : 'Off'}
+                    {paused ? 'Paused' : on ? (key === 'record' ? recording : 'On') : 'Off'}
                   </span>
                 </div>
                 <div className="flex shrink-0 gap-1.5 @[560px]:*:flex-1">
@@ -167,7 +164,7 @@ function Outputs({ obs }: { obs: ObsState }) {
                     : null}
                   <Button
                     size="sm"
-                    variant={armed ? 'warning' : 'outline'}
+                    variant={armed ? (on ? 'destructive' : 'warning') : 'outline'}
                     disabled={pending !== undefined}
                     aria-label={`${armed ? 'Confirm ' : ''}${on ? 'stop' : 'start'} ${label.toLowerCase()}`}
                     onClick={() => void run(action)}
@@ -219,7 +216,7 @@ function Scenes({ obs }: { obs: ObsState }) {
               )}
             >
               <span className="min-w-0 flex-1 truncate">{name}</span>
-              {current && <span className="flex shrink-0 items-center gap-1.5 text-2xs text-live"><span aria-hidden className="size-1.5 rounded-full bg-live" />Active</span>}
+              {current && <span className="flex shrink-0 items-center gap-1.5 text-xs text-live"><span aria-hidden className="size-1.5 rounded-full bg-live" />Active</span>}
             </button>
           )
         })}
@@ -257,7 +254,7 @@ function Channel({ input, vertical }: { input: ObsInput; vertical: boolean }) {
       {muted ? <IconVolumeOff /> : <IconVolume />}
     </Button>
   )
-  const label = <span className={cn('min-w-0 truncate text-xs font-medium', vertical && 'max-w-full')} title={name}>{name}</span>
+  const label = <span className={cn('min-w-0 text-xs font-medium', vertical ? 'flex h-8 w-full items-center justify-center text-center' : 'truncate')} title={name}>{vertical ? <span className="line-clamp-2 leading-4 break-words">{name}</span> : name}</span>
   const readout = (
     <span className={cn('shrink-0 text-xs whitespace-nowrap tabular-nums', muted ? 'text-warn' : 'text-muted-foreground')}>
       {muted ? 'Muted' : (value <= SILENT_DB ? '−∞' : value.toFixed(1)) + ' dB'}
@@ -305,6 +302,7 @@ function Mixer({ obs }: { obs: ObsState }) {
   const { vertical, pinned, hidden, scope, audio } = obs.prefs
   const box = useRef<HTMLDivElement>(null)
   const [edit,setEdit] = useState(false)
+  const sideways = useOverflow(box, 'x', edit)
   useEffect(() => window.stagehand.obs.onMeters(levels => {
     box.current?.querySelectorAll<HTMLElement>('[data-meter]').forEach(bar => {
       bar.style.setProperty('--level', String(levels[bar.dataset.meter!] || 0))
@@ -349,7 +347,7 @@ function Mixer({ obs }: { obs: ObsState }) {
           </label>
         </div>
       )) : (
-        <div ref={box} className={cn(vertical && inputs.length > 0 ? 'flex max-h-[460px] min-h-[260px] flex-1 gap-2 overflow-x-auto' : 'flex flex-col')}>
+        <div ref={box} style={edgeFade(sideways)} className={cn(vertical && inputs.length > 0 ? 'flex max-h-[460px] min-h-[260px] flex-1 gap-2 overflow-x-auto' : 'flex flex-col')}>
           {inputs.map(input => <Channel key={input.name} input={input} vertical={vertical} />)}
           {!inputs.length && (
             <EmptyState
@@ -375,12 +373,12 @@ export function ObsDisconnected({ inline }: { inline?: boolean }) {
     <EmptyState
       inline={inline}
       icon={inline ? undefined : <IconPlugConnectedX />}
-      title={connecting ? 'Connecting to OBS Studio…' : 'OBS Studio is not connected'}
-      description={obs?.error || (inline ? 'Connect it for bitrate, FPS and dropped frames.' : 'Connect it to go live, switch scenes and mix audio from here.')}
+      title={connecting ? 'Connecting to OBS Studio…' : inline && !obs?.error ? 'Bitrate, FPS and dropped frames appear here.' : 'OBS Studio is not connected'}
+      description={obs?.error || (inline ? undefined : 'Connect it to go live, switch scenes and mix audio from here.')}
       actions={
         <>
           {retry && <Button size="sm" variant="outline" onClick={() => window.stagehand.obs.connect().catch(failure)}>Try again</Button>}
-          <Button size="sm" variant={retry ? 'ghost' : 'outline'} onClick={openSettings}>{retry ? 'OBS settings' : 'Connect OBS'}</Button>
+          <Button size="sm" variant={inline ? 'link' : retry ? 'ghost' : 'outline'} onClick={openSettings}>{retry ? 'OBS settings' : 'Connect OBS'}</Button>
         </>
       }
     />
@@ -392,12 +390,10 @@ export function ObsPanel({ panelId }: { panelId: ObsPanelId }) {
   if (obs?.status !== 'connected') return <ObsDisconnected />
   const all = panelId === 'obs'
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto">
-      <div className={cn('flex min-h-full flex-col', obs.prefs.compact && '[&>section]:py-1.5')}>
-        {(all || panelId === 'obs-outputs') && <Outputs obs={obs} />}
-        {(all || panelId === 'obs-scenes') && <Scenes obs={obs} />}
-        {(all || panelId === 'obs-audio') && <Mixer obs={obs} />}
-      </div>
-    </div>
+    <ScrollPane className={cn(obs.prefs.compact && '[&>section]:py-1.5')}>
+      {(all || panelId === 'obs-outputs') && <Outputs obs={obs} />}
+      {(all || panelId === 'obs-scenes') && <Scenes obs={obs} />}
+      {(all || panelId === 'obs-audio') && <Mixer obs={obs} />}
+    </ScrollPane>
   )
 }

@@ -16,6 +16,7 @@ import type {
 import { EMPTY_STREAM_INFO, TWITCH_REDIRECT_URI } from '@shared/constants'
 import type { PluginsState } from '@shared/plugin-types'
 import { playActivityChime } from '@/lib/activity-sound'
+import { recordChat, resetChatRate } from '@/lib/chat-rate'
 import { isMainWindow } from '@/lib/window-context'
 import { toast } from '@/lib/toast'
 
@@ -100,6 +101,9 @@ interface DashboardData {
   obsTelemetry: ObsTelemetry | null
   /** True when the real broadcast is live (never true in demo mode). */
   isBroadcastLive: boolean
+  /** When the stream / recording started (epoch ms), `null` while stopped. Shown through `useStreamTimes`. */
+  liveSince: number | null
+  recordSince: number | null
   setApps: (state: AppsState) => void
   setAuth: (state: TwitchAuthState) => void
   setStreamInfo: (info: StreamInfo) => void
@@ -111,6 +115,21 @@ interface DashboardData {
 }
 
 const DashboardContext = React.createContext<DashboardData | null>(null)
+
+/** OBS polls land a few ms early or late; only a real jump (a restart or pause) moves the start time. */
+const START_DRIFT_MS = 1_000
+
+/** Start time behind an OBS `01:02:03.456` timecode, held steady between polls. */
+function useTimecodeStart(timecode: string | null, at: number): number | null {
+  const ref = React.useRef<number | null>(null)
+  const parts = timecode?.split(':').map(Number)
+  if (!parts || parts.length !== 3 || parts.some(Number.isNaN)) ref.current = null
+  else {
+    const start = at - ((parts[0] * 60 + parts[1]) * 60 + parts[2]) * 1000
+    if (ref.current === null || Math.abs(start - ref.current) > START_DRIFT_MS) ref.current = start
+  }
+  return ref.current
+}
 
 function appendUnique(list: ChatMessage[], msg: ChatMessage): ChatMessage[] {
   if (list.some((m) => m.id === msg.id)) return list
@@ -297,6 +316,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       .getChatHistory()
       .then((c) => {
         if (cancelled) return
+        if (channelChanged) resetChatRate()
         setChat((prev) => (channelChanged ? c.slice(-MAX_CHAT) : mergeSnapshot(prev, c.slice(-MAX_CHAT))))
       })
       .catch(() => {})
@@ -305,6 +325,16 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       cancelled = true
     }
   }, [api, twitchKey])
+
+  React.useEffect(() => recordChat(chat), [chat])
+
+  // Twitch's start time is what viewers see and the same in every window; OBS
+  // covers the moments before Twitch reports the stream.
+  const telemetry = obsState?.telemetry
+  const obsLiveSince = useTimecodeStart(telemetry?.streaming ? telemetry.streamTimecode : null, telemetry?.updatedAt ?? 0)
+  const recordSince = useTimecodeStart(telemetry?.recording ? telemetry.recordTimecode : null, telemetry?.updatedAt ?? 0)
+  const twitchLiveSince = streamInfo.isLive && streamInfo.startedAt ? Date.parse(streamInfo.startedAt) : NaN
+  const liveSince = Number.isFinite(twitchLiveSince) ? twitchLiveSince : obsLiveSince
 
   const isBroadcastLive = auth.mode === 'live' && auth.status === 'connected' && streamInfo.isLive
 
@@ -393,6 +423,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       obs: obsState,
       obsTelemetry: obsState?.telemetry ?? null,
       isBroadcastLive,
+      liveSince,
+      recordSince,
       setApps,
       setAuth,
       setStreamInfo,
@@ -402,7 +434,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       setUpdate,
       setPlugins
     }),
-    [ready, windowState, apps, auth, streamInfo, chatSettings, visibleEvents, dismissEvent, chat, emotes, update, plugins, obsState, isBroadcastLive, markChatDeleted]
+    [ready, windowState, apps, auth, streamInfo, chatSettings, visibleEvents, dismissEvent, chat, emotes, update, plugins, obsState, isBroadcastLive, liveSince, recordSince, markChatDeleted]
   )
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>

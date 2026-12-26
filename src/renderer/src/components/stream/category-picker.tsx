@@ -120,10 +120,10 @@ export function CategoryPicker({
         </div>
         <div role="listbox" aria-label="Categories" className="max-h-64 overflow-y-auto p-1">
           {!query.trim() && (
-            <p className="px-2 py-3 text-center text-2xs text-muted-foreground">Type to search</p>
+            <p className="px-2 py-3 text-center text-xs text-muted-foreground">Type to search</p>
           )}
           {query.trim() && !loading && results.length === 0 && (
-            <p className="px-2 py-3 text-center text-2xs text-muted-foreground">No categories found.</p>
+            <p className="px-2 py-3 text-center text-xs text-muted-foreground">No categories found.</p>
           )}
           {results.map((cat, i) => (
             <button

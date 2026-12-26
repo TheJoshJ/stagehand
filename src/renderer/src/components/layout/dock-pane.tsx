@@ -21,6 +21,7 @@ import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { edgeFade, useOverflow } from '@/components/ui/scroll-pane'
 import { UserCard } from '@/components/chat/user-card'
 import {
   ChannelChatHeaderActions,
@@ -157,7 +158,7 @@ function ActivityBadge() {
   const { events } = useDashboard()
   const pending = React.useMemo(() => events.filter((e) => !e.acknowledged).length, [events])
   if (!pending) return null
-  return <span className="min-w-4 rounded-[4px] bg-strong px-1 text-center text-2xs leading-4 font-semibold text-foreground tabular-nums">{pending}</span>
+  return <span className="min-w-4 rounded-[4px] bg-strong px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums">{pending}</span>
 }
 
 function DockTab({
@@ -230,7 +231,10 @@ function DockTab({
       <button
         type="button"
         role="tab"
+        id={`tab:${paneId}:${panelId}`}
         aria-selected={active}
+        aria-keyshortcuts={canClose ? 'Delete Control+W' : undefined}
+        tabIndex={active ? 0 : -1}
         data-tooltip-title={label}
         data-tooltip-desc={failed ? 'Failed to load' : undefined}
         data-tooltip-hint={
@@ -245,7 +249,7 @@ function DockTab({
         {/* Healthy apps stay quiet; only a failure earns a mark. */}
         {failed && <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-destructive" />}
         {pluginBadge && (
-          <span className="max-w-[12ch] truncate text-2xs font-normal text-muted-foreground tabular-nums">
+          <span className="max-w-[12ch] truncate text-xs font-normal text-muted-foreground tabular-nums">
             {pluginBadge.length > 12 ? pluginBadge.slice(0, 12) : pluginBadge}
           </span>
         )}
@@ -256,8 +260,11 @@ function DockTab({
       {canClose ? (
         <button
           type="button"
+          data-tab-close
+          // One tab stop per strip: from the keyboard, Delete or Ctrl+W closes the focused tab.
+          tabIndex={-1}
           aria-label={`Close ${label}`}
-          title={`Close ${label}`}
+          title={`Close ${label} (Delete)`}
           onClick={close}
           className={cn(
             'flex size-6 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground transition-[opacity,color,background] outline-none group-hover:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/80',
@@ -282,7 +289,39 @@ function ClosePaneButton({ paneId }: { paneId: string }) {
   )
 }
 
+/** Arrow keys, Home and End move between a strip's tabs; Delete or Ctrl+W closes the focused one. */
+function onTabStripKeyDown(e: React.KeyboardEvent<HTMLElement>) {
+  const strip = e.currentTarget
+  const tab = (e.target as HTMLElement).closest<HTMLElement>('[role="tab"]')
+  if (!tab) return
+  if (e.key === 'Delete' || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'w')) {
+    const close = tab.parentElement?.querySelector<HTMLElement>('[data-tab-close]')
+    e.preventDefault()
+    if (!close || e.repeat) return
+    close.click()
+    // Keep the keyboard in this strip, on the tab that took over.
+    requestAnimationFrame(() => strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus())
+    return
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+  const tabs = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')]
+  const at = tabs.indexOf(tab)
+  const next =
+    e.key === 'ArrowRight' ? (at + 1) % tabs.length
+    : e.key === 'ArrowLeft' ? (at + tabs.length - 1) % tabs.length
+    : e.key === 'Home' ? 0
+    : e.key === 'End' ? tabs.length - 1
+    : -1
+  if (next < 0) return
+  e.preventDefault()
+  tabs[next].focus()
+  tabs[next].click()
+}
+
 function PaneHeader({ node }: { node: PaneNode }) {
+  const stripRef = React.useRef<HTMLDivElement>(null)
+  const sideways = useOverflow(stripRef, 'x', node.tabs.length > 0)
+  const label = usePaneLabel(node)
   const { locked, paneCount } = useLayout()
   const draggingPanel = useDraggingPanelId()
   const canClose = !locked
@@ -294,7 +333,14 @@ function PaneHeader({ node }: { node: PaneNode }) {
     >
       {node.tabs.length > 0 && (
         // Tabs give way first (shrink, then scroll); the actions never move over them.
-        <div role="tablist" className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+        <div
+          ref={stripRef}
+          role="tablist"
+          aria-label={`${label} pane tabs`}
+          onKeyDown={onTabStripKeyDown}
+          style={edgeFade(sideways)}
+          className="-mb-px flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+        >
           {node.tabs.map((tab) => (
             <DockTab
               key={tab}
@@ -404,7 +450,7 @@ function ViewerCardView({
         description={`Sign in once to view full chat history, mod actions and mod comments for @${userName}.`}
         actions={
           <>
-            <Button size="sm" disabled={signingIn} onClick={() => void signIn()}>
+            <Button size="sm" variant="outline" disabled={signingIn} onClick={() => void signIn()}>
               {signingIn ? <IconLoader2 className="animate-spin" /> : <IconBrandTwitch />}
               Sign in to Twitch
             </Button>
@@ -533,7 +579,7 @@ const PaneBody = React.memo(function PaneBody({
     ) : null
   }
   return (
-    <div role="tabpanel" hidden={!active} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
+    <div role="tabpanel" aria-labelledby={`tab:${paneId}:${panelId}`} hidden={!active} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
       <PanelBoundary panelId={panelId} active={active}>
         <BuiltinContent panelId={panelId} active={active} />
       </PanelBoundary>
@@ -554,7 +600,7 @@ function EmptyPaneBody() {
       actions={
         <Button size="sm" variant="outline" aria-label="Open command palette" onClick={openCommandPalette}>
           Open a panel
-          <kbd className="font-sans text-2xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
+          <kbd className="font-sans text-xs text-muted-foreground">{COMMAND_PALETTE_SHORTCUT}</kbd>
         </Button>
       }
     />
