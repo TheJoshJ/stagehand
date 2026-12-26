@@ -110,12 +110,12 @@ export function StreamOutput({ obs, showRecording = false }: {
           {armed && <Button size="lg" variant="ghost" onClick={cancel}>Cancel</Button>}
           <Button
             size="lg"
-            className="min-w-32 font-semibold"
+            className={cn('min-w-32 font-semibold', t.streaming && !armed && 'border-danger/45')}
             variant={t.streaming ? (armed ? 'destructive' : 'outline') : armed ? 'warning' : 'default'}
             disabled={pending !== undefined}
             onClick={() => void run(action)}
           >
-            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled className={cn(!armed && 'text-on-air')} /> : <IconBroadcast />}
+            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled className={cn(!armed && 'text-danger')} /> : <IconBroadcast />}
             {armed ? (t.streaming ? 'Confirm end' : 'Confirm go live') : t.streaming ? 'End stream' : 'Go live'}
           </Button>
         </div>

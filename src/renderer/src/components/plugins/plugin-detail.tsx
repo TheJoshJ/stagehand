@@ -553,7 +553,7 @@ export function PluginDetail({
           <section className="flex flex-col gap-4 rounded-md border border-border bg-panel p-5">
             <div className="border-b border-border pb-3">
               <h3 className="text-base font-semibold">Finish setup</h3>
-              <p className="mt-1 text-sm text-warn">Required to start {name} · {missingSettings(plugin).join(', ')}</p>
+              <p className="mt-1 text-sm text-warn">{missingSettings(plugin).length > 1 ? 'Fill in the required fields' : 'Fill in the required field'} to start {name}.</p>
             </div>
             <PluginSettingsForm plugin={plugin} />
             <PluginHotkeysSection plugin={plugin} />

@@ -600,7 +600,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             // Pointer clicks delete on pointerup; the keyboard and assistive tech get every action by name.
             if (e.detail === 0) setMenuOpen(true)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0.5 left-0.5 z-10 touch-none hover:text-danger', tint && 'left-0', drag.dragging && 'pointer-events-auto cursor-grabbing bg-strong text-danger opacity-100', menuOpen && 'pointer-events-auto bg-strong text-foreground opacity-100')}
+          className={cn(ROW_ACTION, 'absolute top-0.5 left-[3px] z-10 touch-none hover:text-danger', tint && 'left-px', drag.dragging && 'pointer-events-auto cursor-grabbing bg-strong text-danger opacity-100', menuOpen && 'pointer-events-auto bg-strong text-foreground opacity-100')}
         >
           <IconTrash className="size-3.5" />
         </button>

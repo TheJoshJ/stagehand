@@ -217,6 +217,8 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
   const activeInfo = channel ? channels.find((c) => loginOf(c) === channel) : undefined
   const isPrimaryActive = channel !== null && primary?.login === channel
   const activeLive = isPrimaryActive ? primaryLive : Boolean(activeInfo?.isLive)
+  /** Only a channel we have looked up can be called offline. */
+  const activeKnown = isPrimaryActive || Boolean(activeInfo)
   const activeLabel = activeInfo?.broadcasterName ?? (isPrimaryActive ? primary?.name : undefined) ?? channel
 
   return (
@@ -227,7 +229,7 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
           type="button"
           aria-expanded={showShelf}
           aria-controls={showShelf ? shelfId : undefined}
-          aria-label={channel ? `Switch channel (playing #${channel})` : 'Choose a channel'}
+          aria-label={channel ? `Switch channel (playing #${channel}${activeKnown ? (activeLive ? ', live' : ', offline') : ''})` : 'Choose a channel'}
           disabled={!channel}
           onClick={() => (shelfOpen ? setShelfOpen(false) : openShelf())}
           className={cn(
@@ -238,13 +240,15 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
         >
           {channel ? (
             <>
-              <span
-                aria-hidden
-                className={cn('size-1.5 shrink-0 rounded-full', activeLive ? 'bg-on-air' : 'bg-muted-foreground/35')}
-              />
               <span className="min-w-0 truncate text-sm font-medium text-foreground">
                 {activeLabel && activeLabel.toLowerCase() !== channel ? activeLabel : `#${channel}`}
               </span>
+              {activeKnown && (
+                <span className={cn('flex shrink-0 items-center gap-1.5 text-xs', activeLive ? 'font-medium text-on-air' : 'text-muted-foreground')}>
+                  {activeLive && <span aria-hidden className="size-1.5 rounded-full bg-on-air" />}
+                  {activeLive ? 'Live' : 'Offline'}
+                </span>
+              )}
               {showShelf ? (
                 <IconChevronUp className="size-3.5 shrink-0 text-muted-foreground" />
               ) : (
