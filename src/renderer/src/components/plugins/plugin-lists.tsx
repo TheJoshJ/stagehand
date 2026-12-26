@@ -2,7 +2,6 @@ import * as React from 'react'
 import {
   IconAlertCircle,
   IconAlertTriangle,
-  IconShield,
   IconChevronRight,
   IconDownload,
   IconPuzzle,
@@ -197,8 +196,7 @@ export function InstalledView({
 
   return (
     <div className="flex flex-col gap-3">
-      {pending.length > 0 && <UpdatesBar pending={pending} onRefresh={onRefresh} refreshing={refreshing} />}
-      <div className="flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums">
         <span>{installed.length} installed</span>
         <span aria-hidden>·</span>
         <span>{counts.running} running</span>
@@ -221,12 +219,15 @@ export function InstalledView({
             </span>
           </>
         )}
-        {pending.length === 0 && (
-          <Button size="sm" variant="ghost" className="ml-auto" disabled={refreshing} onClick={onRefresh}>
-            <IconRefresh className={cn(refreshing && 'animate-spin')} />
-            {refreshing ? 'Checking…' : 'Check for updates'}
-          </Button>
+        {pending.length > 0 && (
+          <>
+            <span aria-hidden>·</span>
+            <span className="inline-flex items-center gap-1 text-foreground">
+              <IconDownload className="size-3.5" /> {pending.length} update{pending.length === 1 ? '' : 's'}
+            </span>
+          </>
         )}
+        <UpdateActions pending={pending} onRefresh={onRefresh} refreshing={refreshing} />
       </div>
       {visible.length === 0 ? (
         <NoMatches query={query.trim()} onClear={clearQuery} />
@@ -248,8 +249,8 @@ export function InstalledView({
   )
 }
 
-/** Shown above the installed list while any update is waiting. */
-function UpdatesBar({
+/** Check for updates, and apply the ones that need no permission review. */
+function UpdateActions({
   pending,
   onRefresh,
   refreshing
@@ -312,43 +313,24 @@ function UpdatesBar({
   const autoCount = updateCount - reviewCount
 
   return (
-    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-panel py-1.5 pr-1.5 pl-3">
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-medium text-foreground tabular-nums">
-          <IconDownload className="size-3.5" />
-          {updateCount} plugin update{updateCount === 1 ? '' : 's'} available
-        </span>
-        {reviewCount > 0 && (
-          <>
-            <span aria-hidden className="text-muted-foreground">
-              ·
-            </span>
-            <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-              <IconShield className="size-3.5" />
-              {reviewCount} need{reviewCount === 1 ? 's' : ''} permission review before installation
-            </span>
-          </>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="ghost" disabled={refreshing || updatingAll} onClick={onRefresh}>
-          <IconRefresh className={cn(refreshing && 'animate-spin')} />
-          Check again
-        </Button>
-        {autoCount > 0 && <Button
-          size="sm"
-          disabled={updatingAll || refreshing}
-          onClick={() => void updateAll()}
-          title={
-            reviewCount > 0
-                ? `Applies ${autoCount} update${autoCount === 1 ? '' : 's'}; ones requesting new permissions are left for review`
-                : undefined
-          }
-        >
-          {updatingAll ? <Spinner className="text-current" /> : <IconDownload />}
-          {reviewCount > 0 ? `Update ${autoCount} without new permissions` : 'Update all'}
-        </Button>}
-      </div>
+    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      <Button size="sm" variant="ghost" disabled={refreshing || updatingAll} onClick={onRefresh}>
+        <IconRefresh className={cn(refreshing && 'animate-spin')} />
+        {refreshing ? 'Checking…' : 'Check for updates'}
+      </Button>
+      {autoCount > 0 && <Button
+        size="sm"
+        disabled={updatingAll || refreshing}
+        onClick={() => void updateAll()}
+        title={
+          reviewCount > 0
+              ? `Applies ${autoCount} update${autoCount === 1 ? '' : 's'}; ones requesting new permissions are left for review`
+              : undefined
+        }
+      >
+        {updatingAll ? <Spinner className="text-current" /> : <IconDownload />}
+        {reviewCount > 0 ? `Update ${autoCount} without new permissions` : 'Update all'}
+      </Button>}
     </div>
   )
 }

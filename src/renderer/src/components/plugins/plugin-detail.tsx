@@ -238,7 +238,11 @@ function ScreenshotGallery({ item }: { item: CatalogItem }) {
               onError={() => setFailed(previous => new Set(previous).add(url))}
               onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
                 setRatios(previous => ({ ...previous, [url]: naturalHeight / naturalWidth }))}
-              style={bundled && Number.isFinite(row) ? { aspectRatio: 1 / row } : undefined}
+              style={bundled && Number.isFinite(row) ? {
+                aspectRatio: 1 / row,
+                // Fades out where there is more to see.
+                maskImage: ratios[url] > row * 1.02 ? 'linear-gradient(#000 82%, transparent)' : undefined
+              } : undefined}
               className={cn('h-auto w-full', bundled ? 'max-w-[304px] self-center object-cover object-top' : 'my-auto max-h-[400px] object-contain')}
             />
           </button>
