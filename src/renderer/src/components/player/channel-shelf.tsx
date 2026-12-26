@@ -544,7 +544,7 @@ export function RailAvatar({
         {item.live && (
           <span
             aria-hidden
-            className="absolute right-[-1px] bottom-[-1px] size-2.5 rounded-full bg-on-air ring-2 ring-[#0c0c0b]"
+            className="absolute right-[-1px] bottom-[-1px] size-2.5 rounded-full bg-live ring-2 ring-[#0c0c0b]"
           />
         )}
       </span>

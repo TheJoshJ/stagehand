@@ -168,7 +168,7 @@ const TONE_TEXT: Record<Tone, string> = {
   muted: 'text-muted-foreground',
   warn: 'text-warn',
   bad: 'text-danger',
-  live: 'text-on-air'
+  live: 'text-live'
 }
 
 const BAR_ICON_BTN =

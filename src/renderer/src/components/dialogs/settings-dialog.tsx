@@ -172,7 +172,6 @@ function SettingsContent({ close }: { close: () => void }) {
       </div>
       <DialogFooter>
         <span className="mr-auto text-xs text-muted-foreground tabular-nums">Stagehand v{update.currentVersion || '—'}</span>
-        <Button variant="outline" onClick={close}>Close</Button>
       </DialogFooter>
     </DialogContent>
   )

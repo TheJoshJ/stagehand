@@ -244,8 +244,8 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
                 {activeLabel && activeLabel.toLowerCase() !== channel ? activeLabel : `#${channel}`}
               </span>
               {activeKnown && (
-                <span className={cn('flex shrink-0 items-center gap-1.5 text-xs', activeLive ? 'font-medium text-on-air' : 'text-muted-foreground')}>
-                  {activeLive && <span aria-hidden className="size-1.5 rounded-full bg-on-air" />}
+                <span className={cn('flex shrink-0 items-center gap-1.5 text-xs', activeLive ? 'font-medium text-live' : 'text-muted-foreground')}>
+                  {activeLive && <span aria-hidden className="size-1.5 rounded-full bg-live" />}
                   {activeLive ? 'Live' : 'Offline'}
                 </span>
               )}

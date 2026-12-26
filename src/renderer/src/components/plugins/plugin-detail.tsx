@@ -481,16 +481,16 @@ export function PluginDetail({
                 }
               />
               <Button
-                size="icon-sm"
+                size="sm"
                 variant="outline"
                 disabled={busy !== null || !plugin.enabled}
                 aria-label={`Reload ${name}`}
-                title="Reload plugin"
                 onClick={() =>
                   void run('reload', () => window.stagehand.plugins.reload(plugin.id), `Reloaded ${name}`, `Could not reload ${name}`)
                 }
               >
                 <IconRefresh className={cn(busy === 'reload' && 'animate-spin')} />
+                Reload
               </Button>
               <Button
                 size="sm"

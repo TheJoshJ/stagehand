@@ -231,9 +231,9 @@ function LayoutPresets({ current }: { current: CurrentLayout }) {
         <button
           type="button"
           onClick={() => setNaming(true)}
-          className={cn(MENU_ROW, 'text-muted-foreground hover:bg-hover hover:text-foreground')}
+          className={cn(MENU_ROW, 'text-foreground hover:bg-hover')}
         >
-          <IconPlus className="size-3.5" />
+          <IconPlus className="size-3.5 text-muted-foreground" />
           Save current layout
         </button>
       )}

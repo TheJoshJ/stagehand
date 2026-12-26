@@ -66,7 +66,7 @@ export function StreamColumn({ style, embedded = false }: { style?: React.CSSPro
   // An OBS or Outputs panel on screen already has Go live, unless its stream row is hidden.
   const streamRow = obs?.telemetry?.streaming || !obs?.prefs.hideOutputs.includes('stream')
   const launchVisible = streamRow && [...visiblePanels].some((id) => id === 'obs' || id === 'obs-outputs')
-  const output = obs?.status === 'connected' && !launchVisible && <StreamOutput obs={obs} showRecording />
+  const output = obs?.status === 'connected' && !launchVisible && <StreamOutput obs={obs} />
   const body = (
     <ScrollPane>
       {readOnly ? (

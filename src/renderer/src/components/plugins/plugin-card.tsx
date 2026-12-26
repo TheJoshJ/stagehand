@@ -97,7 +97,7 @@ export function PluginRow({
     item.feed.lastSyncedAt && !item.feed.error && entry?.version === item.version
   const status = installed && <PluginStatus plugin={installed} />
   const action = !installed ? (
-    <Button aria-label={`Install ${item.name}`} data-list-control="action" size="sm" variant="outline" disabled={!!busy || !entry} onClick={install}>
+    <Button aria-label={`Install ${item.name}`} data-list-control="action" size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
       {busy === 'install' ? <Spinner /> : <IconDownload />} Install
     </Button>
   ) : update ? (
@@ -167,7 +167,7 @@ export function PluginRow({
             {item.description || 'No description provided.'}
           </p>
           <span role="cell" className="hidden text-xs wrap-anywhere text-muted-foreground @min-[1300px]:block" title={tags.join(', ')}>{tags[0] || '—'}</span>
-          <div role="cell" className="flex text-xs">{status}</div>
+          <div role="cell" className="flex text-xs">{status || <span className="text-muted-foreground">Not installed</span>}</div>
         </>
       )}
       <div role="cell" className="relative grid grid-cols-1">{action}</div>
