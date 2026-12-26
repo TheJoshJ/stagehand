@@ -240,7 +240,7 @@ export function TwitchPlayerPanel({ active }: { active: boolean }) {
             <>
               <span
                 aria-hidden
-                className={cn('size-1.5 shrink-0 rounded-full', activeLive ? 'bg-live' : 'bg-muted-foreground/35')}
+                className={cn('size-1.5 shrink-0 rounded-full', activeLive ? 'bg-on-air' : 'bg-muted-foreground/35')}
               />
               <span className="min-w-0 truncate text-sm font-medium text-foreground">
                 {activeLabel && activeLabel.toLowerCase() !== channel ? activeLabel : `#${channel}`}

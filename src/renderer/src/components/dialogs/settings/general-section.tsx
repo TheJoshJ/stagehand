@@ -1,6 +1,7 @@
 import * as React from 'react'
 
 import { toast } from '@/lib/toast'
+import { cn } from '@/lib/utils'
 import { useDashboard } from '@/state/dashboard'
 import { Section } from '@/components/ui/panel'
 import { Switch } from '@/components/ui/switch'
@@ -22,7 +23,8 @@ export function SwitchRow({
   hint,
   checked,
   disabled,
-  onCheckedChange
+  onCheckedChange,
+  className
 }: {
   id: string
   label: string
@@ -30,9 +32,10 @@ export function SwitchRow({
   checked: boolean
   disabled?: boolean
   onCheckedChange: (next: boolean) => void
+  className?: string
 }) {
   return (
-    <label htmlFor={id} className="flex min-h-12 cursor-pointer items-center gap-2 select-none">
+    <label htmlFor={id} className={cn('flex min-h-12 cursor-pointer items-center gap-2 select-none', className)}>
       <span className="text-sm text-foreground">{label}</span>
       {hint && <span className="min-w-0 truncate text-xs text-muted-foreground">{hint}</span>}
       <Switch

@@ -36,10 +36,11 @@
   /*
    * State colours. Actions are never red: Go live and every other primary use the light
    * `secondary` fill. Crimson (`primary`) is the brand colour only.
-   * `live` = running or connected, `warn` = needs attention or a second click,
+   * `on-air` = streaming or recording right now, and nothing else. `live` = running or connected, `warn` = needs attention or a second click,
    * `danger` = failed, or the confirm step of something destructive or ending the stream. `switch-on` = a switch
    * that is on. Selected is neutral `foreground`.
    */
+  --on-air: #ff5252;
   --live: #34d399;
   --warn: #fbbf24;
   --danger: #ff7a70;
@@ -99,6 +100,7 @@
   --color-overlay: var(--overlay);
   --color-hover: var(--hover);
   --color-strong: var(--strong);
+  --color-on-air: var(--on-air);
   --color-live: var(--live);
   --color-warn: var(--warn);
   --color-danger: var(--danger);

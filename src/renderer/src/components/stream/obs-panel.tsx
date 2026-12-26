@@ -77,9 +77,13 @@ function useOutputAction(obs: ObsState) {
 }
 
 /** The stream itself: state, elapsed time and the one Go live / End stream control. */
-export function StreamOutput({ obs }: { obs: ObsState }) {
+export function StreamOutput({ obs, showRecording = false }: {
+  obs: ObsState
+  /** Where nothing else shows recording, its state takes the option's place, so going live moves nothing below. */
+  showRecording?: boolean
+}) {
   const { confirm, pending, run, cancel } = useOutputAction(obs)
-  const { uptime } = useStreamTimes()
+  const { uptime, recording } = useStreamTimes()
   const t = obs.telemetry
   if (!t) return null
   const action = t.streaming ? 'stopStream' : 'startStream'
@@ -89,8 +93,8 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <div className="min-w-[156px] flex-1">
           <div className="flex items-center gap-2.5">
-            <span className={cn('flex items-center gap-2 text-lg font-semibold', t.streaming ? 'text-live' : 'text-foreground')}>
-              <span aria-hidden className={cn('size-2 rounded-full', t.streaming ? 'bg-live' : 'bg-[#7a7972]')} />
+            <span className={cn('flex items-center gap-2 text-lg font-semibold', t.streaming ? 'text-on-air' : 'text-foreground')}>
+              <span aria-hidden className={cn('size-2 rounded-full', t.streaming ? 'bg-on-air' : 'bg-[#7a7972]')} />
               {t.streaming ? 'Live' : 'Offline'}
             </span>
             {t.streaming && <span className="text-lg font-semibold text-foreground tabular-nums">{uptime}</span>}
@@ -108,15 +112,23 @@ export function StreamOutput({ obs }: { obs: ObsState }) {
             disabled={pending !== undefined}
             onClick={() => void run(action)}
           >
-            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled className={cn(!armed && 'text-danger')} /> : <IconBroadcast />}
+            {pending ? <Spinner className="text-current" /> : t.streaming ? <IconPlayerStopFilled className={cn(!armed && 'text-on-air')} /> : <IconBroadcast />}
             {armed ? (t.streaming ? 'Confirm end' : 'Confirm go live') : t.streaming ? 'End stream' : 'Go live'}
           </Button>
         </div>
       </div>
+      {(t.streaming || t.recording) && showRecording && (
+        <p className="mt-2.5 flex min-h-6 items-center justify-between gap-2 text-xs text-muted-foreground">
+          Recording
+          <span className={cn('font-medium tabular-nums', t.recordingPaused ? 'text-warn' : t.recording && 'text-on-air')}>
+            {t.recordingPaused ? 'Paused' : t.recording ? recording : 'Off'}
+          </span>
+        </p>
+      )}
       {!t.streaming && !t.recording && (
-        <label className="mt-2.5 flex min-h-6 w-fit cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <Switch aria-label="Record when going live" checked={obs.prefs.alsoRecord} onCheckedChange={alsoRecord => void prefs({alsoRecord})} />
+        <label className="mt-2.5 flex min-h-6 cursor-pointer items-center justify-between gap-2 text-xs text-muted-foreground">
           Record when going live
+          <Switch aria-label="Record when going live" checked={obs.prefs.alsoRecord} onCheckedChange={alsoRecord => void prefs({alsoRecord})} />
         </label>
       )}
     </section>
@@ -150,9 +162,9 @@ function Outputs({ obs }: { obs: ObsState }) {
             return (
               <div key={key} className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-panel py-1.5 pr-1.5 pl-2.5 @max-[350px]:flex-col @max-[350px]:items-stretch @max-[350px]:pl-1.5 @[560px]:flex-col @[560px]:items-stretch @[560px]:pl-1.5">
                 <div className="flex min-w-0 flex-1 items-center gap-2 @[560px]:h-6 @[560px]:flex-none @[560px]:px-1">
-                  <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', paused ? 'bg-warn' : on ? 'bg-live' : 'bg-[#5a5955]')} />
+                  <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', paused ? 'bg-warn' : on ? (key === 'record' ? 'bg-on-air' : 'bg-live') : 'bg-[#5a5955]')} />
                   <span className="truncate text-xs font-medium">{label}</span>
-                  <span className={cn('ml-auto shrink-0 text-xs font-medium tabular-nums', paused ? 'text-warn' : on ? 'text-live' : 'text-muted-foreground')}>
+                  <span className={cn('ml-auto shrink-0 text-xs font-medium tabular-nums', paused ? 'text-warn' : on ? (key === 'record' ? 'text-on-air' : 'text-live') : 'text-muted-foreground')}>
                     {paused ? 'Paused' : on ? (key === 'record' ? recording : 'On') : 'Off'}
                   </span>
                 </div>

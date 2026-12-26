@@ -299,7 +299,7 @@ function AboutCard({ item }: { item: CatalogItem }) {
   const tags = itemTags(item)
   return (
     <aside className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-panel p-3.5">
-      <h3 className="text-xs font-medium text-foreground/90">Details</h3>
+      <h3 className="text-sm font-semibold">Details</h3>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs tabular-nums">
         {plugin?.pendingUpdate && (
           <AboutRow label="Latest">
@@ -562,7 +562,7 @@ export function PluginDetail({
             <AboutCard item={item} />
             {plugin.manifest.setupUi && (
               <div className="flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground">Use the plugin’s own controls instead of this form.</p>
+                <p className="text-xs text-muted-foreground">This plugin also has its own setup page.</p>
                 <Button variant="outline" className="h-auto min-h-8 whitespace-normal" onClick={() => setShowPluginPage(true)}>
                   Open {name} setup page
                 </Button>
@@ -592,9 +592,11 @@ export function PluginDetail({
             <ChangelogCard item={item} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <Section title="Permissions" className="min-w-0 border-b-0 p-0">
+            <aside className="min-w-0 rounded-md border border-border bg-panel p-3.5">
+              <h3 className="mb-1.5 text-sm font-semibold">Permissions</h3>
               {plugin || entry?.permissions ? (
                 <PermissionList
+                  className="-mx-3.5 rounded-none border-x-0"
                   permissions={plugin?.grantedPermissions ?? entry?.permissions ?? []}
                   empty="No external permissions (fully isolated)"
                 />
@@ -606,7 +608,7 @@ export function PluginDetail({
                   ? 'Sandboxed. Limited to the permissions you approved.'
                   : "Confirmed against the plugin's manifest before install."}
               </p>
-            </Section>
+            </aside>
             <AboutCard item={item} />
           </div>
         </div>

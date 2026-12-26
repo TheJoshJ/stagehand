@@ -84,9 +84,9 @@ export function StatusBar() {
           <Item
             label="Open Controls"
             onClick={() => openPanel('controls')}
-            className={cn('shrink-0 font-semibold', onAir ? 'bg-live/12 text-live hover:bg-live/20 hover:text-live' : 'text-foreground')}
+            className={cn('shrink-0 font-semibold', onAir ? 'bg-on-air/12 text-on-air hover:bg-on-air/20 hover:text-on-air' : 'text-foreground')}
           >
-            <Dot className={onAir ? 'bg-live' : 'bg-[#7a7972]'} />
+            <Dot className={onAir ? 'bg-on-air' : 'bg-[#7a7972]'} />
             {onAir ? 'Live' : 'Offline'}
             {onAir && uptime && <span>{uptime}</span>}
           </Item>
@@ -105,7 +105,7 @@ export function StatusBar() {
                 onClick={() => openPanel('obs')}
                 className={cn('hidden @[560px]:flex', t.recordingPaused ? 'text-warn' : 'text-foreground')}
               >
-                <IconCircleDot aria-hidden className={cn('size-3.5 shrink-0', !t.recordingPaused && 'text-live')} />
+                <IconCircleDot aria-hidden className={cn('size-3.5 shrink-0', !t.recordingPaused && 'text-on-air')} />
                 {t.recordingPaused ? 'Rec paused' : 'Rec'} {recording}
               </Item>
             )}

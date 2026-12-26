@@ -517,9 +517,9 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         'group relative min-h-6 py-[0.24em] leading-[1.45] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-inset',
         // No action ever covers text: delete has the left gutter, and the first line stops short of Reply.
         'pr-3',
-        readOnly || !ownRoom ? 'pl-3' : 'pl-8',
+        readOnly || !ownRoom ? 'pl-3' : 'pl-7',
         tint
-          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[30px]')
+          ? cn('border-l-2 hover:shadow-[inset_0_0_0_999px_rgba(255,255,255,0.03)]', readOnly || !ownRoom ? 'pl-[10px]' : 'pl-[26px]')
           : 'hover:bg-hover/80',
         menuOpen && 'bg-hover/80',
         isReplyTarget && 'bg-sky-400/[0.08]',
@@ -600,7 +600,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             // Pointer clicks delete on pointerup; the keyboard and assistive tech get every action by name.
             if (e.detail === 0) setMenuOpen(true)
           }}
-          className={cn(ROW_ACTION, 'absolute top-0.5 left-1 z-10 touch-none hover:text-danger', tint && 'left-0.5', drag.dragging && 'pointer-events-auto cursor-grabbing bg-strong text-danger opacity-100', menuOpen && 'pointer-events-auto bg-strong text-foreground opacity-100')}
+          className={cn(ROW_ACTION, 'absolute top-0.5 left-0.5 z-10 touch-none hover:text-danger', tint && 'left-0', drag.dragging && 'pointer-events-auto cursor-grabbing bg-strong text-danger opacity-100', menuOpen && 'pointer-events-auto bg-strong text-foreground opacity-100')}
         >
           <IconTrash className="size-3.5" />
         </button>
@@ -631,7 +631,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   if (!timeMark) return item
   return (
     <>
-      <div aria-hidden className={cn('flex h-7 items-end gap-2 pr-3 pb-0.5 text-xs text-muted-foreground tabular-nums select-none', readOnly || !ownRoom ? 'pl-3' : 'pl-8')}>
+      <div aria-hidden className={cn('flex h-7 items-end gap-2 pr-3 pb-0.5 text-xs text-muted-foreground tabular-nums select-none', readOnly || !ownRoom ? 'pl-3' : 'pl-7')}>
         {formatClock(msg.timestamp)}
         <span className="mb-[9px] h-px flex-1 bg-border" />
       </div>

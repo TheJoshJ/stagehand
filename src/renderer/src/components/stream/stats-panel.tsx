@@ -168,7 +168,7 @@ const TONE_TEXT: Record<Tone, string> = {
   muted: 'text-muted-foreground',
   warn: 'text-warn',
   bad: 'text-danger',
-  live: 'text-live'
+  live: 'text-on-air'
 }
 
 const BAR_ICON_BTN =
@@ -453,7 +453,7 @@ export function StatsPanel() {
             {figures.length > 0 && (
               <StatGroup title="Audience">
                 {signedOut ? (
-                  <EmptyState inline className={GROUP_EMPTY} title={<><ConnectTwitchLink /> to see viewers and followers.</>} />
+                  <EmptyState inline className={GROUP_EMPTY} title={<><ConnectTwitchLink /> to see viewers, followers and subs.</>} />
                 ) : (
                   rows(figures)
                 )}

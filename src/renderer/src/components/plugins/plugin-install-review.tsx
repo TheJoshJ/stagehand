@@ -104,7 +104,7 @@ export function PermissionLine({
   )
 }
 
-export function PermissionList({ permissions, empty }: { permissions: PluginPermission[]; empty: string }) {
+export function PermissionList({ permissions, empty, className }: { permissions: PluginPermission[]; empty: string; className?: string }) {
   if (permissions.length === 0) {
     return (
       <p className="flex items-center gap-2 rounded-md border border-border bg-panel px-3 py-2 text-xs text-muted-foreground">
@@ -114,7 +114,7 @@ export function PermissionList({ permissions, empty }: { permissions: PluginPerm
     )
   }
   return (
-    <ul className="flex flex-col divide-y divide-[#2a2a28] overflow-hidden rounded-md border border-border bg-panel">
+    <ul className={cn('flex flex-col divide-y divide-[#2a2a28] overflow-hidden rounded-md border border-border bg-panel', className)}>
       {permissions.map((p) => (
         <PermissionLine key={p} permission={p} />
       ))}
