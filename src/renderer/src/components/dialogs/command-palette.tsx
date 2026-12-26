@@ -31,7 +31,7 @@ import {
 import { matchedAlias, matchParts } from '@/lib/match-parts'
 import { playTestChime, useActivitySoundSettings } from '@/lib/activity-sound'
 import { Kbd } from '@/components/ui/kbd'
-import { panelFocusTarget, railShortcut, useRailPanels } from '@/components/rail/rail-panels'
+import { panelFocusTarget, railShortcut, SETTINGS_SHORTCUT, useRailPanels } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
@@ -303,6 +303,7 @@ function useCommands(close: () => void, openPanel: OpenPanel): Command[] {
         group: 'actions',
         label: 'Open settings',
         keywords: 'preferences twitch account updates',
+        shortcut: SETTINGS_SHORTCUT,
         icon: <IconSettings className={ICON} />,
         run: () => openSettings()
       },

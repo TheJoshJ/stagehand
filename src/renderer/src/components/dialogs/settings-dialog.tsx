@@ -65,6 +65,7 @@ const modifier = typeof navigator !== 'undefined' && /mac/i.test(navigator.platf
 const shortcuts = [
   { label: 'Open the command palette', keys: [modifier, 'K'] },
   { label: 'Open or focus a panel in sidebar order', keys: [modifier, '1–9'] },
+  { label: 'Open Settings', keys: [modifier, ','] },
   { label: 'Close the focused workspace tab', keys: [modifier, 'W'] },
   { label: 'Undo the last activity dismissal when not typing', keys: [modifier, 'Z'] },
   { label: 'Save stream info while editing it', keys: [modifier, 'S'] },

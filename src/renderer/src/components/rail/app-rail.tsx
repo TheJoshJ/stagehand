@@ -18,7 +18,7 @@ import { AppIconView } from '@/lib/app-icons'
 import { toast } from '@/lib/toast'
 import { PanelIcon } from '@/components/layout/panel-info'
 import { appPanelId, appIdOf, BUILTIN_PANEL_LABELS, type BuiltinPanelId, type DockPanelId } from '@/lib/layout-tree'
-import { railShortcut, useRailPanels, useRailShortcuts } from '@/components/rail/rail-panels'
+import { railShortcut, SETTINGS_SHORTCUT, useRailPanels, useRailShortcuts } from '@/components/rail/rail-panels'
 import { useDashboard } from '@/state/dashboard'
 import { dragJustEnded, useDraggingPanelId, useLayout } from '@/state/layout'
 import { useShell } from '@/state/shell'
@@ -643,7 +643,7 @@ export function AppRail() {
             )}
           </RailButton>
         </div>
-        <RailButton label="Settings" caption="Settings" onClick={() => openSettings()}>
+        <RailButton label="Settings" caption="Settings" shortcut={SETTINGS_SHORTCUT} onClick={() => openSettings()}>
           <IconSettings />
         </RailButton>
         <UpdateRailButton />

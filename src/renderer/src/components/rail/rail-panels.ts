@@ -3,6 +3,7 @@ import * as React from 'react'
 import { appPanelId, BUILTIN_PANELS, type DockPanelId } from '@/lib/layout-tree'
 import { useDashboard } from '@/state/dashboard'
 import { useLayout } from '@/state/layout'
+import { useShell } from '@/state/shell'
 
 /** Every panel the rail offers, top to bottom. OBS panels wait for OBS to be set up, unless one is already open. */
 export function useRailPanels(): DockPanelId[] {
@@ -32,23 +33,28 @@ export function panelFocusTarget(panelId: DockPanelId): HTMLElement | null {
   return tab && (document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(tab.id)}"] [data-panel-focus]:enabled`) ?? tab)
 }
 
-/** Ctrl/Cmd+1 to 9 open or focus the first nine rail panels. */
+export const SETTINGS_SHORTCUT = `${MOD} ,`
+
+/** Ctrl/Cmd+1 to 9 open or focus the first nine rail panels, and Ctrl/Cmd+comma opens Settings. */
 export function useRailShortcuts(panels: readonly DockPanelId[]) {
   const { openPanel } = useLayout()
+  const { openSettings } = useShell()
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return
       // The physical digit row, so it also works where digits need Shift.
       const panelId = /^Digit[1-9]$/.test(e.code) ? panels[Number(e.code.slice(5)) - 1] : undefined
-      if (!panelId) return
+      const settings = e.key === ','
+      if (!panelId && !settings) return
       // Dialogs keep their keys, and so does a plugin hotkey recorder while it listens.
       if (document.querySelector('[data-slot="dialog-content"]') || document.activeElement?.closest('[data-hotkey-recording]')) return
       e.preventDefault()
+      if (!panelId) return openSettings()
       openPanel(panelId)
       // Bring the keyboard along, unless the panel lives in another window.
       requestAnimationFrame(() => panelFocusTarget(panelId)?.focus({ preventScroll: true }))
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [panels, openPanel])
+  }, [panels, openPanel, openSettings])
 }
