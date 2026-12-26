@@ -97,24 +97,24 @@ export function PluginRow({
     item.feed.lastSyncedAt && !item.feed.error && entry?.version === item.version
   const status = installed && <PluginStatus plugin={installed} />
   const action = !installed ? (
-    <Button data-list-control="action" size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
+    <Button aria-label={`Install ${item.name}`} data-list-control="action" size="sm" variant="subtle" disabled={!!busy || !entry} onClick={install}>
       {busy === 'install' ? <Spinner /> : <IconDownload />} Install
     </Button>
   ) : update ? (
-    <Button data-list-control="action" size="sm" variant="outline" className="px-2" disabled={!!busy} onClick={doUpdate}>
+    <Button aria-label={`${newPermCount ? 'Review update for' : 'Update'} ${item.name}`} data-list-control="action" size="sm" variant="outline" className="px-2" disabled={!!busy} onClick={doUpdate}>
       {busy === 'update' ? <Spinner /> : newPermCount ? <IconShield /> : <IconDownload />}
       {newPermCount ? 'Review update' : 'Update'}
     </Button>
   ) : unfinished ? (
-    <Button data-list-control="action" size="sm" variant="outline" className="text-warn" onClick={configure}>
+    <Button aria-label={`Finish setup of ${item.name}`} data-list-control="action" size="sm" variant="outline" className="text-warn" onClick={configure}>
       <IconTool /> Finish setup
     </Button>
   ) : error ? (
-    <Button data-list-control="action" size="sm" variant="outline" onClick={() => onOpen(item.id, 'logs')}>View logs</Button>
+    <Button aria-label={`View logs of ${item.name}`} data-list-control="action" size="sm" variant="outline" onClick={() => onOpen(item.id, 'logs')}>View logs</Button>
   ) : canOpen ? (
-    <Button data-list-control="action" size="sm" variant="outline" onClick={open}><IconExternalLink /> Open panel</Button>
+    <Button aria-label={`Open panel of ${item.name}`} data-list-control="action" size="sm" variant="outline" onClick={open}><IconExternalLink /> Open panel</Button>
   ) : (
-    <Button data-list-control="action" size="sm" variant="outline" onClick={() => onOpen(item.id, 'about')}>Details</Button>
+    <Button aria-label={`Details of ${item.name}`} data-list-control="action" size="sm" variant="outline" onClick={() => onOpen(item.id, 'about')}>Details</Button>
   )
 
   return (
